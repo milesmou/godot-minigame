@@ -43,15 +43,26 @@ text = "输出目录"
 
 [node name="OutputPath" type="LineEdit" parent="OutputRow"]
 size_flags_horizontal = 3
-placeholder_text = "选择导出目录"
+placeholder_text = "选择目录或输入 res://build"
 
 [node name="BrowseBtn" type="Button" parent="OutputRow"]
 text = "..."
+
+[node name="OpenOutputBtn" type="Button" parent="OutputRow"]
+tooltip_text = "打开输出目录"
 
 [node name="Sep2" type="HSeparator" parent="."]
 
 [node name="TemplateLabel" type="Label" parent="."]
 text = "引擎模板"
+
+[node name="TemplateSource" type="OptionButton" parent="."]
+item_count = 2
+selected = 0
+popup/item_0/text = "兼容模板"
+popup/item_0/id = 0
+popup/item_1/text = "自定义模板"
+popup/item_1/id = 1
 
 [node name="TemplateStatus" type="RichTextLabel" parent="."]
 custom_minimum_size = Vector2(0, 40)
@@ -66,9 +77,22 @@ visible = false
 size_flags_horizontal = 3
 text = "下载匹配模板"
 
-[node name="ImportBtn" type="Button" parent="TemplateRow"]
+[node name="BuildBtn" type="Button" parent="TemplateRow"]
+visible = false
 size_flags_horizontal = 3
-text = "导入引擎模板..."
+text = "选择模块"
+
+[node name="BuildProgress" type="VBoxContainer" parent="TemplateRow"]
+visible = false
+size_flags_horizontal = 3
+
+[node name="Stage" type="Label" parent="TemplateRow/BuildProgress"]
+horizontal_alignment = 1
+
+[node name="Bar" type="ProgressBar" parent="TemplateRow/BuildProgress"]
+custom_minimum_size = Vector2(0, 6)
+show_percentage = false
+indeterminate = true
 
 [node name="RefreshBtn" type="Button" parent="TemplateRow"]
 text = "刷新"
@@ -83,6 +107,7 @@ text = "需要与当前编辑器精确匹配的小游戏模板。已认证的版
 [node name="ExportBtn" type="Button" parent="."]
 custom_minimum_size = Vector2(0, 40)
 text = "导出小游戏"
+tooltip_text = "成功导出后会替换所选输出目录的全部内容。"
 
 [node name="CancelExportBtn" type="Button" parent="."]
 visible = false
@@ -101,6 +126,10 @@ max_value = 86400.0
 value = 600.0
 tooltip_text = "Godot 资源打包子进程的最长等待时间；超时后停止本次导出。"
 
+[node name="ClearLogBtn" type="Button" parent="."]
+size_flags_horizontal = 8
+text = "清除日志"
+
 [node name="StatusLabel" type="RichTextLabel" parent="."]
 custom_minimum_size = Vector2(0, 120)
 bbcode_enabled = true
@@ -111,10 +140,3 @@ title = "选择输出目录"
 size = Vector2i(600, 400)
 access = 2
 file_mode = 2
-
-[node name="TemplateFileDialog" type="FileDialog" parent="."]
-title = "选择引擎模板 ZIP"
-size = Vector2i(600, 400)
-access = 2
-file_mode = 0
-filters = PackedStringArray("*.zip ; ZIP 文件")

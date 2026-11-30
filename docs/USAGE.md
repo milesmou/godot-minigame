@@ -4,7 +4,7 @@
 
 # Godot Mini Game Usage Guide
 
-This guide walks through every step from install to store submission, and documents every field in the export dock, every SDK call, and the common pitfalls. For a quick start, see the [README](../README.md).
+This guide walks through every step from install to store submission, and documents every field in the export dock, every SDK call, and the common pitfalls. The [README](../README.md) lists the fork's changes.
 
 - [1. Prerequisites](#1-prerequisites)
 - [2. Install & Enable](#2-install--enable)
@@ -33,8 +33,8 @@ This guide walks through every step from install to store submission, and docume
 | `ttmg` DevTool | 0.4.1-beta.wasm1 | Compile and debug TikTok Native packages with `ttmg dev` |
 
 Normal export needs no Node.js, Brotli CLI, Emscripten, or standard Godot Web
-template. A Release already contains a validated Brotli engine bundle. The
-compiler and validation tools are maintainer dependencies only; see section 12.
+template. A Release already contains a validated Brotli engine bundle. Custom
+builds use the build tools described in sections 5 and 12.
 
 ---
 
@@ -131,12 +131,15 @@ The dock scans `export_presets.cfg` and lists every defined preset. Pick the Web
 
 ### Output directory
 
-For the first export, pick an **empty folder outside the Godot project**. A
-successful export writes a verified `.godot-mini-game-export.json` ownership
-manifest. Later exports may reuse that managed folder; an unrelated non-empty
-folder, a modified managed artifact, or unlisted content inside an exporter-owned
-directory is rejected instead of being adopted or overwritten. Unrelated files
-under other top-level names are preserved.
+The dock saves the platform, App ID or Client Key, orientation, Web preset,
+output directory, template source, and timeout in `godot_mini_game/export_settings.cfg`
+and restores them when the project opens.
+
+Choose a dedicated output folder, such as `res://build/wechat`, or use a
+folder outside the project. After preparing the new export, the exporter
+replaces all existing contents of the selected folder, including settings
+written by platform developer tools. The exporter adds a `.gdignore` to
+project-local output so Godot skips it on later scans and exports.
 
 ### Export
 
@@ -160,8 +163,8 @@ published output is preserved; failed/cancelled jobs report the path to their
 full log. If termination cannot be confirmed, keep the reported staging files
 until the child process has stopped.
 
-If an ordinary publish operation fails, the same process rolls the managed
-paths back from its sibling backup. A process or power failure is different:
+If an ordinary publish operation fails, the same process restores the previous
+contents from its sibling backup. A process or power failure is different:
 the exporter leaves `.name.godot-mini-game.lock/journal.json`, staging, and any
 backup beside the output and refuses another publish. Close Godot and the
 platform tools, keep all of those paths, and move the whole output plus recovery
@@ -173,20 +176,17 @@ does not guess through a crash window.
 
 ## 5. Engine template management
 
-The **Engine Template** strip at the top of the dock shows the current lookup result. Search order:
+Choose the template source in the dock's **Engine Template** section.
 
-| Priority | Location | When it's used |
-|----------|----------|----------------|
-| 1 | `addons/godot_mini_game/` | Complete project override with `template.json` |
-| 2 | `{config}/godot_mini_game/templates/v1/{version}/{commit}/emsdk-{emscripten}/2d_full/release/abi-{abi}/r{revision}/` | Imported exact bundles; highest matching revision first |
-| 3 | `addons/godot_mini_game/engine/` | Bundled certified bundle |
-| 4 | Old exact/major-minor store directories | Read-only compatibility, only with a complete exact manifest |
+- **Compatible template** uses a downloaded template from `godot_mini_game/upstream_templates/` or a compatible template bundled with the plugin.
+- **Custom template** uses the template built for this project in `godot_mini_game/templates/`.
+
+The plugin saves downloaded and built templates by Godot version and editor
+commit under the project's `godot_mini_game/` directory, which contains `.gdignore`.
 
 The exporter never combines files from two sources and never falls back to the
 standard Web template. See [Architecture and versioning](ARCHITECTURE.md) for
 the complete compatibility contract.
-Within the exact-version store, revision wins first; equal revisions select the
-numerically newest Emscripten identity and then use a stable path tie-break.
 
 ### Download a certified template
 
@@ -195,12 +195,12 @@ example 4.6.3 or 4.7.2), the dock shows a **Download X template** button. It:
 
 1. downloads the ZIP from this project's template release
 2. checks it against the SHA-256 pinned inside the plugin, deleting it on mismatch
-3. imports it with the same checks as "Import a new engine template" below
+3. validates the version, source commit, build settings, and file integrity before installing it in the project
 
 The pinned list is `addons/godot_mini_game/core/certified_templates.json`,
 generated from `support-matrix.json`; it only offers a template whose version and
 source commit both match the editor. If GitHub is unreachable, the log links the
-release page so you can download the ZIP and use **Import Template** instead.
+release page.
 
 The Godot 4.6.3 r1 and 4.7.2 r1 release templates were built with
 `javascript_eval=no`, which removes the JavaScriptBridge interface that
@@ -208,18 +208,12 @@ MiniGameSDK needs to call platform APIs: exports with them log a red warning
 and `MiniGameSDK.is_mini_game` stays `false`. Plugin v0.3.2 pins the repaired
 r2 templates; click **Download** in the dock again to replace an imported r1.
 
-### Import a new engine template
+### Build a custom template from the editor
 
-Click **Import Template**, pick a zip:
-- Either a `godot_minigame_template_*_emsdk-*_2d-full_release_abi-*_r*.zip` from GitHub Actions
-- Or one you built locally with `scripts/build_wasm_template.sh`
-
-Steps performed:
-1. Require exactly `template.json`, `version.txt`, `godot.js`, `godot.wasm.br`, and `GODOT_COPYRIGHT.txt` in the bundle
-2. Validate the exact version, full source commit, Emscripten version, profile,
-   target, revision, Bridge ABI, feature flags, and both SHA-256 values
-3. Stage the complete bundle under the schema-versioned multi-version store
-4. Transactionally publish it to the identity path encoded by its manifest
+Choose **Custom template**, then click **Select modules** (选择模块).
+Keep the features and modules you need checked. Use the checkbox beside a group title to toggle the entire group. Hover over an option for its description.
+**Save** writes the selection to `godot_mini_game/build_options.cfg`.
+**Build** saves the selection, then builds and validates the template before installing it in `godot_mini_game/templates/`.
 
 ### Refresh
 
@@ -1773,7 +1767,7 @@ Enable CLI / HTTP access in **WeChat DevTools → Settings → Security Settings
 `scripts/build_wasm_template.sh` can build a mini-game-compatible template from
 an exact Godot 4.x tag. A new version is not certified until its bundle is added
 to `support-matrix.json` (release templates also pin the ZIP's `sha256`; then run
-`node scripts/sync_certified_templates.mjs` to refresh the dock's download list)
+`node scripts/sync_certified_templates.mjs` to refresh the certified template catalog)
 and passes the generated platform smoke matrix. TikTok
 additionally remains behind the required `ttmg` and real-device release gates.
 
@@ -1786,12 +1780,15 @@ additionally remains behind the required `ttmg` and real-device release gates.
 
 # Specific Emscripten version
 ./scripts/build_wasm_template.sh 4.6.1-stable 3.1.62
+
+# Use the default output directory and disable the Theora video module
+./scripts/build_wasm_template.sh 4.7.2-stable 4.0.3 "" theora
 ```
 
 Steps the script performs:
 
-1. Installs and activates the exact emsdk release (cache: `build_wasm/emsdk`, or the directory selected with `GODOT_MINIGAME_BUILD_DIR`).
-2. Clones the exact Godot tag and refuses a dirty or mismatched cached source tree.
+1. Clones the exact Godot tag and verifies the cached source tree's tag and working tree.
+2. Installs and activates the exact emsdk release using `build_wasm/emsdk` or the cache selected with `GODOT_MINIGAME_BUILD_DIR`.
 3. Temporarily enforces Emscripten longjmp mode, then builds the Web release template with `wasm_simd=no`, `threads=no`, `javascript_eval=yes`, dynamic linking disabled, and the WebRTC/XR modules disabled. `javascript_eval=yes` supplies JavaScriptBridge. TikTok export stubs `_godot_js_eval` and keeps the bridge interface. The source patch is restored on exit.
 4. Takes `godot.js` and `godot.wasm` from the web template archive Godot packages itself. Since 4.6 `bin/` also holds the raw Emscripten module and other JS files that cannot be shipped directly.
 5. Validates JavaScript syntax, the Engine and JavaScriptBridge wrappers, the required JavaScriptBridge WASM imports, Brotli/WASM structure, disabled features, provenance, and hashes with the shared verifier.

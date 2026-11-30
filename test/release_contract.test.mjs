@@ -148,8 +148,9 @@ for (const [platform, expected] of [
 }
 
 const buildWorkflow = read(".github/workflows/build-template.yml");
-const templateBuildScript = read("scripts/build_wasm_template.sh");
-const verifier = read("scripts/verify_wasm_template.sh");
+const templateBuildScript = read("addons/godot_mini_game/build_tools/build_wasm_template.sh");
+const verifier = read("addons/godot_mini_game/build_tools/verify_wasm_template.sh");
+const bridgeVerifier = read("addons/godot_mini_game/build_tools/verify_wasm_bridge.cjs");
 for (const requiredFlag of [
   "wasm_simd=no",
   "threads=no",
@@ -208,7 +209,7 @@ assert.ok(
   "CI must read editor commits from the verified official editor build",
 );
 assert.ok(
-  verifier.includes("Engine.prototype['copyToFS']"),
+  bridgeVerifier.includes("Engine.prototype['copyToFS']"),
   "the shared verifier must reject a godot.js without the Engine wrapper",
 );
 assert.match(
@@ -316,7 +317,7 @@ for (const requiredContract of [
   "godot_js_wrapper_interface_get",
   "godot_js_wrapper_create_cb",
 ]) {
-  assert.ok(verifier.includes(requiredContract), `shared verifier must enforce ${requiredContract}`);
+  assert.ok((verifier + bridgeVerifier).includes(requiredContract), `shared verifier must enforce ${requiredContract}`);
 }
 
 const identityVerifier = read("test/ci_verify_template_identity.gd");

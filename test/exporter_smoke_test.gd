@@ -20,6 +20,19 @@ func _find_web_preset() -> String:
 	return ""
 
 
+func _pack_excludes_output(pack_path: String, output: String) -> bool:
+	var reader := ZIPReader.new()
+	if reader.open(pack_path) != OK:
+		return false
+	var files := reader.get_files()
+	reader.close()
+	var output_prefix := output.trim_prefix("res://") + "/"
+	for path in files:
+		if path.begins_with(output_prefix):
+			return false
+	return not files.is_empty()
+
+
 func _run() -> void:
 	var exporter := Exporter.new()
 	var preset_name := _find_web_preset()
@@ -27,9 +40,8 @@ func _run() -> void:
 		push_error("exporter smoke test requires a Web export preset")
 		quit(1)
 		return
-	var root := OS.get_temp_dir().path_join(
-		"godot-mini-game-smoke-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
-	)
+	var run_id := "%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var root := "res://build/export-smoke".path_join(run_id)
 	var output := root.path_join("shared-output")
 	for platform in Exporter.SUPPORTED_PLATFORMS:
 		var err := await exporter.export_mini_game(
@@ -42,9 +54,11 @@ func _run() -> void:
 			output.path_join("js/libs/godot.js"))
 		var valid := (
 			err == OK
+			and FileAccess.file_exists(output.path_join(".gdignore"))
 			and FileAccess.file_exists(output.path_join(Exporter.OUTPUT_MANIFEST))
 			and FileAccess.file_exists(output.path_join("js/platform_runtime.js"))
 			and FileAccess.file_exists(output.path_join("engine/godot.zip"))
+			and _pack_excludes_output(output.path_join("engine/godot.zip"), root)
 			and game_config.get(expected_subpackage_field, null) is Array
 			and engine_js.contains('Module["copyFSToAdapter"]=')
 			and engine_js.contains('Module["ensureFSDirectory"]=')

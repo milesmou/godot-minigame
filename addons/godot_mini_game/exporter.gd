@@ -8,6 +8,7 @@ const TEMPLATES  := "res://addons/godot_mini_game/templates/"
 const ENGINE_DIR := "res://addons/godot_mini_game/engine/"
 const TemplateBundle = preload("res://addons/godot_mini_game/core/template_bundle.gd")
 const OutputGuard = preload("res://addons/godot_mini_game/core/output_guard.gd")
+const ProjectBuildStorage = preload("res://addons/godot_mini_game/core/project_build_storage.gd")
 const OUTPUT_MANIFEST: String = OutputGuard.OWNERSHIP_FILE
 const PUBLISH_JOURNAL := "journal.json"
 const PUBLISH_JOURNAL_SCHEMA_VERSION := 1
@@ -52,16 +53,17 @@ const COMMON_TEMPLATE_MAPPINGS := {
 }
 
 ## File / directory names this exporter owns inside the user's output dir.
-## A validated staged copy replaces these transactionally; anything else in
-## the destination (e.g. user-kept files) is left alone.
+## The staged export uses these names. Publication replaces the entire output.
 const MANAGED_FILES: PackedStringArray = [
 	"adapter.js", "fetch.js", "game.js", "game.json",
 	"project.config.json", "project.private.config.json",
+	OutputGuard.PROJECT_IGNORE_FILE,
 	OUTPUT_MANIFEST,
 ]
 const MANAGED_DIRS: PackedStringArray = ["audio", "engine", "images", "js", "subpacks"]
 
 var log_callback: Callable
+var template_mode := "auto"
 ## Upper bound for the separate Godot resource-pack process, in seconds.
 var pack_timeout_seconds: float = 600.0
 var pack_log_directory := "user://godot-mini-game-export-logs"
@@ -203,7 +205,7 @@ static func _legacy_template_store_dirs() -> PackedStringArray:
 	return dirs
 
 
-static func get_template_status() -> Dictionary:
+static func get_template_status(mode: String = "auto") -> Dictionary:
 	var editor_version := get_godot_version_key()
 	var editor_commit := _editor_commit_string()
 	var result := {
@@ -226,19 +228,26 @@ static func get_template_status() -> Dictionary:
 	}
 
 	var bundle = _select_template_bundle(
-		_template_candidates(), editor_version, editor_commit)
+		_template_candidates(mode), editor_version, editor_commit)
 	if bundle:
 		result.source = bundle.source
 		result.has_js = true
 		result.has_wasm = true
 		result.ready = true
 		result.template_version = bundle.godot_version
+		result.template_directory = bundle.root_dir
 		result.template_commit = bundle.godot_commit
 		result.emscripten_version = bundle.emscripten_version
 		result.bridge_abi = int(bundle.manifest.get("bridgeAbi", 0))
 		result.profile = str(bundle.manifest.get("profile", ""))
 		result.target = str(bundle.manifest.get("target", ""))
 		result.template_revision = int(bundle.manifest.get("revision", 0))
+		var disabled_modules: Variant = bundle.manifest.get("disabledModules")
+		if disabled_modules is Array:
+			result.disabled_modules = disabled_modules
+		var disabled_features: Variant = bundle.manifest.get("disabledFeatures")
+		if disabled_features is Array:
+			result.disabled_features = disabled_features
 		result.version_match = bundle.godot_version == editor_version
 		result.commit_verified = bundle.commit_verified
 		result.error = ""
@@ -247,22 +256,49 @@ static func get_template_status() -> Dictionary:
 	return result
 
 
-static func _template_candidates() -> Array:
-	var candidates: Array = [
-		{
-			"source": "addon",
-			"root": ADDON_ROOT,
-			"priority": 2000000000,
-		},
-	]
-	candidates.append_array(_versioned_store_candidates())
-	candidates.append(
-		{
-			"source": "bundled",
-			"root": ENGINE_DIR,
-			"priority": 500000,
-		}
-	)
+static func _template_candidates(mode: String = "auto") -> Array:
+	var bundled := {"source": "bundled", "root": ENGINE_DIR, "priority": 500000}
+	if mode == "bundled":
+		return [bundled]
+	if mode == "upstream":
+		var upstream := _project_upstream_candidates()
+		upstream.append(bundled)
+		return upstream
+	var compiled := {
+		"source": "compiled",
+		"root": _compiled_template_dir(),
+		"priority": 2000000002,
+	}
+	var legacy_compiled := {
+		"source": "compiled",
+		"root": _compiled_template_dir(_legacy_compiled_template_store()),
+		"priority": 2000000001,
+	}
+	if mode == "compiled":
+		return [compiled, legacy_compiled]
+	var addon := {"source": "addon", "root": ADDON_ROOT, "priority": 2000000000}
+	if mode == "external":
+		return [
+			{"source": "external", "root": _editor_template_dir(_external_template_store()), "priority": 2000000003},
+			compiled,
+		]
+	var candidates: Array = [addon]
+	candidates.append_array(_project_upstream_candidates())
+	candidates.append_array(_shared_template_candidates())
+	if mode == "auto":
+		candidates.append(bundled)
+	return candidates
+
+
+static func _project_upstream_candidates() -> Array:
+	var store := _upstream_template_store()
+	var candidates := _versioned_store_candidates(store.path_join("v1").path_join(get_godot_version_key()))
+	candidates.append({"source": "store", "root": _editor_template_dir(store), "priority": 2000000})
+	return candidates
+
+
+static func _shared_template_candidates() -> Array:
+	var candidates := _versioned_store_candidates()
 	var legacy_priority := 400000
 	for legacy in _legacy_template_store_dirs():
 		candidates.append({
@@ -287,12 +323,121 @@ static func _select_template_bundle(
 ## version.txt when present, so users can install a 4.6 template from a 4.3
 ## editor without it being misfiled under `templates/4.3/`.
 func import_template_zip(zip_path: String) -> Error:
-	return _import_template_zip_to_store(zip_path, _template_store_root_dir())
+	return _import_project_template(zip_path, _upstream_template_store().path_join("v1"), false)
+
+
+static func _compiled_template_store() -> String:
+	return ProjectSettings.globalize_path(ProjectBuildStorage.TEMPLATE_STORE)
+
+
+static func _external_template_store() -> String:
+	return ProjectSettings.globalize_path(ProjectBuildStorage.EXTERNAL_TEMPLATE_STORE)
+
+
+static func _upstream_template_store() -> String:
+	return ProjectSettings.globalize_path(ProjectBuildStorage.UPSTREAM_TEMPLATE_STORE)
+
+
+static func _legacy_compiled_template_store() -> String:
+	var project_id := ProjectSettings.globalize_path("res://").sha256_text()
+	return OS.get_config_dir().path_join("godot_mini_game/compiled").path_join(project_id)
+
+
+static func _compiled_template_dir(store: String = "") -> String:
+	var root := _compiled_template_store() if store.is_empty() else store
+	return _editor_template_dir(root)
+
+
+static func _editor_template_dir(store: String) -> String:
+	return store.path_join(get_godot_version_key()).path_join(_editor_commit_string())
+
+
+func import_external_template(zip_path: String) -> Error:
+	return _import_project_template(zip_path, _external_template_store())
+
+
+func import_upstream_template(zip_path: String) -> Error:
+	return _import_project_template(zip_path, _upstream_template_store())
+
+
+func import_compiled_template(zip_path: String) -> Error:
+	return _import_project_template(zip_path, _compiled_template_store())
+
+
+func _import_project_template(
+	zip_path: String, store: String, require_current_editor: bool = true,
+) -> Error:
+	var parent_err := ProjectBuildStorage.ensure_directory()
+	if parent_err != OK:
+		return parent_err
+	parent_err = DirAccess.make_dir_recursive_absolute(store.get_base_dir())
+	if parent_err != OK:
+		return parent_err
+	var lock := _output_lock_path(store)
+	var lock_err := _acquire_output_lock(lock)
+	if lock_err != OK:
+		return lock_err
+	var result := _import_template_zip_to_store(zip_path, store, require_current_editor)
+	_release_output_lock(lock)
+	return result
+
+
+func migrate_compiled_template() -> Error:
+	return _migrate_project_template(
+		_compiled_template_dir(_legacy_compiled_template_store()), _compiled_template_store())
+
+
+func migrate_upstream_template() -> Error:
+	var store := _upstream_template_store()
+	if DirAccess.dir_exists_absolute(_editor_template_dir(store)):
+		return ProjectBuildStorage.ensure_directory()
+	var legacy = _select_template_bundle(
+		_shared_template_candidates(), get_godot_version_key(), _editor_commit_string())
+	if not legacy:
+		return OK
+	return _migrate_project_template(legacy.root_dir, store)
+
+
+func _migrate_project_template(legacy: String, store: String) -> Error:
+	var target := _editor_template_dir(store)
+	if DirAccess.dir_exists_absolute(target):
+		return ProjectBuildStorage.ensure_directory()
+	if not DirAccess.dir_exists_absolute(legacy):
+		return OK
+	var err := ProjectBuildStorage.ensure_directory()
+	if err != OK:
+		return err
+	var lock := _output_lock_path(store)
+	err = _acquire_output_lock(lock)
+	if err != OK:
+		return err
+	if not DirAccess.dir_exists_absolute(target):
+		var staging := _make_sibling_temp_path(target, "template-migration")
+		err = DirAccess.make_dir_recursive_absolute(staging)
+		if err == OK:
+			for filename in ["godot.js", "godot.wasm.br", "version.txt",
+					TemplateBundle.MANIFEST_FILE, TemplateBundle.COPYRIGHT_FILE]:
+				err = DirAccess.copy_absolute(legacy.path_join(filename), staging.path_join(filename))
+				if err != OK:
+					break
+		if err == OK:
+			var bundle = TemplateBundle.load_from_directory(
+				"migration", staging, get_godot_version_key(), _editor_commit_string())
+			if not bundle.valid:
+				err = ERR_INVALID_DATA
+		if err == OK:
+			err = _replace_directory_transaction(staging, target)
+		if err != OK and DirAccess.dir_exists_absolute(staging):
+			_rm_rf(staging)
+	_release_output_lock(lock)
+	return err
 
 
 ## The explicit store root keeps import transaction tests isolated from the
 ## user's real Godot configuration directory.
-func _import_template_zip_to_store(zip_path: String, store_root: String) -> Error:
+func _import_template_zip_to_store(
+	zip_path: String, store_root: String, require_current_editor: bool = false,
+) -> Error:
 	if store_root.is_empty():
 		return ERR_INVALID_PARAMETER
 	var reader := ZIPReader.new()
@@ -384,6 +529,10 @@ func _import_template_zip_to_store(zip_path: String, store_root: String) -> Erro
 		_log("[color=red]模板未声明有效的精确 Godot 版本[/color]")
 		return ERR_INVALID_DATA
 	if version_key != editor_key:
+		if require_current_editor:
+			reader.close()
+			_log("[color=red]模板版本 %s 与当前编辑器 %s 不匹配。[/color]" % [version_key, editor_key])
+			return ERR_INVALID_DATA
 		_log("  [color=yellow]⚠ ZIP 版本 (%s) 与当前编辑器 (%s) 不匹配 — 按 ZIP 版本归档，需要切换编辑器版本才能使用[/color]" % [version_key, editor_key])
 
 	var normalized_commit := TemplateBundle.normalize_commit(zip_commit)
@@ -412,6 +561,8 @@ func _import_template_zip_to_store(zip_path: String, store_root: String) -> Erro
 	if store_dir.is_empty():
 		reader.close()
 		return ERR_INVALID_DATA
+	if require_current_editor:
+		store_dir = _editor_template_dir(store_root)
 	var global_store := ProjectSettings.globalize_path(store_dir) if store_dir.begins_with("res://") else store_dir
 	var staging_dir := _make_sibling_temp_path(global_store, "template-import")
 	if DirAccess.dir_exists_absolute(staging_dir):
@@ -465,7 +616,9 @@ func _import_template_zip_to_store(zip_path: String, store_root: String) -> Erro
 		return write_err
 
 	var imported_bundle = TemplateBundle.load_from_directory(
-		"import", staging_dir, version_key, zip_commit)
+		"import", staging_dir,
+		editor_key if require_current_editor else version_key,
+		_editor_commit_string() if require_current_editor else zip_commit)
 	if not imported_bundle.valid:
 		_rm_rf(staging_dir)
 		_log("[color=red]模板完整性校验失败: %s[/color]" % imported_bundle.error)
@@ -548,6 +701,7 @@ func _export_mini_game_impl(
 		ProjectSettings.globalize_path("res://"),
 		MANAGED_FILES,
 		MANAGED_DIRS,
+		true,
 	)
 	if not bool(output_check.get("ok", false)):
 		_log("[color=red]输出目录预检失败: %s[/color]" % output_check.get("error", ""))
@@ -559,7 +713,7 @@ func _export_mini_game_impl(
 		return err
 
 	var bundle = _select_template_bundle(
-		_template_candidates(), get_godot_version_key(), _editor_commit_string())
+		_template_candidates(template_mode), get_godot_version_key(), _editor_commit_string())
 	if not bundle:
 		_log("[color=red]没有与当前 Godot 版本完全匹配的完整引擎模板束[/color]")
 		_log_template_candidate_errors()
@@ -576,6 +730,12 @@ func _export_mini_game_impl(
 	if err != OK:
 		_log("[color=red]无法创建导出暂存目录: %s[/color]" % staging_dir)
 		return err
+
+	if bool(output_check.write_project_ignore):
+		err = _write_text(staging_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE), "\n")
+		if err != OK:
+			_rm_rf(staging_dir)
+			return err
 
 	for sub in ["audio", "engine", "js/libs", "js/worker", "images", "subpacks"]:
 		err = DirAccess.make_dir_recursive_absolute(staging_dir.path_join(sub))
@@ -744,7 +904,7 @@ func _validate_template_sources(platform: String) -> Error:
 
 
 func _log_template_candidate_errors() -> void:
-	for candidate_value in _template_candidates():
+	for candidate_value in _template_candidates(template_mode):
 		var candidate: Dictionary = candidate_value
 		var candidate_bundle = TemplateBundle.load_from_directory(
 			str(candidate.get("source", "unknown")),
@@ -795,6 +955,8 @@ func _write_output_manifest(
 	var required_files: Array = []
 	for path in _required_output_files(platform):
 		required_files.append(path)
+	if FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE)):
+		required_files.append(OutputGuard.PROJECT_IGNORE_FILE)
 	var source_artifacts: Variant = bundle.manifest.get("artifacts", {})
 	if not source_artifacts is Dictionary:
 		return ERR_INVALID_DATA
@@ -920,7 +1082,13 @@ func _validate_output_manifest(
 		if platform == "tiktok"
 		else PackedStringArray(["engine/game.js", "subpacks/game.js"])
 	)
-	for relative_path in _required_output_files(platform):
+	var required := _required_output_files(platform)
+	if (
+		listed.has(OutputGuard.PROJECT_IGNORE_FILE)
+		or FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE))
+	):
+		required.append(OutputGuard.PROJECT_IGNORE_FILE)
+	for relative_path in required:
 		if not listed.has(relative_path):
 			_log("  [color=red]所有权清单未列出: %s[/color]" % relative_path)
 			return ERR_INVALID_DATA
@@ -1036,9 +1204,7 @@ func _validate_platform_configuration(
 	return OK
 
 
-## Swaps only exporter-owned top-level paths. User files beside those paths
-## are never moved or deleted. Every old path is backed up before the first
-## staged path is published, and any rename failure rolls the swap back.
+## Replaces the output contents after staging succeeds, with rollback on failure.
 func _publish_staging(
 	staging_dir: String,
 	output_dir: String,
@@ -1107,6 +1273,7 @@ func _publish_staging_locked(
 		ProjectSettings.globalize_path("res://"),
 		MANAGED_FILES,
 		MANAGED_DIRS,
+		true,
 	)
 	if (
 		not bool(current_state.get("ok", false))
@@ -1121,6 +1288,19 @@ func _publish_staging_locked(
 	var mkdir_err := DirAccess.make_dir_recursive_absolute(output_dir)
 	if mkdir_err != OK:
 		return mkdir_err
+	var old_directory := DirAccess.open(output_dir)
+	if not old_directory:
+		return DirAccess.get_open_error()
+	old_directory.include_hidden = true
+	old_directory.list_dir_begin()
+	var old_paths := PackedStringArray()
+	var entry := old_directory.get_next()
+	while not entry.is_empty():
+		old_paths.append(entry)
+		entry = old_directory.get_next()
+	old_directory.list_dir_end()
+	old_directory = null
+
 	var backup_dir := _make_sibling_temp_path(output_dir, "export-backup")
 	mkdir_err = DirAccess.make_dir_recursive_absolute(backup_dir)
 	if mkdir_err != OK:
@@ -1142,10 +1322,8 @@ func _publish_staging_locked(
 	if journal_err != OK:
 		_rm_rf(backup_dir)
 		return journal_err
-	for relative_path in _managed_top_level_paths():
+	for relative_path in old_paths:
 		var old_path := output_dir.path_join(relative_path)
-		if not _path_exists(old_path):
-			continue
 		var err := DirAccess.rename_absolute(old_path, backup_dir.path_join(relative_path))
 		if err != OK:
 			var rollback_err := _rollback_publish(
@@ -1209,11 +1387,10 @@ func _rollback_publish(
 			rollback_error = ERR_CANT_CREATE
 	for relative_path in old_moved:
 		var backup_path := backup_dir.path_join(relative_path)
-		if _path_exists(backup_path):
-			var restore_err := DirAccess.rename_absolute(
-				backup_path, output_dir.path_join(relative_path))
-			if restore_err != OK and rollback_error == OK:
-				rollback_error = restore_err
+		var restore_err := DirAccess.rename_absolute(
+			backup_path, output_dir.path_join(relative_path))
+		if restore_err != OK and rollback_error == OK:
+			rollback_error = restore_err
 	if rollback_error == OK:
 		_rm_rf(backup_dir)
 		if not output_existed and _directory_is_empty(output_dir):

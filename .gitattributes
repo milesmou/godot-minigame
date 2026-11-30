@@ -1,0 +1,2 @@
+addons/godot_mini_game/build_tools/*.sh text eol=lf
+scripts/*_wasm_template.sh text eol=lf

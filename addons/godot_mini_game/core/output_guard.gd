@@ -4,6 +4,7 @@ extends RefCounted
 ## anything.  A generated manifest acts as the ownership sentinel.
 
 const OWNERSHIP_FILE := ".godot-mini-game-export.json"
+const PROJECT_IGNORE_FILE := ".gdignore"
 const SCHEMA_VERSION := 1
 const TemplateBundle = preload("res://addons/godot_mini_game/core/template_bundle.gd")
 const PLATFORM_CONTRACTS := {
@@ -30,32 +31,58 @@ static func inspect(
 	project_root: String,
 	managed_files: PackedStringArray,
 	managed_dirs: PackedStringArray,
+	replace_contents: bool = false,
 ) -> Dictionary:
 	if output_path.strip_edges().is_empty():
 		return _result(false, "Output directory is empty")
 
-	var output := _absolute(output_path)
 	var project := _absolute(project_root)
+	var requested := output_path.replace("\\", "/")
+	if not requested.is_absolute_path() and not project.is_empty():
+		requested = project.path_join(requested)
+	var output := _absolute(requested)
 	if output.is_empty() or not output.is_absolute_path():
 		return _result(false, "Output directory must resolve to an absolute path")
+	if replace_contents and not _same_path(output, _normalized(requested)):
+		return _result(false, "Output directory cannot resolve through a symbolic link")
 	if _is_filesystem_root(output):
 		return _result(false, "Filesystem root cannot be used as output")
-	if not project.is_empty() and (
-		_is_same_or_child(output, project)
-		or _is_same_or_child(project, output)
-	):
-		return _result(false, "Output directory cannot contain or be inside the Godot project")
+	if not project.is_empty() and _is_same_or_child(project, output):
+		return _result(false, "Output directory cannot be or contain the Godot project root")
+	var inside_project := not project.is_empty() and _is_same_or_child(output, project)
+	if inside_project:
+		for metadata_dir in [".godot", ".git"]:
+			if _is_same_or_child(output, project.path_join(metadata_dir)):
+				return _result(false, "Output directory cannot be inside %s" % metadata_dir)
 
-	var home := _absolute(OS.get_environment("HOME"))
-	if not home.is_empty() and _same_path(output, home):
-		return _result(false, "User home directory cannot be used as output")
+	for home_variable in ["HOME", "USERPROFILE"]:
+		var home := _absolute(OS.get_environment(home_variable))
+		if not home.is_empty() and _is_same_or_child(home, output):
+			return _result(false, "Output directory cannot be or contain the user home directory")
 
 	if FileAccess.file_exists(output):
 		return _result(false, "Output path points to a file")
+	if replace_contents:
+		if FileAccess.file_exists(output.path_join("project.godot")):
+			return _result(false, "A Godot project cannot be replaced as output")
+		return {
+			"ok": true,
+			"path": output,
+			"write_project_ignore": inside_project,
+			"state_token": "existing" if DirAccess.dir_exists_absolute(output) else "missing",
+			"error": "",
+		}
+	var ignore_path := output.path_join(PROJECT_IGNORE_FILE)
+	if inside_project and (
+		DirAccess.dir_exists_absolute(ignore_path) or _path_has_link(output, PROJECT_IGNORE_FILE)
+	):
+		return _result(false, "Project output needs a regular .gdignore file")
+	var has_local_ignore := inside_project and FileAccess.file_exists(ignore_path)
 	if not DirAccess.dir_exists_absolute(output):
 		return {
 			"ok": true,
 			"path": output,
+			"write_project_ignore": inside_project,
 			"owned": false,
 			"legacy_owned": false,
 			"state_token": "missing",
@@ -69,9 +96,10 @@ static func inspect(
 		return {
 			"ok": true,
 			"path": output,
+			"write_project_ignore": bool(ownership.owns_project_ignore) or (inside_project and not has_local_ignore),
 			"owned": true,
 			"legacy_owned": false,
-			"state_token": "owned:" + str(ownership.get("manifest_sha256", "")),
+			"state_token": "owned:%s:%s" % [ownership.manifest_sha256, has_local_ignore],
 			"error": "",
 		}
 	if FileAccess.file_exists(sentinel):
@@ -83,19 +111,22 @@ static func inspect(
 
 	var conflicts := PackedStringArray()
 	for filename in managed_files:
+		if filename == PROJECT_IGNORE_FILE and has_local_ignore:
+			continue
 		if _path_exists(output.path_join(filename)):
 			conflicts.append(filename)
 	for dirname in managed_dirs:
 		if _path_exists(output.path_join(dirname)):
 			conflicts.append(dirname + "/")
 
-	if conflicts.is_empty() and _directory_is_empty(output):
+	if conflicts.is_empty() and _directory_is_empty(output, PROJECT_IGNORE_FILE if has_local_ignore else ""):
 		return {
 			"ok": true,
 			"path": output,
+			"write_project_ignore": inside_project and not has_local_ignore,
 			"owned": false,
 			"legacy_owned": false,
-			"state_token": "empty",
+			"state_token": "empty-with-ignore" if has_local_ignore else "empty",
 			"error": "",
 		}
 	if conflicts.is_empty():
@@ -107,12 +138,15 @@ static func _path_exists(path: String) -> bool:
 	return FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)
 
 
-static func _directory_is_empty(path: String) -> bool:
+static func _directory_is_empty(path: String, ignored_file: String) -> bool:
 	var directory := DirAccess.open(path)
 	if not directory:
 		return false
+	directory.include_hidden = true
 	directory.list_dir_begin()
 	var entry := directory.get_next()
+	if entry == ignored_file and not entry.is_empty():
+		entry = directory.get_next()
 	directory.list_dir_end()
 	return entry.is_empty()
 
@@ -225,7 +259,9 @@ static func _validate_ownership_manifest(
 	var manifest_sha_after := FileAccess.get_sha256(manifest_path).to_lower()
 	if manifest_sha_before.is_empty() or manifest_sha_before != manifest_sha_after:
 		return _ownership_result(false, "manifest changed during inspection")
-	return _ownership_result(true, "", manifest_sha_after)
+	var result := _ownership_result(true, "", manifest_sha_after)
+	result.owns_project_ignore = required_set.has(PROJECT_IGNORE_FILE)
+	return result
 
 
 static func _has_valid_metadata(manifest: Dictionary) -> bool:
@@ -300,6 +336,8 @@ static func _managed_tree_matches(
 	managed_dirs: PackedStringArray,
 ) -> bool:
 	for filename in managed_files:
+		if filename == PROJECT_IGNORE_FILE and not required_set.has(filename):
+			continue
 		var path := output.path_join(filename)
 		if _path_has_link(output, filename):
 			return false
@@ -449,8 +487,12 @@ static func _ownership_result(
 static func _absolute(path: String) -> String:
 	if path.strip_edges().is_empty():
 		return ""
+	return _resolve_links(_normalized(path))
+
+
+static func _normalized(path: String) -> String:
 	var value := ProjectSettings.globalize_path(path) if path.begins_with("res://") or path.begins_with("user://") else path
-	return _resolve_links(value.simplify_path().trim_suffix("/"))
+	return value.simplify_path().trim_suffix("/")
 
 
 static func _same_path(a: String, b: String) -> bool:

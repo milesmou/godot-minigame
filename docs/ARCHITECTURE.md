@@ -32,8 +32,8 @@ OutputGuard  engine pack   PlatformRuntime + GodotSDK bridge
   logs, staging, validation, locking, publish, and rollback.
 - `core/template_bundle.gd` accepts only one complete engine source. JavaScript
   and WASM can no longer be selected from different directories.
-- `core/output_guard.gd` canonicalizes paths, keeps output outside the project,
-  and only accepts an empty directory or one with a valid ownership manifest.
+- `core/output_guard.gd` canonicalizes paths and checks that the destination is
+  empty or exporter-owned. Project subdirectories use a `.gdignore` marker.
 - `templates/common/js/platform_runtime.js` selects one first-class provider:
   WeChat `wx`, Douyin `tt`, or TikTok Native `TTMinis.game`. It owns provider
   identity and exposes host capabilities.
@@ -59,18 +59,16 @@ sibling lock and rechecks that the destination state is unchanged.
 平台、模板身份，以及每个受管产物的大小和 SHA-256。发布前再获取同级锁并复核
 目标目录状态没有变化。
 
-Exporter-owned top-level paths are replaced one by one under a lock, with the
-old versions first moved to a sibling backup. The ownership guard verifies every
-listed hash and rejects extra files, directories, or links inside the managed
-directories before anything moves. Other top-level names are sidecars and are
-preserved. That swap plus in-process rollback is transactional, but it is not a
+All entries in the selected output folder are moved to a sibling backup under
+a lock before publishing the staged export. The manifest verifies the newly
+generated artifacts. After publish succeeds, the exporter removes the backup.
+That swap plus in-process rollback is transactional, but it is not a
 filesystem-wide crash-atomic primitive. A process or power failure can leave a
 lock, staging directory, or backup beside the output; their paths are reported
 and publishing stops so an operator can archive and compare them safely.
 
-插件在锁内逐个替换导出器拥有的顶层路径：旧产物先移入同级 backup。所有权守卫会
-复核每个 manifest 哈希，并在移动前拒绝受管目录内额外的文件、目录或链接；其它顶层
-名称属于旁路文件并原样保留。这种 swap 加进程内回滚属于事务语义，但不是跨文件系统
+插件在发布锁内将输出目录的全部内容移入同级 backup，再发布已经通过校验的新产物。
+发布成功后会删除 backup。目录替换支持进程内回滚。这并不是跨文件系统
 的 crash-atomic 原语。进程或系统突然中断时，输出目录旁可能保留 lock、staging 或
 backup；插件会报告路径并停止发布，由操作者先归档、比对，再决定清理。
 

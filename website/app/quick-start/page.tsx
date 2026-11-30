@@ -186,8 +186,8 @@ export default function QuickStartPage() {
               <tr><td>App ID / Client Key</td><td>微信、抖音填 AppID，写入 <code>project.config.json</code>；TikTok 必须填 Client Key。</td></tr>
               <tr><td>屏幕方向</td><td>竖屏或横屏，写入 <code>game.json</code> 的 <code>deviceOrientation</code>。不会读取项目设置里的方向，两边请保持一致。</td></tr>
               <tr><td>Web 导出预设</td><td>上一步创建的 Web 预设。</td></tr>
-              <tr><td>输出目录</td><td>第一次请选一个<strong>新的空目录</strong>，并且必须在 Godot 项目之外。之后可以一直导出到同一个目录，插件只替换它自己管理的文件。</td></tr>
-              <tr><td>引擎模板</td><td>显示绿色的“兼容模板就绪”才能导出。使用非内置的已认证版本时，点“下载 X 模板”自动下载并导入；无法访问 GitHub 时，再从模板 Release 手动下载 ZIP，点“导入引擎模板…”。显示不匹配时，说明编辑器版本和模板不一致。</td></tr>
+              <tr><td>输出目录</td><td>选择专用目录，例如项目内的 <code>res://build/wechat</code>。也可以用项目外的目录。每次成功导出都会替换目录里的全部旧内容。</td></tr>
+              <tr><td>引擎模板</td><td>选择“兼容模板”自动匹配或下载，也可切到“自定义模板”选择模块并编译。模板和模块配置保存在工程根目录下的 <code>godot_mini_game/</code>。</td></tr>
               <tr><td>资源导出超时</td><td>导出游戏资源包的时间上限，默认 600 秒。资源很多的项目可以调大。</td></tr>
             </tbody>
           </table>
@@ -289,9 +289,9 @@ export default function QuickStartPage() {
           <table>
             <thead><tr><th>现象</th><th>原因</th><th>处理</th></tr></thead>
             <tbody>
-              <tr><td>面板提示没有匹配的引擎模板</td><td>编辑器版本没有安装对应模板</td><td>已认证版本点“下载 X 模板”；其它版本换用已认证版本，或导入版本完全一致的模板包。</td></tr>
+              <tr><td>面板提示没有匹配的引擎模板</td><td>编辑器版本没有安装对应模板</td><td>已认证版本点“下载 X 模板”，也可以切到“自定义模板”选择模块并编译。</td></tr>
               <tr><td>中文或符号显示成方块</td><td>项目没有设置包含这些字的字体，小游戏环境也没有系统字体</td><td>用 <a href={`${GUIDE_ZH}#中文字体`} target="_blank" rel="noreferrer">使用文档的“中文字体”</a>配置并裁剪字体。</td></tr>
-              <tr><td>输出目录预检失败</td><td>目录在 Godot 项目内，或是非空且不是插件导出过的目录</td><td>选一个项目外的新空目录。</td></tr>
+              <tr><td>输出目录预检失败</td><td>选择了项目根目录或其他受保护路径</td><td>选择专用输出目录，例如 <code>res://build/wechat</code>。</td></tr>
               <tr><td>模拟器停在 33%</td><td>v0.3.0 之前的插件版本的适配层问题</td><td>升级到 v0.3.0 或更新版本后重新导出。</td></tr>
               <tr><td><code>module not found</code>，存储目录是 <code>touristappid</code></td><td>项目在游客模式下运行</td><td>换成当前账号有开发权限的 AppID。</td></tr>
               <tr><td><code>WXWebAssembly.compile CompileError</code></td><td>用了 Godot 官方 Web 模板</td><td>使用插件内置或导入的兼容模板。</td></tr>

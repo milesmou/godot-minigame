@@ -75,8 +75,7 @@ function assertSafePng(png, sourceName, expectedSize, expectedColorType, maxByte
   }
 }
 
-const english = read("README.md");
-const chinese = read("README_zh.md");
+const readme = read("README.md");
 const bannerDark = readBinary("assets/banner-dark-v2.png");
 const bannerLight = readBinary("assets/banner-light.png");
 const architectureEnglish = readBinary("assets/export-architecture.png");
@@ -85,55 +84,15 @@ const architectureChinese = readBinary("assets/export-architecture-zh.png");
 const architectureChineseMobile = readBinary("assets/export-architecture-zh-mobile.png");
 const sdkSource = read("addons/godot_mini_game/MiniGameSDK.gd");
 const matrix = JSON.parse(read("support-matrix.json"));
-const bundled = matrix.certified.find((target) => target.template.source === "bundled");
 const generatedApi = read("website/app/api/api-data.generated.ts");
 const methods = generatedArray(generatedApi, "apiMethods");
 const signals = generatedArray(generatedApi, "apiSignals");
 
-assert.ok(english.split("\n").length <= 240, "English homepage should stay concise");
-assert.ok(chinese.split("\n").length <= 240, "Chinese homepage should stay concise");
-
-for (const readme of [english, chinese]) {
-  assert.match(readme, /assets\/banner-dark-v2\.png/);
-  assert.match(readme, /assets\/banner-light\.png/);
-  assert.doesNotMatch(readme, /assets\/banner(?:-light)?\.svg/);
-  assert.match(readme, /releases\/latest/);
-  assert.match(readme, /smoke-test-export\.yml/);
-  assert.match(readme, /<h1 align="center">Godot Mini Game<\/h1>/);
-  assert.doesNotMatch(readme, /```mermaid/);
-  assert.match(readme, /docs\/ARCHITECTURE\.md/);
-  assert.match(readme, /docs\/RELEASING\.md/);
-  assert.match(readme, new RegExp(`v${matrix.pluginVersion.replaceAll(".", "\\.")}`));
-  assert.match(readme, new RegExp(bundled.godotVersion.replaceAll(".", "\\.")));
-  assert.match(readme, new RegExp(bundled.godotCommit.slice(0, 12)));
-  assert.match(readme, new RegExp(bundled.emscriptenVersion.replaceAll(".", "\\.")));
-  assert.ok(readme.includes(`\`${bundled.profile}\``));
-  assert.ok(readme.includes(`\`${bundled.target}\``));
-  assert.ok(readme.includes(`revision \`${bundled.templateRevision}\``));
-  assert.ok(readme.includes(`Bridge ABI \`${matrix.bridgeAbi}\``));
-  assert.ok(readme.includes(`template schema \`${matrix.templateSchema}\``));
-  assert.ok(readme.includes(`output schema \`${matrix.outputManifestSchema}\``));
-  assert.match(readme, /`wx`/);
-  assert.match(readme, /`tt`/);
-  assert.match(readme, /`TTMinis\.game`/);
-  assert.match(readme, /TikTok Mini Game Native/);
-  assert.match(readme, /43\.4\.0/);
-  assert.match(readme, /`ttmg`/);
-  assert.match(readme, /`ttmg init`/);
-  assert.match(readme, /Missing clientKey/);
-  assert.match(readme, /`subPackages`/);
-  assert.match(readme, /`subpackages`/);
-  assert.doesNotMatch(readme, /Full API Reference|完整 API 参考|Real-device ready|ready for submission|all \d+ methods (?:are )?supported/);
-}
-
-assert.match(english, /<source media="\(max-width: 600px\)" srcset="assets\/export-architecture-mobile-v3\.png"/);
-assert.match(english, /<img src="assets\/export-architecture-v3\.png" width="720"/);
-assert.doesNotMatch(english, /assets\/export-architecture-zh(?:-mobile)?\.png/);
-assert.match(chinese, /<source media="\(max-width: 600px\)" srcset="assets\/export-architecture-zh-mobile-v3\.png"/);
-assert.match(chinese, /<img src="assets\/export-architecture-zh-v3\.png" width="720"/);
-for (const readme of [english, chinese]) {
-  assert.doesNotMatch(readme, /assets\/export-architecture(?:-zh)?\.svg/);
-}
+assert.match(readme, /^# Godot 小游戏导出插件分支$/m);
+assert.ok(readme.includes(`releases/tag/v${matrix.pluginVersion}`));
+assert.match(readme, /仅记录本分支的改动/);
+assert.doesNotMatch(readme, /README_zh\.md/);
+assertRelativeLinksExist(readme, "README.md");
 
 const sourceMethodCount = sdkSource.match(/^func\s+[a-z][A-Za-z0-9_]*\(/gm)?.length ?? 0;
 const sourceSignalCount = sdkSource.match(/^signal\s+[A-Za-z0-9_]+\(/gm)?.length ?? 0;
@@ -145,15 +104,5 @@ assertSafePng(architectureEnglish, "assets/export-architecture.png", { width: 14
 assertSafePng(architectureEnglishMobile, "assets/export-architecture-mobile.png", { width: 720, height: 1280 }, 2, 950_000);
 assertSafePng(architectureChinese, "assets/export-architecture-zh.png", { width: 1440, height: 960 }, 2, 1_350_000);
 assertSafePng(architectureChineseMobile, "assets/export-architecture-zh-mobile.png", { width: 720, height: 1280 }, 2, 950_000);
-assert.match(english, /each transaction selects WeChat, Douyin, or TikTok Native/);
-assert.match(english, /game\.js` selects exactly one `PlatformRuntime` provider/);
-assert.match(english, /not a filesystem-wide crash-atomic primitive/);
-assert.match(chinese, /每次事务只选择微信、抖音或 TikTok Native 之一/);
-assert.match(chinese, /game\.js` 只选择一个 `PlatformRuntime` Provider/);
-assert.match(chinese, /不是跨文件系统的 crash-atomic/);
-assert.match(english, new RegExp(`${methods.length} methods and ${signals.length} signals`));
-assert.match(chinese, new RegExp(`${methods.length} 个方法、${signals.length} 个信号`));
-assertRelativeLinksExist(english, "README.md");
-assertRelativeLinksExist(chinese, "README_zh.md");
 
 console.log("readme_homepage.test.mjs: ok");

@@ -135,7 +135,7 @@ export default function GuidePage() {
           </table>
         </div>
         <p>所有已认证模板都使用 Emscripten <code>{bundled.emscriptenVersion}</code>、<code>{bundled.target}</code> 构建，单线程，不含 SIMD、WASM 异常和动态链接，Bridge ABI 为 <code>{releaseData.bridgeAbi}</code>。官方编辑器报告的提交号与 tag 不同时（例如 4.6.3），模板会记录官方编辑器的提交号，导出时一并接受。</p>
-        <p>需要使用其它 Godot 版本时，按<a href={`${GUIDE_ZH}#12-编译自定义引擎模板`} target="_blank" rel="noreferrer">使用文档的“编译自定义引擎模板”</a>构建一份完全匹配的模板包，再在导出面板里点击“导入引擎模板…”。不同版本的模板可以并存，导出时按编辑器版本自动选择。</p>
+        <p>需要自行构建时，在导出面板切换到“自定义模板”，点“选择模块”，勾选需要的模块后点“编译”。插件会为当前编辑器版本构建并安装模板。</p>
         <Callout title="不能用 Godot 官方 Web 导出模板" warn>
           <p>官方 Web 模板会用到 SIMD、WASM 异常等特性，小游戏真机的 WebAssembly 实现不支持，通常会在编译阶段失败。插件不会回退到官方模板。</p>
         </Callout>

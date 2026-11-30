@@ -218,8 +218,16 @@ func _init() -> void:
 		project_root, project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS)
 	_assert_true(not bool(check.ok), "project root must be rejected")
 	check = OutputGuard.inspect(
-		project_root.path_join("build"), project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS)
-	_assert_true(not bool(check.ok), "a project child directory must be rejected")
+		"res://build/transaction-%d" % OS.get_process_id(),
+		project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS)
+	_assert_true(bool(check.ok) and bool(check.write_project_ignore), "a dedicated res:// child must be accepted")
+	check = OutputGuard.inspect(
+		"build/transaction-%d" % OS.get_process_id(),
+		project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS)
+	_assert_true(bool(check.ok) and bool(check.write_project_ignore), "a relative project child must be accepted")
+	check = OutputGuard.inspect(
+		"res://.godot/export", project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS)
+	_assert_true(not bool(check.ok), "an editor cache directory must be rejected")
 	check = OutputGuard.inspect(
 		project_root.get_base_dir(), project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS)
 	_assert_true(not bool(check.ok), "a project parent directory must be rejected")
@@ -303,8 +311,8 @@ func _init() -> void:
 	var tampered_output := _root.path_join("tampered-owned-output")
 	_make_valid_stage(tampered_output, "douyin")
 	var tampered_before := OutputGuard.inspect(
-		tampered_output, project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS)
-	_assert_true(bool(tampered_before.ok), "a complete manifest should establish ownership")
+		tampered_output, project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS, true)
+	_assert_true(bool(tampered_before.ok), "a dedicated output should be replaceable")
 	_write(tampered_output.path_join("game.js"), "changed after preflight\n")
 	var tampered_after := OutputGuard.inspect(
 		tampered_output, project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS)
@@ -321,12 +329,12 @@ func _init() -> void:
 		str(tampered_before.state_token),
 	)
 	_assert_true(
-		tampered_publish_err == ERR_BUSY,
-		"publish must reject managed artifact changes after preflight",
+		tampered_publish_err == OK,
+		"publish should replace old output even if its content changed",
 	)
 	_assert_true(
-		_read(tampered_output.path_join("game.js")) == "changed after preflight\n",
-		"state revalidation must preserve the tampered output",
+		_read(tampered_output.path_join("game.js")) == "new\n",
+		"the newly generated file should replace the modified one",
 	)
 
 	var failed_output := _root.path_join("failed-output")
@@ -346,9 +354,11 @@ func _init() -> void:
 	_write(output.path_join("game.js"), "old-game\n")
 	_write(output.path_join("project.private.config.json"), "{\"stale\":true}\n")
 	_write(output.path_join("keep.txt"), "keep\n")
+	_write(output.path_join(".hidden/old.txt"), "hidden\n")
+	_write(output.path_join(OutputGuard.PROJECT_IGNORE_FILE), "user marker\n")
 	_write(output.path_join(Exporter.OUTPUT_MANIFEST), _ownership_manifest(output, "wechat"))
 	var owned_check := OutputGuard.inspect(
-		output, project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS)
+		output, project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS, true)
 	_assert_true(bool(owned_check.ok), "fixture output should have valid ownership")
 	_make_valid_stage(stage, "douyin")
 	err = exporter._publish_staging(
@@ -356,7 +366,12 @@ func _init() -> void:
 	_assert_true(err == OK, "a complete staged export should publish")
 	_assert_true(_read(output.path_join("game.js")) == "new\n", "successful publish should replace managed files")
 	_assert_true(not FileAccess.file_exists(output.path_join("project.private.config.json")), "platform switch should remove stale WeChat config")
-	_assert_true(_read(output.path_join("keep.txt")) == "keep\n", "successful publish should preserve unrelated files")
+	_assert_true(not FileAccess.file_exists(output.path_join("keep.txt")), "successful publish should clear previous output files")
+	_assert_true(not DirAccess.dir_exists_absolute(output.path_join(".hidden")), "successful publish should clear hidden directories")
+	_assert_true(
+		not FileAccess.file_exists(output.path_join(OutputGuard.PROJECT_IGNORE_FILE)),
+		"the old marker should be cleared when publishing outside the project",
+	)
 	_assert_true(not DirAccess.dir_exists_absolute(stage), "successful publish should remove staging directory")
 	_assert_true(
 		not DirAccess.dir_exists_absolute(Exporter._output_lock_path(output)),
@@ -374,9 +389,8 @@ func _init() -> void:
 	)
 
 	var changed_output := _root.path_join("changed-output")
-	DirAccess.make_dir_recursive_absolute(changed_output)
 	var empty_check := OutputGuard.inspect(
-		changed_output, project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS)
+		changed_output, project_root, Exporter.MANAGED_FILES, Exporter.MANAGED_DIRS, true)
 	var changed_stage := _root.path_join("changed-stage")
 	_make_valid_stage(changed_stage, "douyin")
 	_write(changed_output.path_join("keep.txt"), "appeared-during-export\n")

@@ -3,6 +3,12 @@ extends VBoxContainer
 
 const Exporter = preload("res://addons/godot_mini_game/exporter.gd")
 const TemplateDownload = preload("res://addons/godot_mini_game/core/template_download.gd")
+const TemplateBuild = preload("res://addons/godot_mini_game/core/template_build.gd")
+const ProjectBuildStorage = preload("res://addons/godot_mini_game/core/project_build_storage.gd")
+const TEMPLATE_SOURCES := ["upstream", "compiled"]
+const EXPORT_SECTION := "export"
+const BUILD_SECTION := "godot_mini_game"
+const BUILD_OPTIONS_KEY := "build_options"
 
 const PLATFORM_OPTIONS := [
 	["微信小游戏", "wechat"],
@@ -25,19 +31,27 @@ const ORIENTATION_OPTIONS := [
 @onready var preset_option: OptionButton = $PresetOption
 @onready var output_path: LineEdit = $OutputRow/OutputPath
 @onready var browse_btn: Button = $OutputRow/BrowseBtn
+@onready var open_output_btn: Button = $OutputRow/OpenOutputBtn
 @onready var export_btn: Button = $ExportBtn
 @onready var cancel_export_btn: Button = $CancelExportBtn
 @onready var timeout_input: SpinBox = $TimeoutRow/TimeoutInput
 @onready var status_label: RichTextLabel = $StatusLabel
 @onready var folder_dialog: FileDialog = $FolderDialog
 @onready var template_status: RichTextLabel = $TemplateStatus
+@onready var template_source: OptionButton = $TemplateSource
+@onready var template_hint: Label = $TemplateHint
 @onready var download_btn: Button = $TemplateRow/DownloadBtn
-@onready var import_btn: Button = $TemplateRow/ImportBtn
+@onready var build_btn: Button = $TemplateRow/BuildBtn
+@onready var build_progress: VBoxContainer = $TemplateRow/BuildProgress
+@onready var build_progress_label: Label = $TemplateRow/BuildProgress/Stage
 @onready var refresh_btn: Button = $TemplateRow/RefreshBtn
-@onready var template_file_dialog: FileDialog = $TemplateFileDialog
 
 var _active_exporter: RefCounted
 var _active_download: RefCounted
+var _export_settings := ConfigFile.new()
+var _build_dialog: AcceptDialog
+var _module_checks: Dictionary[String, CheckBox] = {}
+var _group_checks: Dictionary[CheckBox, Array] = {}
 ## The certified template this editor can download, or {} when there is none.
 var _download_entry: Dictionary = {}
 
@@ -53,24 +67,102 @@ func _ready() -> void:
 		orientation_option.add_item(str(option[0]))
 		orientation_option.set_item_metadata(orientation_option.item_count - 1, option[1])
 
-	_refresh_presets()
+	_load_export_settings()
+	if Engine.is_editor_hint():
+		open_output_btn.icon = EditorInterface.get_editor_theme().get_icon("Folder", "EditorIcons")
+		var exporter := Exporter.new()
+		var err := exporter.migrate_upstream_template()
+		if err != OK:
+			_log("[color=yellow]迁移兼容模板失败：%s[/color]" % error_string(err))
+		err = exporter.migrate_compiled_template()
+		if err != OK:
+			_log("[color=yellow]迁移工程编译模板失败：%s[/color]" % error_string(err))
+	platform_option.item_selected.connect(_save_selected_option.bind(platform_option, "platform"))
+	orientation_option.item_selected.connect(_save_selected_option.bind(orientation_option, "orientation"))
+	preset_option.item_selected.connect(_save_selected_option.bind(preset_option, "web_preset"))
+	appid_input.text_changed.connect(_save_export_setting.bind("appid"))
+	output_path.text_changed.connect(_save_export_setting.bind("output_directory"))
+	timeout_input.value_changed.connect(_save_export_setting.bind("timeout_seconds"))
+	template_source.item_selected.connect(_on_template_source_selected)
 	_refresh_template_status()
+	folder_dialog.current_dir = ProjectSettings.globalize_path("res://")
 
 	browse_btn.pressed.connect(_on_browse)
+	open_output_btn.pressed.connect(_on_open_output_directory)
 	export_btn.pressed.connect(_on_export)
 	cancel_export_btn.pressed.connect(_on_cancel_export)
 	folder_dialog.dir_selected.connect(_on_dir_selected)
 	download_btn.pressed.connect(_on_download_template)
-	import_btn.pressed.connect(_on_import_template)
+	build_btn.pressed.connect(_on_choose_modules)
+	$ClearLogBtn.pressed.connect(status_label.clear)
 	status_label.meta_clicked.connect(func(meta: Variant) -> void: OS.shell_open(str(meta)))
 	# The "Refresh" button refreshes BOTH the template status and the export
 	# preset list, because users frequently create their Web preset *after*
 	# enabling the plugin and would otherwise be stuck staring at "(未找到导出预设)"
 	# until they restarted the editor.
 	refresh_btn.pressed.connect(_refresh_all)
-	template_file_dialog.file_selected.connect(_on_template_file_selected)
 
 	_log("[b]小游戏导出插件已就绪[/b]")
+
+
+func _load_export_settings() -> void:
+	var path := ProjectBuildStorage.EXPORT_SETTINGS_PATH
+	var exists := FileAccess.file_exists(path)
+	var legacy_source := "upstream"
+	if exists:
+		var err := _export_settings.load(path)
+		if err != OK:
+			_log("[color=red]读取导出配置失败：%s[/color]" % error_string(err))
+	elif Engine.is_editor_hint():
+		legacy_source = str(EditorInterface.get_editor_settings().get_project_metadata(
+			"godot_mini_game", "template_source", legacy_source))
+	_restore_option(platform_option, "platform")
+	_restore_option(orientation_option, "orientation")
+	_refresh_presets()
+	appid_input.text = str(_export_settings.get_value(EXPORT_SECTION, "appid", ""))
+	output_path.text = str(_export_settings.get_value(EXPORT_SECTION, "output_directory", ""))
+	timeout_input.value = float(_export_settings.get_value(EXPORT_SECTION, "timeout_seconds", timeout_input.value))
+	var source := str(_export_settings.get_value(EXPORT_SECTION, "template_source", legacy_source))
+	if source == "external":
+		source = "compiled"
+		if exists:
+			_save_export_setting(source, "template_source")
+	template_source.select(maxi(0, TEMPLATE_SOURCES.find(source)))
+	if not exists and Engine.is_editor_hint():
+		_export_settings.set_value(EXPORT_SECTION, "platform", platform_option.get_selected_metadata())
+		_export_settings.set_value(EXPORT_SECTION, "appid", appid_input.text)
+		_export_settings.set_value(EXPORT_SECTION, "orientation", orientation_option.get_selected_metadata())
+		_export_settings.set_value(EXPORT_SECTION, "web_preset", preset_option.get_selected_metadata())
+		_export_settings.set_value(EXPORT_SECTION, "output_directory", output_path.text)
+		_export_settings.set_value(EXPORT_SECTION, "template_source", _selected_template_source())
+		_export_settings.set_value(EXPORT_SECTION, "timeout_seconds", timeout_input.value)
+		_write_export_settings()
+
+
+func _restore_option(option: OptionButton, key: String) -> void:
+	var saved := str(_export_settings.get_value(EXPORT_SECTION, key, ""))
+	for index in range(option.item_count):
+		if option.get_item_metadata(index) == saved:
+			option.select(index)
+			return
+
+
+func _save_selected_option(index: int, option: OptionButton, key: String) -> void:
+	_save_export_setting(option.get_item_metadata(index), key)
+
+
+func _save_export_setting(value: Variant, key: String) -> void:
+	if _export_settings.has_section_key(EXPORT_SECTION, key):
+		if _export_settings.get_value(EXPORT_SECTION, key) == value:
+			return
+	_export_settings.set_value(EXPORT_SECTION, key, value)
+	_write_export_settings()
+
+
+func _write_export_settings() -> void:
+	var err := ProjectBuildStorage.save_config(_export_settings, ProjectBuildStorage.EXPORT_SETTINGS_PATH)
+	if err != OK:
+		_log("[color=red]保存导出配置失败：%s[/color]" % error_string(err))
 
 
 func _refresh_all() -> void:
@@ -80,9 +172,7 @@ func _refresh_all() -> void:
 
 
 func _refresh_presets() -> void:
-	var previous := ""
-	if preset_option.item_count > 0 and preset_option.selected >= 0:
-		previous = str(preset_option.get_item_metadata(preset_option.selected))
+	var previous := str(_export_settings.get_value(EXPORT_SECTION, "web_preset", ""))
 	preset_option.clear()
 	var cfg := ConfigFile.new()
 	var err := cfg.load("res://export_presets.cfg")
@@ -114,11 +204,30 @@ func _set_no_preset(label: String) -> void:
 	preset_option.disabled = true
 
 
+func _selected_template_source() -> String:
+	return TEMPLATE_SOURCES[template_source.selected]
+
+
+func _on_template_source_selected(_index: int) -> void:
+	_save_export_setting(_selected_template_source(), "template_source")
+	_refresh_template_status()
+
+
 func _refresh_template_status() -> void:
 	if not template_status:
 		return
+	var source := _selected_template_source()
+	var uses_custom := source == "compiled"
+	var status := Exporter.get_template_status(source)
+	build_btn.visible = uses_custom and not build_progress.visible
+	template_hint.text = (
+		"勾选需要保留的模块，编译与当前编辑器匹配的模板。"
+		if uses_custom
+		else "自动匹配内置或模板库中的兼容模板。已认证版本可下载。")
+	_download_entry = {}
+	download_btn.hide()
+
 	var ver_key := Exporter.get_godot_version_key()
-	var status := Exporter.get_template_status()
 	var template_version: String = status.get("template_version", "")
 	var template_commit: String = status.get("template_commit", "")
 	var emscripten_version: String = status.get("emscripten_version", "")
@@ -138,10 +247,9 @@ func _refresh_template_status() -> void:
 	else:
 		version_note = "编辑器 %s" % ver_key
 	template_status.clear()
-	_download_entry = {}
 	match status.source:
-		"addon":
-			template_status.append_text("[color=green]✓ 兼容模板就绪[/color] (自定义, %s)" % version_note)
+		"compiled":
+			template_status.append_text("[color=green]✓ 自定义模板就绪[/color] (%s)" % version_note)
 		"bundled":
 			template_status.append_text("[color=green]✓ 兼容模板就绪[/color] (内置, %s)" % version_note)
 		"store":
@@ -151,6 +259,9 @@ func _refresh_template_status() -> void:
 			template_status.append_text("[color=green]✓ 兼容模板就绪[/color] (旧模板库, %s)" % version_note)
 			_offer_newer_revision(status, template_revision)
 		_:
+			if uses_custom:
+				template_status.append_text("暂无匹配当前编辑器的自定义模板。")
+				return
 			template_status.append_text("[color=red]✗ 未找到精确匹配的引擎模板[/color] (Godot %s)" % ver_key)
 			_download_entry = TemplateDownload.find_for_editor(
 				TemplateDownload.load_catalog(),
@@ -158,10 +269,9 @@ func _refresh_template_status() -> void:
 				str(status.get("editor_commit", "")),
 			)
 			if _download_entry.is_empty():
-				template_status.append_text("\n当前编辑器没有已认证的模板，可按使用文档编译。")
+				template_status.append_text("\n当前编辑器没有已认证的模板。")
 			else:
-				template_status.append_text(
-					"\n已认证此版本，点击「下载匹配模板」自动下载、校验并导入。")
+				template_status.append_text("\n可下载与当前编辑器匹配的已认证模板。")
 	download_btn.visible = not _download_entry.is_empty()
 	if download_btn.visible and not _active_download:
 		download_btn.text = "下载 %s 模板" % _short_version(str(_download_entry.godotVersion))
@@ -188,7 +298,13 @@ func _on_download_template() -> void:
 	if _download_entry.is_empty() or _active_download:
 		return
 	var entry := _download_entry
-	var destination := TemplateDownload.download_path(entry)
+	var directory_err := ProjectBuildStorage.ensure_directory()
+	if directory_err != OK:
+		_log("[color=red]无法创建工程模板目录：%s[/color]" % error_string(directory_err))
+		return
+	var filename := "%d-%d-%s" % [OS.get_process_id(), Time.get_ticks_usec(), entry.asset]
+	var destination := ProjectSettings.globalize_path(
+		ProjectBuildStorage.ROOT.path_join("downloads").path_join(filename))
 	var downloader := TemplateDownload.new()
 	_active_download = downloader
 	_set_template_busy(true)
@@ -205,7 +321,7 @@ func _on_download_template() -> void:
 		_log("SHA-256 校验通过，正在导入 ...")
 		var exporter := Exporter.new()
 		exporter.log_callback = _log
-		err = exporter.import_template_zip(destination)
+		err = exporter.import_upstream_template(destination)
 		DirAccess.remove_absolute(destination)
 		if err == OK:
 			_log("[color=green][b]模板下载并导入成功！[/b][/color]")
@@ -215,7 +331,7 @@ func _on_download_template() -> void:
 	else:
 		_log("[color=red]模板下载失败：%s[/color]" % downloader.last_error)
 		var release_url := TemplateDownload.release_url(entry)
-		_log("可以手动下载后点「导入引擎模板...」：[url=%s]%s[/url]" % [release_url, release_url])
+		_log("模板发布页面：[url=%s]%s[/url]" % [release_url, release_url])
 	_active_download = null
 	_set_template_busy(false)
 	_refresh_template_status()
@@ -229,10 +345,167 @@ func _show_download_progress(downloader: RefCounted) -> void:
 		download_btn.text = "下载中 %.1f MB" % (received.x / 1048576.0)
 
 
+func _on_choose_modules() -> void:
+	var config := ConfigFile.new()
+	if not _load_build_options(config):
+		return
+	if not _build_dialog:
+		_create_build_dialog()
+	var disabled: PackedStringArray
+	if config.has_section_key(BUILD_SECTION, BUILD_OPTIONS_KEY):
+		var saved: Variant = config.get_value(BUILD_SECTION, BUILD_OPTIONS_KEY, PackedStringArray())
+		if saved is Array or saved is PackedStringArray:
+			disabled = PackedStringArray(saved)
+	else:
+		var status := Exporter.get_template_status("compiled")
+		disabled = PackedStringArray(status.get("disabled_modules", []))
+		disabled.append_array(PackedStringArray(status.get("disabled_features", [])))
+	for option in _module_checks:
+		_module_checks[option].set_pressed_no_signal(not disabled.has(option))
+	for group_check in _group_checks:
+		_update_group_check(group_check, _group_checks[group_check])
+	_build_dialog.popup_centered_clamped(Vector2i(520, 460), 0.75)
+
+
+func _create_build_dialog() -> void:
+	_build_dialog = AcceptDialog.new()
+	_build_dialog.title = "选择引擎模块"
+	_build_dialog.ok_button_text = "编译"
+	_build_dialog.set_hide_on_ok(false)
+	_build_dialog.confirmed.connect(_save_module_selection.bind(true))
+	_build_dialog.add_button("保存", false, "save")
+	_build_dialog.custom_action.connect(func(_action: StringName) -> void: _save_module_selection(false))
+
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	_build_dialog.add_child(scroll)
+	var modules := VBoxContainer.new()
+	modules.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(modules)
+	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.text = "取消勾选以裁剪功能。Godot 会同时移除缺少依赖的模块。首次编译会下载源码和 Emscripten SDK。"
+	if OS.get_name() == "Windows":
+		hint.text += "\nWindows 使用原生构建工具，自动安装缺少的编译依赖。"
+	modules.add_child(hint)
+	var groups := TemplateBuild.option_groups(Engine.get_version_info())
+	for group in groups:
+		var header := HBoxContainer.new()
+		modules.add_child(header)
+		var heading := Label.new()
+		heading.text = group
+		header.add_child(heading)
+		var group_check := CheckBox.new()
+		group_check.tooltip_text = "全选或取消勾选「%s」下的模块" % group
+		header.add_child(group_check)
+		var grid := GridContainer.new()
+		grid.columns = 2
+		modules.add_child(grid)
+		var checks: Array[CheckBox] = []
+		for option in groups[group]:
+			var checkbox := CheckBox.new()
+			checkbox.text = groups[group][option]
+			checkbox.tooltip_text = TemplateBuild.option_tooltip(option)
+			grid.add_child(checkbox)
+			_module_checks[option] = checkbox
+			checks.append(checkbox)
+			checkbox.toggled.connect(func(_pressed: bool) -> void: _update_group_check(group_check, checks))
+		_group_checks[group_check] = checks
+		group_check.toggled.connect(func(pressed: bool) -> void:
+			for checkbox in checks:
+				checkbox.set_pressed_no_signal(pressed)
+		)
+	add_child(_build_dialog)
+
+
+func _update_group_check(group_check: CheckBox, checks: Array[CheckBox]) -> void:
+	group_check.set_pressed_no_signal(checks.all(func(checkbox: CheckBox) -> bool: return checkbox.button_pressed))
+
+
+func _load_build_options(config: ConfigFile) -> bool:
+	var err := config.load(ProjectBuildStorage.OPTIONS_PATH)
+	if err == OK or err == ERR_FILE_NOT_FOUND:
+		return true
+	_log("[color=red]读取模块配置失败：%s[/color]" % error_string(err))
+	return false
+
+
+func _save_module_selection(compile_template: bool) -> void:
+	var disabled := PackedStringArray()
+	for option in _module_checks:
+		if not _module_checks[option].button_pressed:
+			disabled.append(option)
+	var config := ConfigFile.new()
+	if not _load_build_options(config):
+		return
+	config.set_value(BUILD_SECTION, BUILD_OPTIONS_KEY, disabled)
+	var err := ProjectBuildStorage.save_options(config)
+	if err != OK:
+		_log("[color=red]保存模块配置失败：%s[/color]" % error_string(err))
+		return
+	_build_dialog.hide()
+	_log("模块配置已保存")
+	if compile_template:
+		await _build_template(disabled)
+
+
+func _build_template(disabled: PackedStringArray) -> void:
+	var builder := TemplateBuild.new()
+	var err := builder.start(disabled)
+	if err != OK:
+		_log("[color=red]无法开始编译：%s[/color]" % builder.last_error)
+		return
+	_set_template_busy(true)
+	_log("[color=cyan]正在编译自定义模板…[/color]")
+	var started := Time.get_ticks_msec()
+	var stage := TemplateBuild.Stage.PREPARING
+	build_btn.hide()
+	build_progress_label.text = _build_progress_text(stage, started)
+	build_progress.show()
+	while OS.is_process_running(builder.pid):
+		stage = builder.poll_stage(stage)
+		build_progress_label.text = _build_progress_text(stage, started)
+		await get_tree().create_timer(0.5).timeout
+
+	var exit_code := OS.get_process_exit_code(builder.pid)
+	var bundle_path := builder.bundle_path()
+	if exit_code == 0 and not bundle_path.is_empty():
+		build_progress_label.text = _build_progress_text(TemplateBuild.Stage.INSTALLING, started)
+		await get_tree().create_timer(0.05).timeout
+		var exporter := Exporter.new()
+		exporter.log_callback = _log
+		err = exporter.import_compiled_template(bundle_path)
+		if err == OK:
+			DirAccess.remove_absolute(bundle_path)
+			if FileAccess.file_exists(bundle_path + ".sha256"):
+				DirAccess.remove_absolute(bundle_path + ".sha256")
+			_log("[color=green]自定义模板编译完成。[/color]")
+		else:
+			_log("[color=red]安装编译模板失败：%s[/color]" % error_string(err))
+	else:
+		_log("[color=red]自定义模板编译失败（退出码 %d）[/color]" % exit_code)
+		var diagnostics := builder.log_tail()
+		if not diagnostics.is_empty():
+			_log(diagnostics.replace("[", "[lb]"))
+	var log_file := builder.log_path()
+	if FileAccess.file_exists(log_file):
+		_log("编译日志 [url=%s]%s[/url]" % [log_file, log_file])
+	build_progress.hide()
+	_set_template_busy(false)
+	_refresh_template_status()
+
+
+static func _build_progress_text(stage: TemplateBuild.Stage, started: int) -> String:
+	var seconds := int((Time.get_ticks_msec() - started) / 1000.0)
+	return "%s（%d 秒）" % [TemplateBuild.STAGE_LABELS[stage], seconds]
+
+
 func _set_template_busy(busy: bool) -> void:
 	download_btn.disabled = busy
-	import_btn.disabled = busy
+	build_btn.disabled = busy
 	refresh_btn.disabled = busy
+	template_source.disabled = busy
 	export_btn.disabled = busy
 
 
@@ -240,29 +513,34 @@ static func _short_version(version: String) -> String:
 	return version.trim_suffix(".stable")
 
 
-func _on_import_template() -> void:
-	template_file_dialog.popup_centered()
-
-
-func _on_template_file_selected(path: String) -> void:
-	_log("[color=cyan]正在导入引擎模板: %s[/color]" % path.get_file())
-	var exporter := Exporter.new()
-	exporter.log_callback = _log
-	var err := exporter.import_template_zip(path)
-	if err == OK:
-		_log("[color=green][b]模板导入成功！[/b][/color]")
-		_show_toast("导入成功", "已按 template.json 中的精确 Godot 版本归档。")
-	else:
-		_log("[color=red]模板导入失败[/color]")
-	_refresh_template_status()
-
-
 func _on_browse() -> void:
 	folder_dialog.popup_centered()
 
 
 func _on_dir_selected(dir: String) -> void:
-	output_path.text = dir
+	output_path.text = ProjectSettings.localize_path(dir)
+	_save_export_setting(output_path.text, "output_directory")
+
+
+func _output_directory_path() -> String:
+	var path := output_path.text.strip_edges().replace("\\", "/")
+	if path.is_empty():
+		return ""
+	if not path.is_absolute_path():
+		path = "res://".path_join(path)
+	return ProjectSettings.globalize_path(path).simplify_path()
+
+
+func _on_open_output_directory() -> void:
+	var directory := _output_directory_path()
+	if directory.is_empty():
+		_log("请先选择输出目录。")
+		return
+	if not DirAccess.dir_exists_absolute(directory):
+		_log("[color=red]输出目录尚不存在：%s[/color]" % directory)
+		return
+	if OS.shell_open(directory) != OK:
+		_log("[color=red]无法打开输出目录：%s[/color]" % directory)
 
 
 func _on_export() -> void:
@@ -299,6 +577,7 @@ func _on_export() -> void:
 	_active_exporter = exporter
 	exporter.log_callback = _log
 	exporter.pack_timeout_seconds = timeout_input.value
+	exporter.template_mode = _selected_template_source()
 
 	var err := await exporter.export_mini_game(
 		platform,
@@ -330,10 +609,7 @@ func _on_cancel_export() -> void:
 
 
 func _set_export_busy(busy: bool) -> void:
-	export_btn.disabled = busy
-	download_btn.disabled = busy
-	import_btn.disabled = busy
-	refresh_btn.disabled = busy
+	_set_template_busy(busy)
 	cancel_export_btn.visible = busy
 	cancel_export_btn.disabled = not busy
 	timeout_input.editable = not busy

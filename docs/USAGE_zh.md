@@ -4,7 +4,7 @@
 
 # Godot Mini Game 使用文档
 
-本文档覆盖从安装到上线的完整流程，并对导出 Dock 的每个字段、SDK 每个接口、以及常见坑位做详细说明。如果只想快速跑通，看 [README_zh.md](../README_zh.md) 即可。
+本文档覆盖从安装到上线的完整流程，并对导出 Dock 的每个字段、SDK 每个接口、以及常见坑位做详细说明。本分支与上游的差异见 [README](../README.md)。
 
 - [1. 环境准备](#1-环境准备)
 - [2. 安装与启用](#2-安装与启用)
@@ -33,7 +33,7 @@
 | `ttmg` DevTool | 0.4.1-beta.wasm1 | 通过 `ttmg dev` 编译与调试 TikTok Native 工程 |
 
 日常导出不需要 Node.js、Brotli CLI、Emscripten 或 Godot 标准 Web 模板。
-Release 已包含经过验证的 Brotli 引擎包；编译与验证工具只属于维护者依赖，见第 12 节。
+Release 已包含经过验证的 Brotli 引擎包。自行编译时需要构建工具，见第 5 节和第 12 节。
 
 ---
 
@@ -126,10 +126,11 @@ Dock 自动扫描 `export_presets.cfg` 里的所有预设，选择第 3 步创�
 
 ### 输出目录 Output
 
-第一次导出请选择 Godot 项目之外的**空目录**。成功后插件会写入
-经过完整校验的 `.godot-mini-game-export.json` 所有权 manifest；以后可继续复用这个
-受管目录。无有效 manifest 的非空目录、被修改的受管产物，或受管目录内未列出的
-内容都会被拒绝，不会被自动接管或覆盖。其它顶层名称下的旁路文件会保留。
+导出面板会把平台、App ID / Client Key、方向、Web 预设、输出目录、模板来源和超时保存到工程的 `godot_mini_game/export_settings.cfg`，下次打开时自动恢复。
+
+请选择专用输出目录，例如项目内的 `res://build/wechat`。也可使用项目外的目录。
+新产物准备完成后，导出器会替换所选目录中的全部旧内容，包括开发者工具保存的配置。
+项目内的产物会带有 `.gdignore`，使 Godot 在下次扫描和打包时跳过该目录。
 
 ### 导出 Export
 
@@ -151,7 +152,7 @@ Dock 自动扫描 `export_presets.cfg` 里的所有预设，选择第 3 步创�
 停止本次任务并保留上次已发布的产物。失败或取消后，日志会给出完整诊断文件路径；
 如果无法确认子进程已经退出，请保留提示的暂存目录，待进程停止后再检查。
 
-普通发布错误会在同一进程内用同级 backup 回滚受管路径。进程或系统突然中断则不同：
+普通发布错误会在同一进程内用同级 backup 恢复旧内容。进程或系统突然中断则不同：
 导出器会保留输出旁的 `.name.godot-mini-game.lock/journal.json`、staging 和可能存在的
 backup，并拒绝继续发布。此时先关闭 Godot 与平台工具，完整保留这些路径，把输出和
 恢复路径一起移到安全归档，再导出到新的空目录；比对归档与新结果后再人工清理。导出器
@@ -161,19 +162,15 @@ backup，并拒绝继续发布。此时先关闭 Godot 与平台工具，完整�
 
 ## 5. 引擎模板管理
 
-Dock 顶部的 **引擎模板** 栏显示当前查找结果。插件按以下顺序搜索：
+在 Dock 的 **引擎模板** 栏选择导出时使用的模板来源：
 
-| 优先级 | 位置 | 使用场景 |
-|--------|------|---------|
-| 1 | `addons/godot_mini_game/` | 带 `template.json` 的完整项目覆盖包 |
-| 2 | `{config}/godot_mini_game/templates/v1/{version}/{commit}/emsdk-{emscripten}/2d_full/release/abi-{abi}/r{revision}/` | 精确版本导入包，优先最高匹配 revision |
-| 3 | `addons/godot_mini_game/engine/` | 内置认证模板包 |
-| 4 | 旧版精确版本 / major-minor 目录 | 只读兼容，仅接受有完整精确 manifest 的模板 |
+- **兼容模板**使用 `godot_mini_game/upstream_templates/` 中已下载的模板，或插件内置的兼容模板。
+- **自定义模板**使用 `godot_mini_game/templates/` 中为当前工程编译的模板。
+
+下载和编译的模板按 Godot 版本和编辑器提交保存到工程根目录下的 `godot_mini_game/`，该目录有 `.gdignore`。
 
 导出器不会混用两个来源里的文件，也不会回退到官方标准 Web 模板。完整兼容契约见
 [架构与多版本策略](ARCHITECTURE.md)。
-精确版本模板库先选最高 revision；revision 相同则选数值上更新的 Emscripten 身份，
-最后用稳定路径打破平局。
 
 ### 下载已认证模板
 
@@ -182,28 +179,22 @@ Dock 顶部的 **引擎模板** 栏显示当前查找结果。插件按以下顺
 
 1. 从本项目对应的模板 Release 下载 ZIP
 2. 用插件内置的 SHA-256 校验值核对下载文件，不一致就删除并报错
-3. 按下面“导入新版引擎模板”的同一套检查导入到模板库
+3. 验证模板的版本、提交、构建参数和文件完整性，再安装到工程模板目录
 
 内置清单是 `addons/godot_mini_game/core/certified_templates.json`，由
 `support-matrix.json` 生成，只收录版本号和源码提交都与编辑器一致的模板。无法访问 GitHub
-时，日志会给出 Release 页面链接，手动下载 ZIP 后点 **导入模板** 即可。
+时，日志会给出 Release 页面链接。
 
 Godot 4.6.3 r1 和 4.7.2 r1 的发行模板使用 `javascript_eval=no` 构建，移除了
 MiniGameSDK 调用平台 API 所需的 JavaScriptBridge 接口：用它们导出时日志会给出红色警告，
 `MiniGameSDK.is_mini_game` 始终为 `false`。插件 v0.3.2 固定了修复后的 r2 模板，
 已导入 r1 的项目请在导出面板里重新点一次 **下载** 替换。
 
-### 导入新版引擎模板
+### 在编辑器里编译自定义模板
 
-点 **导入模板**，选一个 zip：
-- 可以是 GitHub Actions 产出的 `godot_minigame_template_*_emsdk-*_2d-full_release_abi-*_r*.zip`
-- 也可以是自己用 `scripts/build_wasm_template.sh` 编出来的 zip
-
-导入流程：
-1. 强制要求包内恰好包含 `template.json`、`version.txt`、`godot.js`、`godot.wasm.br` 与 `GODOT_COPYRIGHT.txt`
-2. 验证精确版本、完整源码提交、Emscripten 版本、profile、target、revision、Bridge ABI、特性开关和两个 SHA-256
-3. 把完整模板先写入 schema 版本化的多版本 staging
-4. 按 manifest 编码的身份路径事务发布
+切换到 **自定义模板**，点 **选择模块**，勾选需要保留的功能和模块。分组标题旁的选择框可以全选或取消整组，悬停可查看各项说明。
+**保存**会把选项写入 `godot_mini_game/build_options.cfg`。**编译**会先保存选项，再构建并校验模板。
+校验成功后安装到 `godot_mini_game/templates/`，供当前工程导出使用。
 
 ### 刷新
 
@@ -1729,7 +1720,7 @@ Native 导出会禁用 JavaScript eval。TikTok 请通过
 
 仓库内 `scripts/build_wasm_template.sh` 可以从一个精确 Godot 4.x tag 编译小游戏
 兼容模板。新版本必须写入 `support-matrix.json`（Release 模板要写入 ZIP 的 `sha256`，再运行
-`node scripts/sync_certified_templates.mjs` 更新 Dock 的下载清单）并通过生成的平台冒烟矩阵；
+`node scripts/sync_certified_templates.mjs` 更新认证模板清单）并通过生成的平台冒烟矩阵；
 TikTok 还要通过必需的 `ttmg` 与真机发布门禁。
 
 ```bash
@@ -1741,12 +1732,15 @@ TikTok 还要通过必需的 `ttmg` 与真机发布门禁。
 
 # 指定 Emscripten 版本
 ./scripts/build_wasm_template.sh 4.6.1-stable 3.1.62
+
+# 使用默认输出目录，关闭 Theora 视频模块
+./scripts/build_wasm_template.sh 4.7.2-stable 4.0.3 "" theora
 ```
 
 流程：
 
-1. 安装并激活精确的 emsdk 版本（缓存默认位于 `build_wasm/emsdk`，也可用 `GODOT_MINIGAME_BUILD_DIR` 指定）。
-2. 克隆精确 Godot tag；缓存源码只要 tag 不符或存在本地改动，脚本就拒绝继续。
+1. 克隆精确 Godot tag，确认缓存源码的 tag 和工作区状态。
+2. 安装并激活精确的 emsdk 版本，脚本默认使用 `build_wasm/emsdk` 缓存，也可通过 `GODOT_MINIGAME_BUILD_DIR` 指定。
 3. 临时强制 Emscripten longjmp 模式，并用 `wasm_simd=no`、`threads=no`、`javascript_eval=yes`、禁用动态链接及 WebRTC/XR 模块等参数编译 Web release 模板。`javascript_eval=yes` 提供 JavaScriptBridge 接口。TikTok 导出时用禁用版桩函数替换 `_godot_js_eval`，同时保留桥接接口。退出时自动恢复源码补丁。
 4. 从 Godot 自己打包的 Web 模板压缩包中取出 `godot.js` 与 `godot.wasm`（4.6 起 `bin/` 里还有原始 Emscripten 模块等多个 JS 文件，它们不能直接使用）。
 5. 使用共享校验器检查 JavaScript 语法、Engine 和 JavaScriptBridge 包装层、WASM 必需的 JavaScriptBridge 导入、Brotli/WASM 结构、禁用特性、来源身份与哈希。
