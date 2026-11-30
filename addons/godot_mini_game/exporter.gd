@@ -5,6 +5,8 @@ extends RefCounted
 
 const ADDON_ROOT := "res://addons/godot_mini_game/"
 const TEMPLATES  := "res://addons/godot_mini_game/templates/"
+const DEFAULT_GAME_LOGO := TEMPLATES + "common/images/logo.png"
+const OMIT_BOOT_SPLASH_ARG := "--godot-mini-game-omit-boot-splash"
 const ENGINE_DIR := "res://addons/godot_mini_game/engine/"
 const TemplateBundle = preload("res://addons/godot_mini_game/core/template_bundle.gd")
 const OutputGuard = preload("res://addons/godot_mini_game/core/output_guard.gd")
@@ -64,6 +66,8 @@ const MANAGED_DIRS: PackedStringArray = ["audio", "engine", "images", "js", "sub
 
 var log_callback: Callable
 var template_mode := "auto"
+var game_logo_path := ""
+var show_game_logo := true
 ## Upper bound for the separate Godot resource-pack process, in seconds.
 var pack_timeout_seconds: float = 600.0
 var pack_log_directory := "user://godot-mini-game-export-logs"
@@ -708,6 +712,13 @@ func _export_mini_game_impl(
 		return ERR_INVALID_PARAMETER
 	var output_path := str(output_check.path)
 
+	var logo_data := PackedByteArray()
+	if show_game_logo and not game_logo_path.is_empty() and game_logo_path != DEFAULT_GAME_LOGO:
+		logo_data = FileAccess.get_file_as_bytes(game_logo_path)
+		if logo_data.is_empty() or Image.new().load_png_from_buffer(logo_data) != OK:
+			_log("[color=red]无法读取游戏 Logo，请重新选择有效的 PNG 图片：%s[/color]" % game_logo_path)
+			return ERR_INVALID_DATA
+
 	var err := _validate_export_preset(preset_name)
 	if err != OK:
 		return err
@@ -777,7 +788,7 @@ func _export_mini_game_impl(
 			step_err = _write_text_recorded(
 				staging_dir, "subpacks/game.js", subpackage_placeholder)
 		if step_err == OK:
-			step_err = _generate_placeholder_images(staging_dir)
+			step_err = _generate_placeholder_images(staging_dir, logo_data)
 		return step_err
 
 	err = await _export_pck(
@@ -786,6 +797,7 @@ func _export_mini_game_impl(
 		func() -> Error:
 			staging_prep_error = run_staging_steps.call()
 			return staging_prep_error,
+		not str(ProjectSettings.get_setting("application/boot_splash/image", "")).is_empty(),
 	)
 	if err != OK:
 		if not _preserve_failed_stage:
@@ -916,7 +928,7 @@ func _log_template_candidate_errors() -> void:
 		_log("  %s: %s" % [candidate_bundle.source, candidate_bundle.error])
 
 
-static func _required_output_files(platform: String) -> PackedStringArray:
+static func _required_output_files(platform: String, include_logo: bool = true) -> PackedStringArray:
 	var required: PackedStringArray = [
 		"adapter.js",
 		"audio/demo-tone.wav",
@@ -927,7 +939,6 @@ static func _required_output_files(platform: String) -> PackedStringArray:
 		"game.js",
 		"game.json",
 		"images/background.png",
-		"images/logo.png",
 		"js/image_loader.js",
 		"js/libs/godot.js",
 		"js/libs/sdk.js",
@@ -938,6 +949,8 @@ static func _required_output_files(platform: String) -> PackedStringArray:
 		"subpacks/game.js",
 		OUTPUT_MANIFEST,
 	]
+	if include_logo:
+		required.append("images/logo.png")
 	if (
 		PLATFORM_CONTRACTS.has(platform)
 		and bool(PLATFORM_CONTRACTS[platform].requires_private_config)
@@ -953,7 +966,7 @@ func _write_output_manifest(
 	bundle,
 ) -> Error:
 	var required_files: Array = []
-	for path in _required_output_files(platform):
+	for path in _required_output_files(platform, show_game_logo):
 		required_files.append(path)
 	if FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE)):
 		required_files.append(OutputGuard.PROJECT_IGNORE_FILE)
@@ -994,6 +1007,7 @@ func _write_output_manifest(
 				PLATFORM_CONTRACTS[platform].subpackage_field),
 		},
 		"orientation": orientation,
+		"show_game_logo": show_game_logo,
 		"generated_at": Time.get_datetime_string_from_system(true),
 		"required_files": required_files,
 		"output_artifacts": output_artifacts,
@@ -1082,7 +1096,10 @@ func _validate_output_manifest(
 		if platform == "tiktok"
 		else PackedStringArray(["engine/game.js", "subpacks/game.js"])
 	)
-	var required := _required_output_files(platform)
+	var include_logo: Variant = manifest_value.get("show_game_logo", true)
+	if not include_logo is bool:
+		return ERR_INVALID_DATA
+	var required := _required_output_files(platform, include_logo)
 	if (
 		listed.has(OutputGuard.PROJECT_IGNORE_FILE)
 		or FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE))
@@ -1610,6 +1627,7 @@ func _export_pck(
 	preset_name: String,
 	pck_path: String,
 	on_process_started: Callable = Callable(),
+	omit_boot_splash: bool = false,
 ) -> Error:
 	if _pack_in_progress or _active_pack_pid > 0:
 		return ERR_BUSY
@@ -1618,7 +1636,7 @@ func _export_pck(
 	_pack_stop_result = OK
 	_preserve_failed_stage = false
 	last_pack_log_path = ""
-	var result := await _export_pck_impl(preset_name, pck_path, on_process_started)
+	var result := await _export_pck_impl(preset_name, pck_path, on_process_started, omit_boot_splash)
 	_pack_in_progress = false
 	return result
 
@@ -1626,7 +1644,8 @@ func _export_pck(
 func _export_pck_impl(
 	preset_name: String,
 	pck_path: String,
-	on_process_started: Callable = Callable(),
+	on_process_started: Callable,
+	omit_boot_splash: bool,
 ) -> Error:
 	if _active_pack_pid > 0:
 		return ERR_BUSY
@@ -1646,6 +1665,8 @@ func _export_pck_impl(
 		"--export-pack", preset_name,
 		global_pck,
 	]
+	if omit_boot_splash:
+		args.append_array(["--", OMIT_BOOT_SPLASH_ARG])
 
 	_log("  执行: %s %s" % [godot_path, " ".join(args)])
 
@@ -2207,15 +2228,17 @@ func _copy_platform_templates(
 	var plat_dir := TEMPLATES + platform + "/"
 	var project_name := ProjectSettings.get_setting("application/config/name", "MiniGame")
 
-	var game_copy := _copy_file_with_sha256(
-		plat_dir + "game.js", output_dir.path_join("game.js"))
-	var err: Error = int(game_copy.get("error", ERR_CANT_CREATE))
+	var entry := FileAccess.get_file_as_string(plat_dir + "game.js")
+	if entry.is_empty():
+		return ERR_FILE_CANT_READ
+	if not show_game_logo:
+		var loader_call := "new Loader()"
+		if not entry.contains(loader_call):
+			return ERR_INVALID_DATA
+		entry = entry.replace(loader_call, "new Loader({ logo: null })")
+	var err := _write_text_recorded(output_dir, "game.js", entry)
 	if err != OK:
 		return err
-	_staged_artifacts["game.js"] = {
-		"size": int(game_copy.size),
-		"sha256": str(game_copy.sha256),
-	}
 
 	err = _copy_template(
 		plat_dir + "game.json.template",
@@ -2377,34 +2400,63 @@ func _write_text(path: String, text: String) -> Error:
 	return OK if _file_size(path) == utf8.size() else ERR_FILE_CORRUPT
 
 
-func _generate_placeholder_images(output_dir: String) -> Error:
+func _generate_placeholder_images(output_dir: String, logo_data: PackedByteArray = PackedByteArray()) -> Error:
 	var images_dir := output_dir.path_join("images")
 	var err := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(images_dir))
 	if err != OK:
 		return err
 
-	var logo_dst := images_dir.path_join("logo.png")
-	if not FileAccess.file_exists(logo_dst):
-		var bundled := TEMPLATES + "common/images/logo.png"
-		if FileAccess.file_exists(bundled):
-			var logo_copy := _copy_file_with_sha256(bundled, logo_dst)
-			err = int(logo_copy.get("error", ERR_CANT_CREATE))
+	if show_game_logo:
+		var logo_dst := images_dir.path_join("logo.png")
+		if not logo_data.is_empty():
+			err = _write_buffer(logo_dst, logo_data)
 			if err != OK:
+				_log("[color=red]无法写入游戏 Logo：%s[/color]" % error_string(err))
 				return err
 			_staged_artifacts["images/logo.png"] = {
-				"size": int(logo_copy.size),
-				"sha256": str(logo_copy.sha256),
+				"size": logo_data.size(),
+				"sha256": _sha256_bytes(logo_data),
 			}
-			_log("  已复制 Godot 图标 → logo.png")
-		else:
-			var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-			img.fill(Color(0.278, 0.549, 0.749))
-			err = img.save_png(ProjectSettings.globalize_path(logo_dst))
-			if err != OK:
-				return err
-			_log("  生成占位 logo.png")
+			_log("  已写入自定义游戏 Logo → images/logo.png")
+		elif not FileAccess.file_exists(logo_dst):
+			var bundled := DEFAULT_GAME_LOGO
+			if FileAccess.file_exists(bundled):
+				var logo_copy := _copy_file_with_sha256(bundled, logo_dst)
+				err = int(logo_copy.get("error", ERR_CANT_CREATE))
+				if err != OK:
+					return err
+				_staged_artifacts["images/logo.png"] = {
+					"size": int(logo_copy.size),
+					"sha256": str(logo_copy.sha256),
+				}
+				_log("  已复制 Godot 图标 → logo.png")
+			else:
+				var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+				img.fill(Color(0.278, 0.549, 0.749))
+				err = img.save_png(ProjectSettings.globalize_path(logo_dst))
+				if err != OK:
+					return err
+				_log("  生成占位 logo.png")
 
 	var bg_dst := images_dir.path_join("background.png")
+	var splash_setting := str(ProjectSettings.get_setting("application/boot_splash/image", ""))
+	if not splash_setting.is_empty():
+		var splash_path := ResourceUID.ensure_path(splash_setting)
+		var splash_data := FileAccess.get_file_as_bytes(splash_path) if not splash_path.is_empty() else PackedByteArray()
+		if splash_data.is_empty() or Image.new().load_png_from_buffer(splash_data) != OK:
+			_log("[color=red]无法读取工程启动图，请在项目设置中重新选择有效的 PNG：%s[/color]" % splash_setting)
+			return ERR_INVALID_DATA
+		err = _write_buffer(bg_dst, splash_data)
+		if err != OK:
+			_log("[color=red]无法写入小游戏加载背景：%s[/color]" % error_string(err))
+			return err
+		_staged_artifacts["images/background.png"] = {
+			"size": splash_data.size(),
+			"sha256": _sha256_bytes(splash_data),
+		}
+		_log("  已复制工程启动图 → images/background.png")
+		return OK
+
 	if not FileAccess.file_exists(bg_dst):
 		var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
 		img.fill(Color(0.157, 0.173, 0.204))

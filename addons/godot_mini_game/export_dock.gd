@@ -9,6 +9,7 @@ const TEMPLATE_SOURCES := ["upstream", "compiled"]
 const EXPORT_SECTION := "export"
 const BUILD_SECTION := "godot_mini_game"
 const BUILD_OPTIONS_KEY := "build_options"
+const RELEASES_URL := "https://github.com/milesmou/godot_for_minigame/releases"
 
 const PLATFORM_OPTIONS := [
 	["微信小游戏", "wechat"],
@@ -29,6 +30,11 @@ const ORIENTATION_OPTIONS := [
 @onready var appid_input: LineEdit = $AppIdInput
 @onready var orientation_option: OptionButton = $OrientationOption
 @onready var preset_option: OptionButton = $PresetOption
+@onready var game_logo_path: LineEdit = $GameLogoRow/Path
+@onready var game_logo_reset: Button = $GameLogoRow/Reset
+@onready var game_logo_dialog: FileDialog = $GameLogoDialog
+@onready var game_logo_preview: TextureRect = $GameLogoRow/Preview
+@onready var show_game_logo: CheckBox = $GameLogoHeader/ShowLogo
 @onready var output_path: LineEdit = $OutputRow/OutputPath
 @onready var browse_btn: Button = $OutputRow/BrowseBtn
 @onready var open_output_btn: Button = $OutputRow/OpenOutputBtn
@@ -45,6 +51,12 @@ const ORIENTATION_OPTIONS := [
 @onready var build_progress: VBoxContainer = $TemplateRow/BuildProgress
 @onready var build_progress_label: Label = $TemplateRow/BuildProgress/Stage
 @onready var refresh_btn: Button = $TemplateRow/RefreshBtn
+@onready var title_label: Label = $Title
+@onready var update_row: HBoxContainer = $UpdateRow
+@onready var update_status: Label = $UpdateRow/Status
+@onready var update_btn: Button = $UpdateRow/UpdateBtn
+@onready var update_request: HTTPRequest = $UpdateRequest
+@onready var update_deadline: Timer = $UpdateDeadline
 
 var _active_exporter: RefCounted
 var _active_download: RefCounted
@@ -52,11 +64,26 @@ var _export_settings := ConfigFile.new()
 var _build_dialog: AcceptDialog
 var _module_checks: Dictionary[String, CheckBox] = {}
 var _group_checks: Dictionary[CheckBox, Array] = {}
+var _installed_version := PackedInt64Array()
+var _update_release_url := ""
 ## The certified template this editor can download, or {} when there is none.
 var _download_entry: Dictionary = {}
 
 
 func _ready() -> void:
+	var plugin_config := ConfigFile.new()
+	if plugin_config.load("res://addons/godot_mini_game/plugin.cfg") == OK:
+		var version := str(plugin_config.get_value("plugin", "version", ""))
+		_installed_version = _version_parts(version)
+		if not version.is_empty():
+			title_label.text += "  v" + version.trim_prefix("v")
+	update_btn.pressed.connect(func() -> void: OS.shell_open(_update_release_url))
+	update_request.request_completed.connect(_on_update_result)
+	update_deadline.timeout.connect(_on_update_timeout)
+	if Engine.is_editor_hint() and not _installed_version.is_empty():
+		visibility_changed.connect(_check_for_update)
+		_check_for_update.call_deferred()
+
 	platform_option.clear()
 	for option in PLATFORM_OPTIONS:
 		platform_option.add_item(str(option[0]))
@@ -86,6 +113,11 @@ func _ready() -> void:
 	template_source.item_selected.connect(_on_template_source_selected)
 	_refresh_template_status()
 	folder_dialog.current_dir = ProjectSettings.globalize_path("res://")
+	game_logo_dialog.current_dir = ProjectSettings.globalize_path("res://")
+	$GameLogoRow/Browse.pressed.connect(game_logo_dialog.popup_centered.bind(Vector2i(600, 400)))
+	game_logo_dialog.file_selected.connect(_set_game_logo)
+	game_logo_reset.pressed.connect(_set_game_logo.bind(Exporter.DEFAULT_GAME_LOGO))
+	show_game_logo.toggled.connect(_on_show_game_logo_toggled)
 
 	browse_btn.pressed.connect(_on_browse)
 	open_output_btn.pressed.connect(_on_open_output_directory)
@@ -105,6 +137,60 @@ func _ready() -> void:
 	_log("[b]小游戏导出插件已就绪[/b]")
 
 
+static func _version_parts(version: String) -> PackedInt64Array:
+	var parts := version.trim_prefix("v").split(".")
+	if parts.size() != 3:
+		return PackedInt64Array()
+	var numeric := PackedInt64Array()
+	for part in parts:
+		if not part.is_valid_int() or part.begins_with("+") or part.begins_with("-"):
+			return PackedInt64Array()
+		numeric.append(part.to_int())
+	return numeric
+
+
+func _check_for_update() -> void:
+	if not is_visible_in_tree() or not update_deadline.is_stopped():
+		return
+	# GitHub's latest release URL redirects to the stable release tag.
+	var err := update_request.request(RELEASES_URL + "/latest", [], HTTPClient.METHOD_HEAD)
+	if err == OK:
+		update_deadline.start()
+
+
+func _on_update_timeout() -> void:
+	update_request.cancel_request()
+
+
+func _on_update_result(result: int, response_code: int, headers: PackedStringArray, _body: PackedByteArray) -> void:
+	if update_deadline.is_stopped():
+		return
+	update_deadline.stop()
+	var tag := ""
+	if result == HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED and response_code in [301, 302, 303, 307, 308]:
+		var tag_prefix := RELEASES_URL + "/tag/"
+		for header in headers:
+			if not header.to_lower().begins_with("location:"):
+				continue
+			var location := header.substr(9).strip_edges()
+			if location.begins_with(tag_prefix):
+				tag = location.trim_prefix(tag_prefix)
+			break
+	var latest := _version_parts(tag)
+	if latest.is_empty():
+		return
+	for index in range(latest.size()):
+		if latest[index] == _installed_version[index]:
+			continue
+		if latest[index] > _installed_version[index]:
+			update_status.text = "发现新版 v%s" % tag.trim_prefix("v")
+			_update_release_url = RELEASES_URL + "/tag/" + tag
+			update_row.show()
+			return
+		break
+	update_row.hide()
+
+
 func _load_export_settings() -> void:
 	var path := ProjectBuildStorage.EXPORT_SETTINGS_PATH
 	var exists := FileAccess.file_exists(path)
@@ -120,6 +206,10 @@ func _load_export_settings() -> void:
 	_restore_option(orientation_option, "orientation")
 	_refresh_presets()
 	appid_input.text = str(_export_settings.get_value(EXPORT_SECTION, "appid", ""))
+	var saved_logo := str(_export_settings.get_value(EXPORT_SECTION, "game_logo", ""))
+	_display_game_logo(saved_logo if not saved_logo.is_empty() else Exporter.DEFAULT_GAME_LOGO)
+	show_game_logo.set_pressed_no_signal(bool(_export_settings.get_value(EXPORT_SECTION, "show_game_logo", true)))
+	$GameLogoRow.visible = show_game_logo.button_pressed
 	output_path.text = str(_export_settings.get_value(EXPORT_SECTION, "output_directory", ""))
 	timeout_input.value = float(_export_settings.get_value(EXPORT_SECTION, "timeout_seconds", timeout_input.value))
 	var source := str(_export_settings.get_value(EXPORT_SECTION, "template_source", legacy_source))
@@ -133,6 +223,7 @@ func _load_export_settings() -> void:
 		_export_settings.set_value(EXPORT_SECTION, "appid", appid_input.text)
 		_export_settings.set_value(EXPORT_SECTION, "orientation", orientation_option.get_selected_metadata())
 		_export_settings.set_value(EXPORT_SECTION, "web_preset", preset_option.get_selected_metadata())
+		_export_settings.set_value(EXPORT_SECTION, "game_logo", game_logo_path.text)
 		_export_settings.set_value(EXPORT_SECTION, "output_directory", output_path.text)
 		_export_settings.set_value(EXPORT_SECTION, "template_source", _selected_template_source())
 		_export_settings.set_value(EXPORT_SECTION, "timeout_seconds", timeout_input.value)
@@ -145,6 +236,28 @@ func _restore_option(option: OptionButton, key: String) -> void:
 		if option.get_item_metadata(index) == saved:
 			option.select(index)
 			return
+
+
+func _set_game_logo(path: String) -> void:
+	_display_game_logo(ProjectSettings.localize_path(path))
+	_save_export_setting(game_logo_path.text, "game_logo")
+
+
+func _display_game_logo(path: String) -> void:
+	game_logo_path.text = path
+	game_logo_path.tooltip_text = path
+	game_logo_reset.disabled = path == Exporter.DEFAULT_GAME_LOGO
+	game_logo_preview.texture = null
+	game_logo_preview.tooltip_text = path
+	if FileAccess.file_exists(path):
+		var image := Image.new()
+		if image.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
+			game_logo_preview.texture = ImageTexture.create_from_image(image)
+
+
+func _on_show_game_logo_toggled(enabled: bool) -> void:
+	$GameLogoRow.visible = enabled
+	_save_export_setting(enabled, "show_game_logo")
 
 
 func _save_selected_option(index: int, option: OptionButton, key: String) -> void:
@@ -578,6 +691,8 @@ func _on_export() -> void:
 	exporter.log_callback = _log
 	exporter.pack_timeout_seconds = timeout_input.value
 	exporter.template_mode = _selected_template_source()
+	exporter.game_logo_path = game_logo_path.text
+	exporter.show_game_logo = show_game_logo.button_pressed
 
 	var err := await exporter.export_mini_game(
 		platform,

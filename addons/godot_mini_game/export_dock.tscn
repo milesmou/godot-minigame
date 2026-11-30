@@ -11,6 +11,17 @@ text = "小游戏导出"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 18
 
+[node name="UpdateRow" type="HBoxContainer" parent="."]
+visible = false
+
+[node name="Status" type="Label" parent="UpdateRow"]
+size_flags_horizontal = 3
+autowrap_mode = 2
+
+[node name="UpdateBtn" type="Button" parent="UpdateRow"]
+text = "更新"
+tooltip_text = "打开新版插件的发布页"
+
 [node name="Sep0" type="HSeparator" parent="."]
 
 [node name="PlatformLabel" type="Label" parent="."]
@@ -33,6 +44,38 @@ text = "屏幕方向"
 text = "Web 导出预设"
 
 [node name="PresetOption" type="OptionButton" parent="."]
+
+[node name="GameLogoHeader" type="HBoxContainer" parent="."]
+
+[node name="GameLogoLabel" type="Label" parent="GameLogoHeader"]
+size_flags_horizontal = 3
+text = "游戏 Logo"
+
+[node name="ShowLogo" type="CheckBox" parent="GameLogoHeader"]
+button_pressed = true
+text = "显示 Logo"
+
+[node name="GameLogoRow" type="HBoxContainer" parent="."]
+
+[node name="Preview" type="TextureRect" parent="GameLogoRow"]
+custom_minimum_size = Vector2(56, 56)
+mouse_filter = 1
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Path" type="LineEdit" parent="GameLogoRow"]
+size_flags_horizontal = 3
+size_flags_vertical = 4
+editable = false
+
+[node name="Browse" type="Button" parent="GameLogoRow"]
+size_flags_vertical = 4
+text = "..."
+tooltip_text = "选择小游戏加载页的 PNG 图标"
+
+[node name="Reset" type="Button" parent="GameLogoRow"]
+size_flags_vertical = 4
+text = "恢复默认"
 
 [node name="Sep1" type="HSeparator" parent="."]
 
@@ -140,3 +183,21 @@ title = "选择输出目录"
 size = Vector2i(600, 400)
 access = 2
 file_mode = 2
+
+[node name="UpdateRequest" type="HTTPRequest" parent="."]
+process_mode = 3
+body_size_limit = 262144
+max_redirects = 0
+
+[node name="GameLogoDialog" type="FileDialog" parent="."]
+title = "选择游戏 Logo"
+size = Vector2i(600, 400)
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.png ; PNG 图片")
+
+[node name="UpdateDeadline" type="Timer" parent="."]
+process_mode = 3
+wait_time = 5.0
+one_shot = true
+ignore_time_scale = true

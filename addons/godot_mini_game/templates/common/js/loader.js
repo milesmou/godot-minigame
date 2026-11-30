@@ -121,8 +121,8 @@ class Loader {
     // DPR and make Godot's entire framebuffer blurry on high-DPI devices.
     this.bgImage = _api.createImage();
     this.bgImage.src = this.config.background;
-    this.logoImage = _api.createImage();
-    this.logoImage.src = this.config.logo;
+    this.logoImage = this.config.logo ? _api.createImage() : null;
+    if (this.logoImage) this.logoImage.src = this.config.logo;
 
     const [tex, clean] = this._initWebgl();
     this.screenTexture = tex;
@@ -178,7 +178,7 @@ class Loader {
     ctx.fillStyle = this.config.backgroundColor;
     ctx.fillRect(0, 0, w, h);
     if (this.bgImage.complete) ctx.drawImage(this.bgImage, 0, 0, w, h);
-    if (this.logoImage.complete) {
+    if (this.logoImage?.complete) {
       const iw = this.config.iconWidth, ih = this.config.iconHeight;
       ctx.drawImage(this.logoImage, (w - iw) / 2, h / 3 - ih / 3, iw, ih);
     }
@@ -262,11 +262,11 @@ class Loader {
       // Do not block engine subpackage download on splash image decoding.
       // Repaint the loading screen only if at least one splash image finishes
       // decoding asynchronously after the initial draw.
-      const needImageRepaint = !this.bgImage.complete || !this.logoImage.complete;
+      const needImageRepaint = !this.bgImage.complete || (this.logoImage && !this.logoImage.complete);
       const imagesPromise = needImageRepaint
         ? Promise.all([
             waitForImage(this.bgImage),
-            waitForImage(this.logoImage),
+            this.logoImage && waitForImage(this.logoImage),
           ]).then(() => {
             if (!this._loadingSurfaceCleaned && this.state !== "disposed") {
               this._drawLoading();
