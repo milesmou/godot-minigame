@@ -4,9 +4,15 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: plugin-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   smoke:
+    if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/smoke-test-export.yml
 
   package:
