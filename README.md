@@ -14,4 +14,4 @@
 - 输出可以放在项目内，例如 `res://build/wx/`。可在面板打开输出目录，也可清除面板日志。
 - 重新导出时跳过旧文件的完整性检查。新包准备成功后替换输出目录的全部内容，包括开发者工具写入的配置。打包失败时保留上一次的输出。
 
-[使用说明](docs/USAGE_zh.md)
+[下载插件](https://github.com/milesmou/godot_for_minigame/releases/latest) · [使用说明](docs/USAGE_zh.md)

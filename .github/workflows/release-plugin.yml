@@ -68,13 +68,15 @@ jobs:
         with:
           name: "v${{ steps.version.outputs.version }}"
           body: |
-            ## Godot Mini Game Plugin v${{ steps.version.outputs.version }}
+            ## Godot 小游戏导出插件 v${{ steps.version.outputs.version }}
 
-            - Transactional mini-game export with version-locked engine templates.
-            - WeChat, Douyin, and TikTok platform runtimes with a shared bridge ABI.
-            - Bundled certified engine template for the exact version listed in `support-matrix.json`.
+            - 自定义模板支持在编辑器里选择模块、编译并查看进度。
+            - 模板和导出配置按工程保存，可打开输出目录并清除面板日志。
+            - 重新导出时，新包准备完成后会替换所选目录的旧内容。
 
-            Download the installable ZIP below and extract it into the root of a Godot project.
+            本版本通过自动化导出检查。${{ steps.version.outputs.version == '0.3.4' && ' TikTok Native 的 DevTool 编译和真机暂未验收。' || '' }}
+
+            下载下方的插件 ZIP，解压到 Godot 工程根目录。
           files: |
             dist/godot_mini_game_v${{ steps.version.outputs.version }}.zip
             dist/godot_mini_game_v${{ steps.version.outputs.version }}.zip.sha256

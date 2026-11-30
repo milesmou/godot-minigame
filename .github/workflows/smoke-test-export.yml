@@ -177,9 +177,10 @@ jobs:
           TEMPLATE_SHA256: ${{ matrix.templateSha256 }}
         run: |
           set -euo pipefail
+          template_repository="$(jq -er '.repository | select(test("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"))' addons/godot_mini_game/core/certified_templates.json)"
           curl -fsSL \
             -o /tmp/godot-minigame-template.zip \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TEMPLATE_RELEASE_TAG}/${TEMPLATE_ASSET}"
+            "https://github.com/${template_repository}/releases/download/${TEMPLATE_RELEASE_TAG}/${TEMPLATE_ASSET}"
           # The plugin's one-click download trusts this pin, so CI checks it too.
           echo "${TEMPLATE_SHA256}  /tmp/godot-minigame-template.zip" | sha256sum -c -
           cat > /tmp/import_template.gd <<'EOF'
