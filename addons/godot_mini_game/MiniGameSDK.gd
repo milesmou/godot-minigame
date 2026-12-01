@@ -118,6 +118,8 @@ const NOT_IN_RUNTIME := "Not in mini-game environment"
 const BRIDGE_ABI_VERSION := 1
 const BRIDGE_GLOBAL_NAME := "godotMiniGameBridgeV1"
 const BRIDGE_BRAND := "godot-mini-game-bridge"
+const ADDRESSABLES_SCRIPT := "res://addons/godot_addressables/addressables.gd"
+const ADDRESSABLES_VIRTUAL_DIR := "/minigame-addressables"
 const REQUIRED_BRIDGE_METHODS := [
 	"getBridgeInfo",
 	"validateBridge",
@@ -175,6 +177,37 @@ var is_mini_game: bool:
 	get: return _sdk != null
 
 
+class AddressableFetch extends RefCounted:
+	signal completed(error: String)
+
+
+func _fetch_addressable_pack(id: String) -> String:
+	var path := ADDRESSABLES_VIRTUAL_DIR.path_join(id + ".zip")
+	var fetch := AddressableFetch.new()
+	_sdk.fetchAddressablePack(id, path, _track_oneshot(func(args: Array) -> void:
+		fetch.completed.emit(_s(args[0]) if not args.is_empty() else "")))
+	var error: String = await fetch.completed
+	if not error.is_empty():
+		push_warning(error)
+		return ""
+	return path
+
+
+func _fetch_addressable_url(url: String, destination: String, limit: int) -> Dictionary:
+	var path := destination if not destination.is_empty() else ADDRESSABLES_VIRTUAL_DIR.path_join("catalog.json")
+	var fetch := AddressableFetch.new()
+	_sdk.fetchAddressableUrl(url, path, limit, _track_oneshot(func(args: Array) -> void:
+		fetch.completed.emit(_s(args[0]) if not args.is_empty() else "")))
+	var error: String = await fetch.completed
+	if not error.is_empty():
+		return {"error": error}
+	if not destination.is_empty():
+		return {}
+	var content := FileAccess.get_file_as_bytes(path)
+	DirAccess.remove_absolute(path)
+	return {"body": content}
+
+
 func _ready() -> void:
 	if not OS.has_feature("web"):
 		return
@@ -197,6 +230,10 @@ func _ready() -> void:
 	bridge_info = info.duplicate(true)
 	bridge_initialization_error = ""
 	_setup_lifecycle()
+	if str(info.get("platform", "")) == "wechat" and ResourceLoader.exists(ADDRESSABLES_SCRIPT):
+		var addressables: GDScript = load(ADDRESSABLES_SCRIPT)
+		addressables.set_pack_provider(_fetch_addressable_pack)
+		addressables.set_http_provider(_fetch_addressable_url)
 
 
 static func _bridge_validation_error(

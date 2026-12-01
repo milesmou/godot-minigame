@@ -3869,6 +3869,41 @@ async function testFileSystemManagerWrapperReportsUnsupportedMethods() {
   ]);
 }
 
+async function testAddressablePackBridgeRetriesPlatformFailures() {
+  const calls = [];
+  let shouldFail = true;
+  const { GodotSDK } = await loadSdkWithApi({
+    loadSubpackage(options) {
+      calls.push(options.name);
+      if (shouldFail) options.fail({ errMsg: "subpackage unavailable" });
+      else options.success();
+    },
+    getFileSystemManager() {
+      return {
+        readFile(options) {
+          calls.push(options.filePath);
+          options.success({ data: new Uint8Array([1, 2, 3]).buffer });
+        },
+      };
+    },
+  });
+  const sdk = new GodotSDK();
+  sdk.set_engine({
+    ensureFSDirectory(path) { calls.push(path); },
+    copyToFS(path, bytes) { calls.push([path, [...bytes]]); },
+  });
+  const fetch = (id, path) => new Promise((resolve) => sdk.fetchAddressablePack(id, path, resolve));
+  const path = "/minigame-addressables/demo_level.zip";
+  assert.match(await fetch("../demo_level", path), /Invalid addressable/);
+  assert.match(await fetch("demo_level", path), /subpackage unavailable/);
+  shouldFail = false;
+  assert.equal(await fetch("demo_level", path), "");
+  assert.deepEqual(calls, [
+    "addressables_demo_level", "addressables_demo_level",
+    "addressables/demo_level/content.zip", "/minigame-addressables", [path, [1, 2, 3]],
+  ]);
+}
+
 async function testCdnSubpackDownloadRejectsHttpErrorsAndStripsQuery() {
   let response = null;
   const requests = [];
@@ -3900,6 +3935,38 @@ async function testCdnSubpackDownloadRejectsHttpErrorsAndStripsQuery() {
   assert.equal(requests.at(-1).responseType, "arraybuffer");
   assert.deepEqual(copied, [["subpacks/levels.pck", [1, 2, 3]]],
     "query strings and fragments are not part of the pack name");
+}
+
+async function testAddressableCdnBridgeValidatesResponse() {
+  let response;
+  const copied = [];
+  const requests = [];
+  const { GodotSDK } = await loadSdkWithApi({
+    request(options) {
+      requests.push(options);
+      options.success(response);
+    },
+  });
+  const sdk = new GodotSDK();
+  sdk.set_engine({
+    ensureFSDirectory(target) { assert.equal(target, "/minigame-addressables"); },
+    copyToFS(path, bytes) { copied.push([path, [...bytes]]); },
+  });
+  const fetch = (url, path, limit) => new Promise((resolve) => sdk.fetchAddressableUrl(url, path, limit, resolve));
+  const url = "https://cdn.example.test/levels";
+  const catalog = "/minigame-addressables/catalog.json";
+  const partial = `/minigame-addressables/${"b".repeat(64)}.zip.partial-12-demo_level`;
+  assert.match(await fetch("http://cdn.example.test/levels", catalog, 3), /Invalid addressable CDN request/);
+  assert.match(await fetch(url, "/userfs/catalog.json", 3), /Invalid addressable CDN request/);
+  assert.equal(requests.length, 0);
+  response = { statusCode: 404, data: new Uint8Array([1, 2, 3]).buffer };
+  assert.match(await fetch(url, partial, 3), /HTTP 404/);
+  response.statusCode = 200;
+  assert.match(await fetch(url, partial, 2), /response size/);
+  assert.equal(await fetch(url, partial, 3), "");
+  assert.equal(await fetch(url, catalog, 3), "");
+  assert.deepEqual(copied, [[partial, [1, 2, 3]], [catalog, [1, 2, 3]]]);
+  assert.equal(requests.at(-1).header["Cache-Control"], "no-cache");
 }
 
 async function testSubpackageWrappersReportUnsupportedMethods() {
@@ -4445,6 +4512,8 @@ await testDebugLoggingWrappersReportUnsupportedMethods();
 await testFileTransferWrappersReportUnsupportedMethods();
 await testSocketTaskWrappersReportUnsupportedMethods();
 await testFileSystemManagerWrapperReportsUnsupportedMethods();
+await testAddressablePackBridgeRetriesPlatformFailures();
+await testAddressableCdnBridgeValidatesResponse();
 await testCdnSubpackDownloadRejectsHttpErrorsAndStripsQuery();
 await testSubpackageWrappersReportUnsupportedMethods();
 await testWorkerWrappersReportUnsupportedMethods();

@@ -1,10 +1,15 @@
-[gd_scene load_steps=3 format=3 uid="uid://test_main_scene"]
+[gd_scene load_steps=5 format=3 uid="uid://test_main_scene"]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
+[ext_resource type="Script" path="res://addons/godot_addressables/asset_reference.gd" id="2"]
 
 [sub_resource type="AudioStreamGenerator" id="AudioStreamGenerator_demo"]
 mix_rate = 44100.0
 buffer_length = 0.2
+
+[sub_resource type="Resource" id="Resource_optional_level"]
+script = ExtResource("2")
+address = "level/demo"
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -14,6 +19,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
+optional_level = SubResource("Resource_optional_level")
 
 [node name="Background" type="ColorRect" parent="."]
 layout_mode = 1

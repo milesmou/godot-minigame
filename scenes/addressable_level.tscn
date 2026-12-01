@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/godot.svg" id="1"]
+
+[node name="AddressableLevel" type="VBoxContainer" unique_id=184532710]
+
+[node name="Title" type="Label" parent="." unique_id=184532711]
+text = "Optional level loaded"
+horizontal_alignment = 1
+
+[node name="Preview" type="TextureRect" parent="." unique_id=184532712]
+custom_minimum_size = Vector2(0, 120)
+texture = ExtResource("1")
+expand_mode = 1
+stretch_mode = 5

@@ -46,7 +46,7 @@ fi
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/godot-minigame-tests.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 mkdir -p "$TEST_DIR/project" "$TEST_DIR/logs"
-for source in addons assets scenes scripts test project.godot icon.svg support-matrix.json; do
+for source in addons assets scenes scripts test project.godot icon.svg support-matrix.json addressables.json; do
     cp -R "$PROJECT_DIR/$source" "$TEST_DIR/project/"
 done
 cp "$PROJECT_DIR/test/fixtures/web_export_presets.cfg" "$TEST_DIR/project/export_presets.cfg"

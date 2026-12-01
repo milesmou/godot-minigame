@@ -1,0 +1,20 @@
+{
+  "profiles": {
+    "Addressables WeChat": [
+      {
+        "id": "demo_level",
+        "preset": "Addressables WeChat Level",
+        "addresses": {"level/demo": "res://scenes/addressable_level.tscn"},
+        "labels": {"level/demo": ["levels"]}
+      }
+    ],
+    "Addressables Windows": [
+      {
+        "id": "demo_level",
+        "preset": "Addressables Windows Level",
+        "addresses": {"level/demo": "res://scenes/addressable_level.tscn"},
+        "labels": {"level/demo": ["levels"]}
+      }
+    ]
+  }
+}

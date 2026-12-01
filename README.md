@@ -16,6 +16,10 @@
 
 [下载插件](https://github.com/milesmou/godot_for_minigame/releases/latest) · [使用说明](docs/USAGE_zh.md)
 
+## Godot Addressables
+
+独立的 [Godot Addressables 插件](addons/godot_addressables/README.md) 支持分组、标签、Inspector 资源引用、预下载和按地址实例化。支持原生资源包、微信平台分包及 HTTPS CDN 交付。
+
 ## 纹理压缩管理
 
 在 Godot 4.6 编辑器的「项目 → 工具 → 纹理压缩管理」中选择压缩格式，设置排除规则，预览后批量重导入项目纹理。此仓库的示例项目已启用插件。用于其他工程时，将 `addons/texture_compression_manager/` 复制到工程的 `addons/`，并在「项目设置 → 插件」启用 **Texture Compression Manager**。
