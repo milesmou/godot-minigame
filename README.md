@@ -15,3 +15,18 @@
 - 重新导出时跳过旧文件的完整性检查。新包准备成功后替换输出目录的全部内容，包括开发者工具写入的配置。打包失败时保留上一次的输出。
 
 [下载插件](https://github.com/milesmou/godot_for_minigame/releases/latest) · [使用说明](docs/USAGE_zh.md)
+
+## 纹理压缩管理
+
+在 Godot 4.6 编辑器的「项目 → 工具 → 纹理压缩管理」中选择压缩格式，设置排除规则，预览后批量重导入项目纹理。此仓库的示例项目已启用插件。用于其他工程时，将 `addons/texture_compression_manager/` 复制到工程的 `addons/`，并在「项目设置 → 插件」启用 **Texture Compression Manager**。
+
+排除规则每行一条，命中任意一条就跳过，匹配时忽略大小写。
+
+| 规则 | 排除范围 |
+| --- | --- |
+| `res://assets/ui/` | UI 目录及其子目录 |
+| `res://icon.svg` | 项目根目录下的 `icon.svg` |
+| `*_normal.png` | 所有目录中以 `_normal.png` 结尾的文件 |
+| `*.svg` | 所有 SVG 文件 |
+
+点击「保存配置」或「应用并重导入」会把规则保存到项目根目录的 `texture_compression.cfg`。新增纹理后可再次应用。插件默认锁定所选格式，关闭被修改纹理的 3D 压缩自动切换。显存压缩的目标平台变体由项目的纹理导入设置决定。
