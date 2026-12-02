@@ -11,9 +11,6 @@ const ENGINE_DIR := "res://addons/godot_mini_game/engine/"
 const TemplateBundle = preload("res://addons/godot_mini_game/core/template_bundle.gd")
 const OutputGuard = preload("res://addons/godot_mini_game/core/output_guard.gd")
 const ProjectBuildStorage = preload("res://addons/godot_mini_game/core/project_build_storage.gd")
-const ADDRESSABLES_BUILDER := "res://addons/godot_addressables/pack_builder.gd"
-const ADDRESSABLES_DIR := "addressables"
-const ADDRESSABLES_PREFIX := "addressables_"
 const OUTPUT_MANIFEST: String = OutputGuard.OWNERSHIP_FILE
 const PUBLISH_JOURNAL := "journal.json"
 const PUBLISH_JOURNAL_SCHEMA_VERSION := 1
@@ -65,7 +62,7 @@ const MANAGED_FILES: PackedStringArray = [
 	OutputGuard.PROJECT_IGNORE_FILE,
 	OUTPUT_MANIFEST,
 ]
-const MANAGED_DIRS: PackedStringArray = ["audio", "engine", "images", "js", "subpacks", "addressables"]
+const MANAGED_DIRS: PackedStringArray = ["audio", "engine", "images", "js", "subpacks"]
 
 var log_callback: Callable
 var template_mode := "auto"
@@ -725,18 +722,6 @@ func _export_mini_game_impl(
 	var err := _validate_export_preset(preset_name)
 	if err != OK:
 		return err
-	var builder: GDScript
-	var addressables := {}
-	if platform == "wechat" and ResourceLoader.exists(ADDRESSABLES_BUILDER):
-		builder = load(ADDRESSABLES_BUILDER)
-		addressables = builder.read_config(preset_name)
-	if addressables.has("error"):
-		_log("[color=red]%s[/color]" % addressables.error)
-		return addressables.code
-	for group in addressables.get("groups", {}).values():
-		err = _validate_export_preset(group.preset)
-		if err != OK:
-			return err
 
 	var bundle = _select_template_bundle(
 		_template_candidates(template_mode), get_godot_version_key(), _editor_commit_string())
@@ -748,8 +733,7 @@ func _export_mini_game_impl(
 	err = _validate_template_sources(platform)
 	if err != OK:
 		return err
-	if _warn_if_template_lacks_js_bridge(bundle.javascript_path) and not addressables.is_empty():
-		return ERR_UNAVAILABLE
+	_warn_if_template_lacks_js_bridge(bundle.javascript_path)
 	_warn_if_no_project_font()
 
 	var staging_dir := _make_sibling_temp_path(output_path, "export-staging")
@@ -807,14 +791,13 @@ func _export_mini_game_impl(
 			step_err = _generate_placeholder_images(staging_dir, logo_data)
 		return step_err
 
-	var omit_boot_splash := not str(ProjectSettings.get_setting("application/boot_splash/image", "")).is_empty()
 	err = await _export_pck(
 		preset_name,
 		staging_dir.path_join("engine/godot.zip"),
 		func() -> Error:
 			staging_prep_error = run_staging_steps.call()
 			return staging_prep_error,
-		omit_boot_splash,
+		not str(ProjectSettings.get_setting("application/boot_splash/image", "")).is_empty(),
 	)
 	if err != OK:
 		if not _preserve_failed_stage:
@@ -824,12 +807,6 @@ func _export_mini_game_impl(
 		if staging_prep_error == OK:
 			_log("[color=red]导出 PCK 失败: %s[/color]" % error_string(err))
 		return err
-	if not addressables.is_empty():
-		err = await _stage_addressables(staging_dir, builder, addressables, omit_boot_splash)
-		if err != OK:
-			if not _preserve_failed_stage:
-				_rm_rf(staging_dir)
-			return err
 
 	_log("步骤 6/7: 生成产物校验清单 ...")
 	err = _write_output_manifest(staging_dir, platform, orientation, bundle)
@@ -857,47 +834,6 @@ func _export_mini_game_impl(
 
 	_log("[color=green]导出完成！→ %s[/color]" % output_path)
 	return OK
-
-
-func _stage_addressables(
-	staging_dir: String, builder: GDScript, config: Dictionary, omit_boot_splash: bool,
-) -> Error:
-	var sources := {}
-	for id in config.groups:
-		var path := staging_dir.path_join(".addressables-%s.zip" % id)
-		_log("导出 Addressables 资源组 %s ..." % id)
-		var err := await _export_pck(config.groups[id].preset, path, Callable(), omit_boot_splash)
-		if err != OK:
-			return err
-		sources[id] = path
-	var result: Dictionary = builder.assemble(
-		staging_dir.path_join("engine/godot.zip"), staging_dir, config, sources)
-	if result.has("error"):
-		_log("[color=red]%s[/color]" % result.error)
-		return result.code
-	var game_config := _read_json_dictionary(staging_dir.path_join("game.json"))
-	for id in sources:
-		var err := DirAccess.remove_absolute(sources[id])
-		if err != OK:
-			return err
-		if not str(config.groups[id].cdn_base_url).is_empty():
-			continue
-		var entry := ADDRESSABLES_DIR.path_join(id).path_join("game.js")
-		err = _write_text_recorded(staging_dir, entry, "// Generated resource subpackage.\n")
-		if err != OK:
-			return err
-		game_config.subpackages.append({
-			"name": ADDRESSABLES_PREFIX + id,
-			"root": entry.get_base_dir() + "/",
-		})
-	var cdn_directory := ADDRESSABLES_DIR.path_join("cdn")
-	if DirAccess.dir_exists_absolute(staging_dir.path_join(cdn_directory)):
-		var project_config := _read_json_dictionary(staging_dir.path_join("project.config.json"))
-		project_config.packOptions.ignore.append({"type": "folder", "value": cdn_directory})
-		var err := _write_text_recorded(staging_dir, "project.config.json", JSON.stringify(project_config, "\t") + "\n")
-		if err != OK:
-			return err
-	return _write_text_recorded(staging_dir, "game.json", JSON.stringify(game_config, "\t") + "\n")
 
 
 ## Mini-game hosts expose no system fonts, so a project that never sets its
@@ -1032,7 +968,6 @@ func _write_output_manifest(
 	var required_files: Array = []
 	for path in _required_output_files(platform, show_game_logo):
 		required_files.append(path)
-	required_files.append_array(_addressable_output_files(output_dir, platform))
 	if FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE)):
 		required_files.append(OutputGuard.PROJECT_IGNORE_FILE)
 	var source_artifacts: Variant = bundle.manifest.get("artifacts", {})
@@ -1165,7 +1100,6 @@ func _validate_output_manifest(
 	if not include_logo is bool:
 		return ERR_INVALID_DATA
 	var required := _required_output_files(platform, include_logo)
-	required.append_array(_addressable_output_files(output_dir, platform))
 	if (
 		listed.has(OutputGuard.PROJECT_IGNORE_FILE)
 		or FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE))
@@ -1215,33 +1149,6 @@ func _validate_output_manifest(
 	return _validate_platform_configuration(output_dir, platform)
 
 
-func _addressable_output_files(output_dir: String, platform: String) -> PackedStringArray:
-	var files := PackedStringArray()
-	if platform != "wechat":
-		return files
-	var game_config := _read_json_dictionary(output_dir.path_join("game.json"))
-	var packages: Variant = game_config.get("subpackages")
-	if packages is Array:
-		for package in packages:
-			if not package is Dictionary:
-				continue
-			var name := str(package.get("name", ""))
-			var id := name.trim_prefix(ADDRESSABLES_PREFIX)
-			if name != id and _is_addressable_group_id(id):
-				var root := ADDRESSABLES_DIR.path_join(id)
-				files.append(root.path_join("game.js"))
-				files.append(root.path_join("content.zip"))
-	var cdn_directory := ADDRESSABLES_DIR.path_join("cdn")
-	if DirAccess.dir_exists_absolute(output_dir.path_join(cdn_directory)):
-		for file in DirAccess.get_files_at(output_dir.path_join(cdn_directory)):
-			files.append(cdn_directory.path_join(file))
-	return files
-
-
-static func _is_addressable_group_id(id: String) -> bool:
-	return id.length() <= 32 and id.is_valid_ascii_identifier() and id == id.to_lower()
-
-
 func _validate_platform_configuration(
 	output_dir: String, platform: String,
 ) -> Error:
@@ -1277,14 +1184,9 @@ func _validate_platform_configuration(
 		var package: Dictionary = package_value
 		var package_name := str(package.get("name", ""))
 		var package_root := str(package.get("root", ""))
-		var expected_root := str(expected_packages.get(package_name, ""))
-		if platform == "wechat" and package_name.begins_with(ADDRESSABLES_PREFIX):
-			var id := package_name.trim_prefix(ADDRESSABLES_PREFIX)
-			if _is_addressable_group_id(id):
-				expected_root = ADDRESSABLES_DIR.path_join(id) + "/"
 		if (
-			expected_root.is_empty()
-			or expected_root != package_root
+			not expected_packages.has(package_name)
+			or str(expected_packages[package_name]) != package_root
 			or seen.has(package_name)
 		):
 			_log("  [color=red]分包配置无效: %s → %s[/color]" % [
@@ -1292,7 +1194,7 @@ func _validate_platform_configuration(
 			])
 			return ERR_INVALID_DATA
 		seen[package_name] = true
-	if not seen.has_all(expected_packages.keys()):
+	if seen.size() != expected_packages.size():
 		_log("  [color=red]game.json 必须声明 engine 和 subpacks 分包[/color]")
 		return ERR_INVALID_DATA
 
@@ -1804,9 +1706,8 @@ func _export_pck_impl(
 
 	if FileAccess.file_exists(child_log):
 		DirAccess.remove_absolute(global_child_log)
-	_log("  PCK 已导出 → %s (耗时 %.1fs)" % [
-		pck_path.get_file(), (Time.get_ticks_msec() - started_ms) / 1000.0,
-	])
+	_log("  PCK 已导出 → engine/godot.zip (耗时 %.1fs)" % (
+		(Time.get_ticks_msec() - started_ms) / 1000.0))
 	return OK
 
 

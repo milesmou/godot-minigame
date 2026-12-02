@@ -15,7 +15,7 @@ Update the version in all release-facing sources:
 - `support-matrix.json`
 - `website/package.json`
 - the root package version entries in `website/package-lock.json`
-- the upstream baseline and fork changes in `README.md`
+- the compatibility rows in `README.md` and `README_zh.md`
 
 Then regenerate derived website data:
 

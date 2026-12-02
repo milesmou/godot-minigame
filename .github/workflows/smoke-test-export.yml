@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "README.md"
+      - "README_zh.md"
       - "assets/**"
       - "docs/**"
       - "addons/godot_mini_game/**"

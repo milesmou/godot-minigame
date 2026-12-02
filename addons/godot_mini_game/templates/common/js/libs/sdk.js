@@ -4578,61 +4578,6 @@ class GodotSDK {
       });
   }
 
-  fetchAddressablePack(id, path, callback) {
-    const load = async () => {
-      if (!/^[a-z_][a-z0-9_]{0,31}$/.test(id) || path !== `/minigame-addressables/${id}.zip`) {
-        throw new Error("Invalid addressable resource group or destination");
-      }
-      this._requireAddressablesFilesystem();
-      await _fsCall(_api, "loadSubpackage", { name: `addressables_${id}` });
-      const filesystem = _api.getFileSystemManager();
-      const result = await _fsCall(filesystem, "readFile", {
-        filePath: `addressables/${id}/content.zip`,
-      });
-      const bytes = _arrayBufferBytes(result.data);
-      if (!bytes || !bytes.byteLength) throw new Error(`Empty resource group: ${id}`);
-      this.engine.ensureFSDirectory("/minigame-addressables");
-      this.engine.copyToFS(path, bytes);
-    };
-    load().then(() => callback(""), (error) => callback(_reasonToString(error)));
-  }
-
-  _requireAddressablesFilesystem() {
-    if (!this.engine || typeof this.engine.ensureFSDirectory !== "function"
-        || typeof this.engine.copyToFS !== "function") {
-      throw new Error("Addressables require an initialized engine filesystem");
-    }
-  }
-
-  fetchAddressableUrl(url, path, limit, callback) {
-    const load = async () => {
-      if (!/^https:\/\/[^/\s]+\//i.test(url)
-          || !/^\/minigame-addressables\/(?:catalog\.json|[a-f0-9]{64}\.zip\.partial-\d+-[a-z_][a-z0-9_]{0,31})$/.test(path)
-          || !Number.isSafeInteger(limit) || limit <= 0) {
-        throw new Error("Invalid addressable CDN request");
-      }
-      this._requireAddressablesFilesystem();
-      const catalog = path.endsWith("/catalog.json");
-      const result = await _fsCall(_api, "request", {
-        url,
-        method: "GET",
-        responseType: "arraybuffer",
-        timeout: 15000,
-        header: catalog ? { "Cache-Control": "no-cache" } : {},
-      });
-      if (!(result.statusCode >= 200 && result.statusCode < 300)) {
-        throw new Error(`Addressables HTTP ${result.statusCode}`);
-      }
-      const bytes = _arrayBufferBytes(result.data);
-      if (!bytes || !bytes.byteLength || bytes.byteLength > limit) {
-        throw new Error("Invalid addressable response size");
-      }
-      this.engine.ensureFSDirectory("/minigame-addressables");
-      this.engine.copyToFS(path, bytes);
-    };
-    load().then(() => callback(""), (error) => callback(_reasonToString(error)));
-  }
-
   downloadSubpacks(onSuccess, onError) {
     return new Promise((resolve, reject) => {
       if (!this.engine || typeof this.engine.copyToFS !== "function") {

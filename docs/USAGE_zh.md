@@ -1616,10 +1616,11 @@ MiniGameSDK.call_api("getStorageSync", {"_args": ["level"]})
 
 ### 大资源与 `subpacks/`
 
-微信项目可安装独立的 [Godot Addressables 插件](../addons/godot_addressables/README.md)，用匹配的 Web 预设将可选场景输出到微信平台分包或 HTTPS CDN，并按标签预下载、按地址加载。
-
-普通导出只生成一个项目资源包。可以使用所选 Web 预设的资源过滤和 Godot 资源压缩缩小
-`godot.zip`。`subpacks/` 和 `game.json` 由导出器生成，下次导出会替换这些产物。
+v0.3 只生成一个 `.pck`，暂未提供受管的多包输入。请使用所选 Web 预设的资源过滤
+（插件会保留它）和 Godot 资源压缩来缩小 `godot.zip`。不要把自定义 PCK 手工放进导出后的
+`subpacks/`，也不要修改 `game.json`：它们归导出器管理，下一次预检会正确拒绝被修改或
+未列入清单的输出。要正式支持自定义分包，需要扩展 exporter，把输入复制到 staging 并
+写入所有权 manifest。
 
 ### 静态资源
 

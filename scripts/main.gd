@@ -1,7 +1,5 @@
 extends Control
 
-@export var optional_level: GodotAssetReference
-
 # ── Scene nodes ────────────────────────────────────────────────────
 
 @onready var score_label: Label = $Scroll/Content/ScoreLabel
@@ -35,9 +33,6 @@ var _demo_audio_total_frames := 0
 var _demo_audio_seconds_left := 0.0
 var _demo_audio_native_active := false
 var _demo_audio_native_paused := false
-var _addressable_level: Node
-var _addressable_instance: GodotAddressables.Operation
-var _addressable_level_loading := false
 
 
 func _ready() -> void:
@@ -399,11 +394,6 @@ func _build_sdk_tests() -> void:
 		["Load", _test_subpackage_load],
 		["Preload", _test_subpackage_preload],
 	], "Requires subpackages in game.json")
-	if optional_level and GodotAddressables.has_address(optional_level):
-		_add_section("Addressables", [
-			["Preload levels", _preload_addressable_levels],
-			["Open / close optional level", _toggle_addressable_level],
-		])
 
 	_add_section("Worker", [
 		["Create", _test_worker_create],
@@ -1858,38 +1848,6 @@ func _test_file_system_delete() -> void:
 
 
 # Subpackage
-func _preload_addressable_levels() -> void:
-	_set_result("Addressables", "Preparing level packs…")
-	var operation := GodotAddressables.download_dependencies_async("levels")
-	await operation.completed
-	_set_result("Addressables", "Level packs ready" if operation.error.is_empty() else operation.error)
-	GodotAddressables.release(operation)
-
-
-func _toggle_addressable_level() -> void:
-	if _addressable_level_loading:
-		return
-	if is_instance_valid(_addressable_level):
-		GodotAddressables.release_instance(_addressable_instance)
-		_addressable_instance = null
-		_addressable_level = null
-		_set_result("Addressables", "Level closed")
-		return
-	_addressable_level_loading = true
-	_set_result("Addressables", "Loading level…")
-	var parent: Node = _result_labels["Addressables"].get_parent()
-	_addressable_instance = GodotAddressables.instantiate_async(optional_level, parent)
-	await _addressable_instance.completed
-	_addressable_level_loading = false
-	if not _addressable_instance.error.is_empty():
-		_set_result("Addressables", _addressable_instance.error)
-		GodotAddressables.release(_addressable_instance)
-		_addressable_instance = null
-		return
-	_addressable_level = _addressable_instance.result as Node
-	_set_result("Addressables", "Level ready")
-
-
 func _test_subpackage_load() -> void:
 	_set_result("Subpackage", "Loading subpackage...")
 	MiniGameSDK.load_subpackage("demo")
