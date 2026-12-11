@@ -165,9 +165,9 @@ backup，并拒绝继续发布。此时先关闭 Godot 与平台工具，完整�
 在 Dock 的 **引擎模板** 栏选择导出时使用的模板来源：
 
 - **兼容模板**使用 `godot_mini_game/upstream_templates/` 中已下载的模板，或插件内置的兼容模板。
-- **自定义模板**使用 `godot_mini_game/templates/` 中为当前工程编译的模板。
+- **外部模板**优先使用 `godot_mini_game/external_templates/` 中导入的模板，也兼容 `godot_mini_game/templates/` 中已有的编译模板。
 
-下载和编译的模板按 Godot 版本和编辑器提交保存到工程根目录下的 `godot_mini_game/`，该目录有 `.gdignore`。
+下载和导入的模板按 Godot 版本和编辑器提交保存到工程根目录下的 `godot_mini_game/`，该目录有 `.gdignore`。
 
 导出器不会混用两个来源里的文件，也不会回退到官方标准 Web 模板。完整兼容契约见
 [架构与多版本策略](ARCHITECTURE.md)。
@@ -190,11 +190,11 @@ MiniGameSDK 调用平台 API 所需的 JavaScriptBridge 接口：用它们导出
 `MiniGameSDK.is_mini_game` 始终为 `false`。插件 v0.3.2 固定了修复后的 r2 模板，
 已导入 r1 的项目请在导出面板里重新点一次 **下载** 替换。
 
-### 在编辑器里编译自定义模板
+### 选择外部模板
 
-切换到 **自定义模板**，点 **选择模块**，勾选需要保留的功能和模块。分组标题旁的选择框可以全选或取消整组，悬停可查看各项说明。
-**保存**会把选项写入 `godot_mini_game/build_options.cfg`。**编译**会先保存选项，再构建并校验模板。
-校验成功后安装到 `godot_mini_game/templates/`，供当前工程导出使用。
+在 **引擎模板** 下拉菜单选择 **外部模板**，再选择包含 `template.json` 的小游戏模板 ZIP。
+插件验证版本、提交、构建参数和文件完整性，导入成功后会切换到 **外部模板**。再次选择该项可更换 ZIP。
+可使用本项目模板 Release 提供的 ZIP，或按[自定义引擎模板构建说明](#12-编译自定义引擎模板)生成 ZIP。
 
 ### 刷新
 
@@ -1745,7 +1745,7 @@ TikTok 还要通过必需的 `ttmg` 与真机发布门禁。
 4. 从 Godot 自己打包的 Web 模板压缩包中取出 `godot.js` 与 `godot.wasm`（4.6 起 `bin/` 里还有原始 Emscripten 模块等多个 JS 文件，它们不能直接使用）。
 5. 使用共享校验器检查 JavaScript 语法、Engine 和 JavaScriptBridge 包装层、WASM 必需的 JavaScriptBridge 导入、Brotli/WASM 结构、禁用特性、来源身份与哈希。
 6. 产物位于 `build_wasm/output/{tag}/emsdk-{version}/2d_full/release/abi-{abi}/r{revision}/godot_minigame_template_{tag}_emsdk-{version}_2d-full_release_abi-{abi}_r{revision}.zip`。
-7. 回到编辑器，点 Dock 里的 **导入模板** 选择该 ZIP。
+7. 回到编辑器，在 Dock 的 **引擎模板** 下拉菜单选择 **外部模板**，再选择该 ZIP。
 
 > Apple Silicon 约 5 分钟；Intel / Linux 约 8-15 分钟。
 
@@ -1776,8 +1776,8 @@ EDITOR_COMMITS="$(./scripts/official_editor_commit.sh 4.6.3-stable)" \
 
 A: 查看 Dock 上方的 **引擎模板** 状态：
 - 内置缺失：检查 `addons/godot_mini_game/engine/` 是否有 `godot.js` 和 `godot.wasm.br`
-- 自定义没找到：除了两个文件，还必须有匹配的 `template.json`
-- 模板库为空：已认证的版本点 **下载 X 模板**，其它版本点 **导入模板** 导一份
+- 没有匹配的外部模板：除了两个文件，还必须有匹配的 `template.json`
+- 模板库为空：已认证的版本点 **下载 X 模板**，其它版本选择 **外部模板** 并打开对应的 ZIP
 - 版本或提交不匹配：为当前精确编辑器构建导入对应模板
 
 ### Q: 中文或符号显示成方块

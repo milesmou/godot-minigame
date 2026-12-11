@@ -179,9 +179,9 @@ does not guess through a crash window.
 Choose the template source in the dock's **Engine Template** section.
 
 - **Compatible template** uses a downloaded template from `godot_mini_game/upstream_templates/` or a compatible template bundled with the plugin.
-- **Custom template** uses the template built for this project in `godot_mini_game/templates/`.
+- **External template** prefers a template imported into `godot_mini_game/external_templates/` and can also use an existing build in `godot_mini_game/templates/`.
 
-The plugin saves downloaded and built templates by Godot version and editor
+The plugin saves downloaded and imported templates by Godot version and editor
 commit under the project's `godot_mini_game/` directory, which contains `.gdignore`.
 
 The exporter never combines files from two sources and never falls back to the
@@ -208,12 +208,12 @@ MiniGameSDK needs to call platform APIs: exports with them log a red warning
 and `MiniGameSDK.is_mini_game` stays `false`. Plugin v0.3.2 pins the repaired
 r2 templates; click **Download** in the dock again to replace an imported r1.
 
-### Build a custom template from the editor
+### Select an external template
 
-Choose **Custom template**, then click **Select modules** (选择模块).
-Keep the features and modules you need checked. Use the checkbox beside a group title to toggle the entire group. Hover over an option for its description.
-**Save** writes the selection to `godot_mini_game/build_options.cfg`.
-**Build** saves the selection, then builds and validates the template before installing it in `godot_mini_game/templates/`.
+In the **Engine Template** dropdown, select **External template** (外部模板) and choose a mini-game template ZIP containing
+`template.json`. The plugin verifies the version, commit, build settings, and file integrity.
+A successful import selects **External template**. Select it again to replace the ZIP. Use a ZIP from this project's template releases or
+[build a custom engine template](#12-building-a-custom-engine-template).
 
 ### Refresh
 
@@ -1793,7 +1793,7 @@ Steps the script performs:
 4. Takes `godot.js` and `godot.wasm` from the web template archive Godot packages itself. Since 4.6 `bin/` also holds the raw Emscripten module and other JS files that cannot be shipped directly.
 5. Validates JavaScript syntax, the Engine and JavaScriptBridge wrappers, the required JavaScriptBridge WASM imports, Brotli/WASM structure, disabled features, provenance, and hashes with the shared verifier.
 6. Produces `build_wasm/output/{tag}/emsdk-{version}/2d_full/release/abi-{abi}/r{revision}/godot_minigame_template_{tag}_emsdk-{version}_2d-full_release_abi-{abi}_r{revision}.zip`.
-7. Back in the editor, click **Import Template** in the dock and pick that ZIP.
+7. Back in the editor, select **External template** in the dock and pick that ZIP.
 
 > Apple Silicon: ~5 min. Intel / Linux: ~8–15 min.
 
@@ -1826,8 +1826,8 @@ The repo ships `.github/workflows/build-template.yml`. Trigger it manually from 
 
 A: Check the **Engine Template** status at the top of the dock:
 - Bundled missing: make sure `addons/godot_mini_game/engine/` has both `godot.js` and `godot.wasm.br`
-- Custom override not picked up: it must also include a matching `template.json`
-- Template store empty: for a certified version click **Download X template**; otherwise click **Import Template** and pick a zip
+- No matching external template: it must also include a matching `template.json`
+- Template store empty: for a certified version click **Download X template**; otherwise select **External template** and pick the matching ZIP
 - Version or commit mismatch: build/import a bundle for the exact editor build
 
 ### Q: Chinese text or symbols show as boxes

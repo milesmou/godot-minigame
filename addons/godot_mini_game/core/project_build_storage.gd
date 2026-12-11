@@ -2,7 +2,6 @@
 extends RefCounted
 
 const ROOT := "res://godot_mini_game"
-const OPTIONS_PATH := ROOT + "/build_options.cfg"
 const EXPORT_SETTINGS_PATH := ROOT + "/export_settings.cfg"
 const TEMPLATE_STORE := ROOT + "/templates"
 const UPSTREAM_TEMPLATE_STORE := ROOT + "/upstream_templates"
@@ -21,10 +20,6 @@ static func ensure_directory() -> Error:
 		return FileAccess.get_open_error()
 	file.close()
 	return OK
-
-
-static func save_options(config: ConfigFile) -> Error:
-	return save_config(config, OPTIONS_PATH)
 
 
 static func save_config(config: ConfigFile, path: String) -> Error:

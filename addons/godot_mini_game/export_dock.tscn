@@ -100,11 +100,12 @@ tooltip_text = "打开输出目录"
 text = "引擎模板"
 
 [node name="TemplateSource" type="OptionButton" parent="."]
+allow_reselect = true
 item_count = 2
 selected = 0
 popup/item_0/text = "兼容模板"
 popup/item_0/id = 0
-popup/item_1/text = "自定义模板"
+popup/item_1/text = "外部模板"
 popup/item_1/id = 1
 
 [node name="TemplateStatus" type="RichTextLabel" parent="."]
@@ -120,30 +121,13 @@ visible = false
 size_flags_horizontal = 3
 text = "下载匹配模板"
 
-[node name="BuildBtn" type="Button" parent="TemplateRow"]
-visible = false
-size_flags_horizontal = 3
-text = "选择模块"
-
-[node name="BuildProgress" type="VBoxContainer" parent="TemplateRow"]
-visible = false
-size_flags_horizontal = 3
-
-[node name="Stage" type="Label" parent="TemplateRow/BuildProgress"]
-horizontal_alignment = 1
-
-[node name="Bar" type="ProgressBar" parent="TemplateRow/BuildProgress"]
-custom_minimum_size = Vector2(0, 6)
-show_percentage = false
-indeterminate = true
-
 [node name="RefreshBtn" type="Button" parent="TemplateRow"]
 text = "刷新"
 
 [node name="TemplateHint" type="Label" parent="."]
 autowrap_mode = 2
 theme_override_font_sizes/font_size = 11
-text = "需要与当前编辑器精确匹配的小游戏模板。已认证的版本可一键下载；其它版本可从本项目 Releases 下载，或自行编译。"
+text = "需要与当前编辑器精确匹配的小游戏模板。"
 
 [node name="Sep3" type="HSeparator" parent="."]
 
@@ -195,6 +179,13 @@ size = Vector2i(600, 400)
 file_mode = 0
 access = 2
 filters = PackedStringArray("*.png ; PNG 图片")
+
+[node name="ImportTemplateDialog" type="FileDialog" parent="."]
+title = "选择小游戏引擎模板"
+size = Vector2i(700, 460)
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.zip ; 小游戏模板 ZIP")
 
 [node name="UpdateDeadline" type="Timer" parent="."]
 process_mode = 3
