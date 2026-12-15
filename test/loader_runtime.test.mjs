@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const commonRoot = path.join(projectRoot, "addons/godot_mini_game/templates/common");
+const commonRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates/common");
 
 function read(relativePath) {
   return fs.readFileSync(path.join(commonRoot, relativePath), "utf8");
@@ -318,8 +318,9 @@ async function testWeChatCanvasSingleLoadAndDispose() {
   assert.equal(loader.state, "running");
   assertLoadingSurfaceReleased(loader, fixture);
   assert.equal(engine.config.canvas, fixture.mainCanvas);
+  assert.equal(engine.config.experimentalVK, true);
   assert.deepEqual(engine.config.persistentPaths, []);
-  assert.deepEqual(engine.config.args, ["--main-pack", "engine/godot.zip"]);
+  assert.deepEqual(engine.config.args, ["--main-pack", "engine/godot.pck"]);
   assert.equal(globalThis.GameGlobal.godotMiniGameBridgeV1, globalThis.godotSdk);
 
   fixture.triggerHide();

@@ -1,8 +1,8 @@
 extends SceneTree
 
-const Exporter = preload("res://addons/godot_mini_game/exporter.gd")
-const OutputGuard = preload("res://addons/godot_mini_game/core/output_guard.gd")
-const TemplateBundle = preload("res://addons/godot_mini_game/core/template_bundle.gd")
+const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
+const OutputGuard = preload("res://addons/godot-minigame/editor/output_guard.gd")
+const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
 
 var _failed := false
 var _root := OS.get_temp_dir().path_join(

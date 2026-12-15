@@ -41,26 +41,30 @@ Release 已包含经过验证的 Brotli 引擎包。自行编译时需要构建�
 
 ### 方式 A：下载 Release
 
-从 [Releases 页](https://github.com/AnranS/godot_for_minigame/releases) 下载最新 `godot_mini_game_v*.zip`，解压后把 `addons/godot_mini_game/` 放到项目根目录：
+从 [Releases 页](https://github.com/AnranS/godot_for_minigame/releases) 下载最新 `godot_mini_game_v*.zip`，解压后把 `addons/godot-minigame/` 放到项目根目录：
 
 ```
 your_project/
 ├── project.godot
 └── addons/
-    └── godot_mini_game/
+    └── godot-minigame/
         ├── plugin.cfg
-        ├── engine/           # 预编译引擎（必须保留）
-        ├── templates/
-        ├── exporter.gd
-        ├── export_dock.gd / .tscn
-        └── MiniGameSDK.gd
+        ├── plugin.gd
+        ├── editor/
+        │   ├── engine/           # 预编译引擎（必须保留）
+        │   ├── templates/
+        │   ├── exporter.gd
+        │   ├── export_platform.gd
+        │   └── export_dock.gd / .tscn
+        └── runtime/
+            └── MiniGameSDK.gd
 ```
 
 ### 方式 B：克隆仓库
 
 ```bash
 git clone https://github.com/AnranS/godot_for_minigame.git
-cp -r godot_for_minigame/addons/godot_mini_game your_project/addons/
+cp -r godot_for_minigame/addons/godot-minigame your_project/addons/
 ```
 
 ### 启用插件
@@ -181,7 +185,7 @@ backup，并拒绝继续发布。此时先关闭 Godot 与平台工具，完整�
 2. 用插件内置的 SHA-256 校验值核对下载文件，不一致就删除并报错
 3. 验证模板的版本、提交、构建参数和文件完整性，再安装到工程模板目录
 
-内置清单是 `addons/godot_mini_game/core/certified_templates.json`，由
+内置清单是 `addons/godot-minigame/editor/certified_templates.json`，由
 `support-matrix.json` 生成，只收录版本号和源码提交都与编辑器一致的模板。无法访问 GitHub
 时，日志会给出 Release 页面链接。
 
@@ -1624,7 +1628,7 @@ v0.3 只生成一个 `.pck`，暂未提供受管的多包输入。请使用所�
 
 ### 静态资源
 
-- `images/logo.png` 来自 `addons/godot_mini_game/templates/common/images/logo.png`；要自定义请在导出前替换该源文件。
+- `images/logo.png` 来自 `addons/godot-minigame/editor/templates/common/images/logo.png`；要自定义请在导出前替换该源文件。
 - `images/background.png` 当前由 exporter 生成。正式自定义需要增加源模板选项；直接修改受管输出会让下一次预检按设计失败。
 
 ### 中文字体
@@ -1775,7 +1779,7 @@ EDITOR_COMMITS="$(./scripts/official_editor_commit.sh 4.6.3-stable)" \
 ### Q: 导出时提示「缺少 godot.js」
 
 A: 查看 Dock 上方的 **引擎模板** 状态：
-- 内置缺失：检查 `addons/godot_mini_game/engine/` 是否有 `godot.js` 和 `godot.wasm.br`
+- 内置缺失：检查 `addons/godot-minigame/editor/engine/` 是否有 `godot.js` 和 `godot.wasm.br`
 - 没有匹配的外部模板：除了两个文件，还必须有匹配的 `template.json`
 - 模板库为空：已认证的版本点 **下载 X 模板**，其它版本选择 **外部模板** 并打开对应的 ZIP
 - 版本或提交不匹配：为当前精确编辑器构建导入对应模板

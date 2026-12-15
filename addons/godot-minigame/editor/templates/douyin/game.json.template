@@ -1,5 +1,7 @@
 {
   "deviceOrientation": "{{ORIENTATION}}",
+  "enableIOSHighPerformanceMode": true,
+  "enableIOSHighPerformanceModePlus": true,
   "subPackages": [
     { "root": "engine/", "name": "engine" },
     { "root": "subpacks/", "name": "subpacks" }

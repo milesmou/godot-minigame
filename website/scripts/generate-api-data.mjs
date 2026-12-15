@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 
-const sourceUrl = new URL("../../addons/godot_mini_game/MiniGameSDK.gd", import.meta.url);
+const sourceUrl = new URL("../../addons/godot-minigame/runtime/MiniGameSDK.gd", import.meta.url);
 const outputUrl = new URL("../app/api/api-data.generated.ts", import.meta.url);
 const countsUrl = new URL("../app/api-counts.generated.ts", import.meta.url);
 

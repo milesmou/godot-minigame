@@ -3,14 +3,15 @@ extends RefCounted
 ## Core export logic. Nothing in the destination is replaced until a complete
 ## export has passed validation in a sibling staging directory.
 
-const ADDON_ROOT := "res://addons/godot_mini_game/"
-const TEMPLATES  := "res://addons/godot_mini_game/templates/"
+const ADDON_ROOT := "res://addons/godot-minigame/"
+const EDITOR_ROOT := ADDON_ROOT + "editor/"
+const TEMPLATES  := EDITOR_ROOT + "templates/"
 const DEFAULT_GAME_LOGO := TEMPLATES + "common/images/logo.png"
 const OMIT_BOOT_SPLASH_ARG := "--godot-mini-game-omit-boot-splash"
-const ENGINE_DIR := "res://addons/godot_mini_game/engine/"
-const TemplateBundle = preload("res://addons/godot_mini_game/core/template_bundle.gd")
-const OutputGuard = preload("res://addons/godot_mini_game/core/output_guard.gd")
-const ProjectBuildStorage = preload("res://addons/godot_mini_game/core/project_build_storage.gd")
+const ENGINE_DIR := EDITOR_ROOT + "engine/"
+const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
+const OutputGuard = preload("res://addons/godot-minigame/editor/output_guard.gd")
+const ProjectBuildStorage = preload("res://addons/godot-minigame/editor/project_build_storage.gd")
 const OUTPUT_MANIFEST: String = OutputGuard.OWNERSHIP_FILE
 const PUBLISH_JOURNAL := "journal.json"
 const PUBLISH_JOURNAL_SCHEMA_VERSION := 1
@@ -268,6 +269,12 @@ static func _template_candidates(mode: String = "auto") -> Array:
 		var upstream := _project_upstream_candidates()
 		upstream.append(bundled)
 		return upstream
+	if mode == "default":
+		var defaults: Array = []
+		defaults.append_array(_project_upstream_candidates())
+		defaults.append_array(_shared_template_candidates())
+		defaults.append(bundled)
+		return defaults
 	var compiled := {
 		"source": "compiled",
 		"root": _compiled_template_dir(),
@@ -670,6 +677,212 @@ func export_mini_game(
 	return result
 
 
+## Synchronous export entry point used by native EditorExportPlatformExtension
+## presets, where Godot's own save_pack() produces engine/godot.bin in-process.
+func export_mini_game_with_pack(
+	platform: String,
+	appid: String,
+	orientation: String,
+	output_dir: String,
+	export_pck_callback: Callable,
+	custom_template_path: String = "",
+) -> Error:
+	if _export_in_progress or _pack_in_progress:
+		return ERR_BUSY
+	if not export_pck_callback.is_valid():
+		return ERR_INVALID_PARAMETER
+	_export_in_progress = true
+	var result := _export_mini_game_with_pack_impl(
+		platform, appid, orientation, output_dir, export_pck_callback, custom_template_path)
+	_export_in_progress = false
+	return result
+
+
+func _export_mini_game_with_pack_impl(
+	platform: String,
+	appid: String,
+	orientation: String,
+	output_dir: String,
+	export_pck_callback: Callable,
+	custom_template_path: String = "",
+) -> Error:
+	if _active_pack_pid > 0:
+		return ERR_BUSY
+	_cancel_requested = false
+	_pack_stop_result = OK
+	_preserve_failed_stage = false
+	_staged_artifacts.clear()
+	last_pack_log_path = ""
+	_log("平台: %s | AppID: %s | 方向: %s" % [platform, appid, orientation])
+	_log("输出目录: %s" % output_dir)
+
+	if not SUPPORTED_PLATFORMS.has(platform):
+		_log("[color=red]不支持的平台: %s[/color]" % platform)
+		return ERR_INVALID_PARAMETER
+	if not SUPPORTED_ORIENTATIONS.has(orientation):
+		_log("[color=red]不支持的屏幕方向: %s[/color]" % orientation)
+		return ERR_INVALID_PARAMETER
+	if platform == "tiktok" and appid.strip_edges().is_empty():
+		_log("[color=red]TikTok 导出需要填写 Client Key[/color]")
+		return ERR_INVALID_PARAMETER
+
+	var output_check := OutputGuard.inspect(
+		output_dir,
+		ProjectSettings.globalize_path("res://"),
+		MANAGED_FILES,
+		MANAGED_DIRS,
+		true,
+	)
+	if not bool(output_check.get("ok", false)):
+		_log("[color=red]输出目录预检失败: %s[/color]" % output_check.get("error", ""))
+		return ERR_INVALID_PARAMETER
+	var output_path := str(output_check.path)
+
+	var logo_data := PackedByteArray()
+	if show_game_logo and not game_logo_path.is_empty() and game_logo_path != DEFAULT_GAME_LOGO:
+		logo_data = FileAccess.get_file_as_bytes(game_logo_path)
+		if logo_data.is_empty() or Image.new().load_png_from_buffer(logo_data) != OK:
+			_log("[color=red]无法读取游戏 Logo，请重新选择有效的 PNG 图片：%s[/color]" % game_logo_path)
+			return ERR_INVALID_DATA
+
+	var custom_template_temp_dir := ""
+	var bundle: Variant = null
+	var custom_trimmed := custom_template_path.strip_edges()
+	if not custom_trimmed.is_empty():
+		var resolved_custom := ProjectSettings.globalize_path(custom_trimmed)
+		if DirAccess.dir_exists_absolute(resolved_custom):
+			bundle = _select_template_bundle(
+				[{"source": "custom", "root": resolved_custom, "priority": 3000000000}],
+				get_godot_version_key(),
+				_editor_commit_string(),
+			)
+		elif FileAccess.file_exists(resolved_custom):
+			custom_template_temp_dir = _make_sibling_temp_path(output_path, "custom-template")
+			var extract_err := _import_template_zip_to_store(
+				resolved_custom, custom_template_temp_dir, true)
+			if extract_err != OK:
+				_rm_rf(custom_template_temp_dir)
+				return extract_err
+			bundle = _select_template_bundle(
+				[{"source": "custom", "root": _editor_template_dir(custom_template_temp_dir), "priority": 3000000000}],
+				get_godot_version_key(),
+				_editor_commit_string(),
+			)
+		else:
+			_log("[color=red]自定义模板路径不存在：%s[/color]" % custom_trimmed)
+			return ERR_FILE_NOT_FOUND
+	else:
+		bundle = _select_template_bundle(
+			_template_candidates(template_mode), get_godot_version_key(), _editor_commit_string())
+
+	if not bundle:
+		if not custom_template_temp_dir.is_empty():
+			_rm_rf(custom_template_temp_dir)
+		_log("[color=red]没有与当前 Godot 版本完全匹配的完整引擎模板束[/color]")
+		_log_template_candidate_errors()
+		return ERR_FILE_NOT_FOUND
+
+	var err := _validate_template_sources(platform)
+	if err != OK:
+		if not custom_template_temp_dir.is_empty():
+			_rm_rf(custom_template_temp_dir)
+		return err
+	_warn_if_template_lacks_js_bridge(bundle.javascript_path)
+	_warn_if_no_project_font()
+
+	var staging_dir := _make_sibling_temp_path(output_path, "export-staging")
+	err = DirAccess.make_dir_recursive_absolute(staging_dir)
+	if err != OK:
+		if not custom_template_temp_dir.is_empty():
+			_rm_rf(custom_template_temp_dir)
+		_log("[color=red]无法创建导出暂存目录: %s[/color]" % staging_dir)
+		return err
+
+	if bool(output_check.write_project_ignore):
+		err = _write_text(staging_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE), "\n")
+		if err != OK:
+			_rm_rf(staging_dir)
+			if not custom_template_temp_dir.is_empty():
+				_rm_rf(custom_template_temp_dir)
+			return err
+
+	for sub in ["audio", "engine", "js/libs", "js/worker", "images", "subpacks"]:
+		err = DirAccess.make_dir_recursive_absolute(staging_dir.path_join(sub))
+		if err != OK:
+			_rm_rf(staging_dir)
+			if not custom_template_temp_dir.is_empty():
+				_rm_rf(custom_template_temp_dir)
+			return err
+
+	_log("步骤 1/7: 导出资源包 (.pck) ...")
+	var pck_path := staging_dir.path_join("engine/godot.bin")
+	err = int(export_pck_callback.call(pck_path))
+	if err == OK and not _is_nonempty_file(pck_path):
+		err = ERR_FILE_CORRUPT
+	if err != OK:
+		_rm_rf(staging_dir)
+		if not custom_template_temp_dir.is_empty():
+			_rm_rf(custom_template_temp_dir)
+		_log("[color=red]导出 PCK 失败: %s[/color]" % error_string(err))
+		return err
+
+	_log("步骤 2/7: 获取已校验的引擎模板束 ...")
+	err = _obtain_engine_files(staging_dir, bundle, platform)
+	if not custom_template_temp_dir.is_empty():
+		_rm_rf(custom_template_temp_dir)
+	if err != OK:
+		_rm_rf(staging_dir)
+		return err
+
+	_log("步骤 3/7: 复制 JS 运行时模板 ...")
+	err = _copy_common_templates(staging_dir)
+	if err != OK:
+		_rm_rf(staging_dir)
+		return err
+
+	_log("步骤 4/7: 生成平台配置 (%s) ..." % platform)
+	err = _copy_platform_templates(platform, staging_dir, appid, orientation)
+	if err != OK:
+		_rm_rf(staging_dir)
+		return err
+
+	_log("步骤 5/7: 创建占位文件 ...")
+	var subpackage_placeholder := (
+		"// Generated subpackage entry.\n" if platform == "tiktok" else "")
+	err = _write_text_recorded(staging_dir, "engine/game.js", subpackage_placeholder)
+	if err == OK:
+		err = _write_text_recorded(staging_dir, "subpacks/game.js", subpackage_placeholder)
+	if err == OK:
+		err = _generate_placeholder_images(staging_dir, logo_data)
+	if err != OK:
+		_rm_rf(staging_dir)
+		return err
+
+	_log("步骤 6/7: 生成产物校验清单 ...")
+	err = _write_output_manifest(staging_dir, platform, orientation, bundle)
+	if err != OK:
+		_rm_rf(staging_dir)
+		_log("[color=red]最终产物校验失败: %s[/color]" % error_string(err))
+		return err
+
+	_log("步骤 7/7: 事务发布导出结果 ...")
+	err = _publish_staging(
+		staging_dir,
+		output_path,
+		platform,
+		str(output_check.get("state_token", "")),
+		true,
+	)
+	if err != OK:
+		if not _publish_recovery_required and DirAccess.dir_exists_absolute(staging_dir):
+			_rm_rf(staging_dir)
+		_log("[color=red]发布失败；请根据上方日志确认原产物或恢复目录: %s[/color]" % error_string(err))
+		return err
+
+	_log("[color=green]导出完成！→ %s[/color]" % output_path)
+	return OK
+
+
 func _export_mini_game_impl(
 	platform: String,
 	appid: String,
@@ -793,7 +1006,7 @@ func _export_mini_game_impl(
 
 	err = await _export_pck(
 		preset_name,
-		staging_dir.path_join("engine/godot.zip"),
+		staging_dir.path_join("engine/godot.bin"),
 		func() -> Error:
 			staging_prep_error = run_staging_steps.call()
 			return staging_prep_error,
@@ -934,7 +1147,7 @@ static func _required_output_files(platform: String, include_logo: bool = true) 
 		"audio/demo-tone.wav",
 		"engine/game.js",
 		"engine/godot.wasm.br",
-		"engine/godot.zip",
+		"engine/godot.bin",
 		"fetch.js",
 		"game.js",
 		"game.json",
@@ -1654,6 +1867,13 @@ func _export_pck_impl(
 	var godot_path := OS.get_executable_path()
 	var project_path := ProjectSettings.globalize_path("res://")
 	var global_pck := ProjectSettings.globalize_path(pck_path)
+	# Mini-game platforms disallow uploading .pck files directly, while Godot
+	# chooses native PCK format based on the .pck extension. When the caller
+	# requests a .bin destination, export as a sibling .pck and rename to .bin.
+	var export_pck_path := pck_path
+	if pck_path.to_lower().ends_with(".bin"):
+		export_pck_path = pck_path.substr(0, pck_path.length() - 4) + ".pck"
+	var global_export_pck := ProjectSettings.globalize_path(export_pck_path)
 	var child_log := pck_path.get_base_dir().path_join(".godot-pack-export.log")
 	var global_child_log := ProjectSettings.globalize_path(child_log)
 
@@ -1663,7 +1883,7 @@ func _export_pck_impl(
 		"--log-file", global_child_log,
 		"--path", project_path,
 		"--export-pack", preset_name,
-		global_pck,
+		global_export_pck,
 	]
 	if omit_boot_splash:
 		args.append_array(["--", OMIT_BOOT_SPLASH_ARG])
@@ -1698,16 +1918,28 @@ func _export_pck_impl(
 		_log("  [color=red]导出 PCK 失败 (exit=%d)，请在终端手动重跑命令查看详细错误[/color]" % exit_code)
 		return ERR_COMPILATION_FAILED
 
-	if not FileAccess.file_exists(pck_path):
+	if not FileAccess.file_exists(export_pck_path):
 		_log_child_process_tail(child_log)
 		_preserve_pack_failure_log(child_log)
 		_log("  [color=red]PCK 文件未生成[/color]")
 		return ERR_FILE_NOT_FOUND
 
+	if export_pck_path != pck_path:
+		if FileAccess.file_exists(pck_path):
+			DirAccess.remove_absolute(global_pck)
+		var rename_err := DirAccess.rename_absolute(global_export_pck, global_pck)
+		if rename_err != OK or not FileAccess.file_exists(pck_path):
+			_log_child_process_tail(child_log)
+			_preserve_pack_failure_log(child_log)
+			_log("  [color=red]重命名 PCK 为 %s 失败: %s[/color]" % [pck_path.get_file(), error_string(rename_err)])
+			return rename_err if rename_err != OK else ERR_FILE_CANT_WRITE
+
 	if FileAccess.file_exists(child_log):
 		DirAccess.remove_absolute(global_child_log)
-	_log("  PCK 已导出 → engine/godot.zip (耗时 %.1fs)" % (
-		(Time.get_ticks_msec() - started_ms) / 1000.0))
+	_log("  PCK 已导出 → engine/%s (耗时 %.1fs)" % [
+		pck_path.get_file(),
+		(Time.get_ticks_msec() - started_ms) / 1000.0,
+	])
 	return OK
 
 
@@ -1893,15 +2125,20 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		content = content.replace(_copy_to_fs_old, _copy_to_fs_new)
 		modified = true
 
-	# Neutralize connectPositionWorklet — the position-reporting AudioWorkletNode
-	# cannot be connected to real native AudioNodes in mini-game runtimes.
-	# Audio playback still works; only per-sample position tracking is lost.
+	# Neutralize position-reporting AudioWorkletNode — it cannot be connected
+	# to real native AudioNodes in mini-game runtimes. Audio playback still
+	# works; only per-sample position tracking is lost.
 	var _cpw_old := "async connectPositionWorklet(start){await GodotAudio.audioPositionWorkletPromise;if(this.isCanceled){return}this._source.connect(this.getPositionWorklet());if(start){this.start()}}"
 	var _cpw_new := "async connectPositionWorklet(start){if(start){this.start()}}"
+	var _cpw_48_old := "let audioPositionWorkletPromise=ctx.audioWorklet?ctx.audioWorklet.addModule(positionWorkletPath):null;"
+	var _cpw_48_new := "let audioPositionWorkletPromise=null;"
 	if content.find(_cpw_old) != -1:
 		content = content.replace(_cpw_old, _cpw_new)
 		modified = true
-	elif content.find(_cpw_new) == -1:
+	elif content.find(_cpw_48_old) != -1:
+		content = content.replace(_cpw_48_old, _cpw_48_new)
+		modified = true
+	elif content.find(_cpw_new) == -1 and content.find(_cpw_48_new) == -1:
 		_log("  [color=red]godot.js 缺少 AudioWorklet 兼容补丁锚点[/color]")
 		return ERR_FILE_CORRUPT
 
@@ -1932,9 +2169,17 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 	# Also patch isWebGLAvailable to reuse the already-created main canvas context
 	# instead of creating and leaking a second offscreen WebGL2 context.
 	var _webgl_check := "return !!document.createElement('canvas').getContext(['webgl', 'webgl2'][majorVersion - 1]);"
+	var _webgl_check_48 := "const canvas = /** @type {!HTMLCanvasElement} */ (document.createElement('canvas'));\n\t\t\treturn !!canvas.getContext(['webgl', 'webgl2'][majorVersion - 1]);"
+	var _webgl_check_48_crlf := "const canvas = /** @type {!HTMLCanvasElement} */ (document.createElement('canvas'));\r\n\t\t\treturn !!canvas.getContext(['webgl', 'webgl2'][majorVersion - 1]);"
 	var _webgl_check_patched := "try{var _c=(typeof GameGlobal!==\"undefined\"&&GameGlobal.__adapter&&GameGlobal.__adapter.canvas)||document.getElementById('canvas')||document.createElement('canvas');var _r=_c.getContext(['webgl','webgl2'][majorVersion-1]);if(typeof GameGlobal!==\"undefined\"&&GameGlobal.__godotDebug)console.log('[isWebGLAvailable] v='+majorVersion+' r='+!!_r);return !!_r}catch(e){return true;}"
 	if content.find(_webgl_check) != -1:
 		content = content.replace(_webgl_check, _webgl_check_patched)
+		modified = true
+	elif content.find(_webgl_check_48) != -1:
+		content = content.replace(_webgl_check_48, _webgl_check_patched)
+		modified = true
+	elif content.find(_webgl_check_48_crlf) != -1:
+		content = content.replace(_webgl_check_48_crlf, _webgl_check_patched)
 		modified = true
 	elif content.find(_webgl_check_patched) == -1:
 		_log("  [color=red]godot.js 缺少 WebGL 能力检测补丁锚点[/color]")
@@ -2014,6 +2259,20 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		+ "typeof instantiateOperation.then===\"function\")instantiateOperation.catch(reject)"
 		+ "})}"
 	)
+	# Emscripten 6.0+ (Godot 4.8) binds Module["instantiateWasm"] to a local
+	# variable and resolves directly with receiveInstance(inst).
+	var _emscripten_instantiate_6_old := (
+		"var instantiateWasm=Module[\"instantiateWasm\"];if(instantiateWasm){"
+		+ "return new Promise(resolve=>{instantiateWasm(info,inst=>resolve("
+		+ "receiveInstance(inst)))})}"
+	)
+	var _emscripten_instantiate_6_new := (
+		"var instantiateWasm=Module[\"instantiateWasm\"];if(instantiateWasm){"
+		+ "return new Promise((resolve,reject)=>{var instantiateOperation="
+		+ "instantiateWasm(info,inst=>resolve(receiveInstance(inst)));"
+		+ "if(instantiateOperation&&typeof instantiateOperation.then===\"function\")"
+		+ "instantiateOperation.catch(reject)})}"
+	)
 	if content.find(_emscripten_instantiate_old) != -1:
 		content = content.replace(_emscripten_instantiate_old, _emscripten_instantiate_new)
 		modified = true
@@ -2021,9 +2280,14 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		content = content.replace(
 			_emscripten_instantiate_plain_old, _emscripten_instantiate_plain_new)
 		modified = true
+	elif content.find(_emscripten_instantiate_6_old) != -1:
+		content = content.replace(
+			_emscripten_instantiate_6_old, _emscripten_instantiate_6_new)
+		modified = true
 	elif (
 		content.find(_emscripten_instantiate_new) == -1
 		and content.find(_emscripten_instantiate_plain_new) == -1
+		and content.find(_emscripten_instantiate_6_new) == -1
 	):
 		_log("  [color=red]godot.js 缺少 Emscripten instantiate rejection 补丁锚点[/color]")
 		return ERR_FILE_CORRUPT
@@ -2105,6 +2369,8 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 
 	var _prototype_copy_anchor := (
 		"\t\tEngine.prototype['copyToFS'] = Engine.prototype.copyToFS;")
+	if content.count(_prototype_copy_anchor) != 1 and content.count("\t\tEngine.prototype = proto;") == 1:
+		_prototype_copy_anchor = "\t\tEngine.prototype = proto;"
 	var _prototype_copy_patch := (
 		"\t\tEngine.prototype['copyFSToAdapter'] = Engine.prototype.copyFSToAdapter;")
 	if content.find(_prototype_copy_patch) == -1:

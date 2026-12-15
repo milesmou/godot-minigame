@@ -1,9 +1,9 @@
 @tool
 extends VBoxContainer
 
-const Exporter = preload("res://addons/godot_mini_game/exporter.gd")
-const TemplateDownload = preload("res://addons/godot_mini_game/core/template_download.gd")
-const ProjectBuildStorage = preload("res://addons/godot_mini_game/core/project_build_storage.gd")
+const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
+const TemplateDownload = preload("res://addons/godot-minigame/editor/template_download.gd")
+const ProjectBuildStorage = preload("res://addons/godot-minigame/editor/project_build_storage.gd")
 const TEMPLATE_SOURCES := ["upstream", "external"]
 const EXPORT_SECTION := "export"
 const RELEASES_URL := "https://github.com/milesmou/godot_for_minigame/releases"
@@ -64,7 +64,7 @@ var _download_entry: Dictionary = {}
 
 func _ready() -> void:
 	var plugin_config := ConfigFile.new()
-	if plugin_config.load("res://addons/godot_mini_game/plugin.cfg") == OK:
+	if plugin_config.load("res://addons/godot-minigame/plugin.cfg") == OK:
 		var version := str(plugin_config.get_value("plugin", "version", ""))
 		_installed_version = _version_parts(version)
 		if not version.is_empty():

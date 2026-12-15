@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relativePath) => fs.readFileSync(path.join(projectRoot, relativePath), "utf8");
 
-const pluginConfig = read("addons/godot_mini_game/plugin.cfg");
+const pluginConfig = read("addons/godot-minigame/plugin.cfg");
 const supportMatrix = JSON.parse(read("support-matrix.json"));
-const engineTemplate = JSON.parse(read("addons/godot_mini_game/engine/template.json"));
+const engineTemplate = JSON.parse(read("addons/godot-minigame/editor/engine/template.json"));
 const pluginVersion = pluginConfig.match(/^version="([^"]+)"$/m)?.[1];
 
 assert.ok(pluginVersion, "plugin.cfg must declare a version");
@@ -84,11 +84,11 @@ assert.equal(engineTemplate.revision, bundledCertification.templateRevision);
 assert.equal(engineTemplate.profile, bundledCertification.profile);
 assert.equal(engineTemplate.target, bundledCertification.target);
 
-const runtimeSource = read("addons/godot_mini_game/templates/common/js/platform_runtime.js");
-const sdkSource = read("addons/godot_mini_game/templates/common/js/libs/sdk.js");
-const gdSdkSource = read("addons/godot_mini_game/MiniGameSDK.gd");
-const templateBundleSource = read("addons/godot_mini_game/core/template_bundle.gd");
-const outputGuardSource = read("addons/godot_mini_game/core/output_guard.gd");
+const runtimeSource = read("addons/godot-minigame/editor/templates/common/js/platform_runtime.js");
+const sdkSource = read("addons/godot-minigame/editor/templates/common/js/libs/sdk.js");
+const gdSdkSource = read("addons/godot-minigame/runtime/MiniGameSDK.gd");
+const templateBundleSource = read("addons/godot-minigame/editor/template_bundle.gd");
+const outputGuardSource = read("addons/godot-minigame/editor/output_guard.gd");
 const runtimeAbi = Number(runtimeSource.match(/const BRIDGE_ABI_VERSION = (\d+);/)?.[1]);
 const gdAbi = Number(gdSdkSource.match(/const BRIDGE_ABI_VERSION := (\d+)/)?.[1]);
 const templateAbi = Number(templateBundleSource.match(/const BRIDGE_ABI := (\d+)/)?.[1]);
@@ -116,8 +116,8 @@ assert.equal(
 assert.ok(gdSdkSource.includes("candidate.validateBridge("), "GDScript must perform an ABI handshake");
 assert.ok(gdSdkSource.includes("bridge_initialization_failed.emit"));
 
-const loaderSource = read("addons/godot_mini_game/templates/common/js/loader.js");
-const adapterSource = read("addons/godot_mini_game/templates/common/adapter.js");
+const loaderSource = read("addons/godot-minigame/editor/templates/common/js/loader.js");
+const adapterSource = read("addons/godot-minigame/editor/templates/common/adapter.js");
 assert.ok(loaderSource.includes("this._loadPromise = this._loadOnce()"));
 assert.ok(loaderSource.includes("dispose()"));
 assert.ok(
@@ -140,7 +140,7 @@ for (const [platform, expected] of [
   ["douyin", "douyin"],
   ["tiktok", "tiktok"],
 ]) {
-  const entry = read(`addons/godot_mini_game/templates/${platform}/game.js`);
+  const entry = read(`addons/godot-minigame/editor/templates/${platform}/game.js`);
   assert.ok(
     entry.includes(`PlatformRuntime.requirePlatform("${expected}"`),
     `${platform} entrypoint must reject the wrong provider`,
@@ -148,9 +148,9 @@ for (const [platform, expected] of [
 }
 
 const buildWorkflow = read(".github/workflows/build-template.yml");
-const templateBuildScript = read("addons/godot_mini_game/build_tools/build_wasm_template.sh");
-const verifier = read("addons/godot_mini_game/build_tools/verify_wasm_template.sh");
-const bridgeVerifier = read("addons/godot_mini_game/build_tools/verify_wasm_bridge.cjs");
+const templateBuildScript = read("addons/godot-minigame/editor/build_tools/build_wasm_template.sh");
+const verifier = read("addons/godot-minigame/editor/build_tools/verify_wasm_template.sh");
+const bridgeVerifier = read("addons/godot-minigame/editor/build_tools/verify_wasm_bridge.cjs");
 for (const requiredFlag of [
   "wasm_simd=no",
   "threads=no",
@@ -262,8 +262,8 @@ assert.ok(
 
 const deployWorkflow = read(".github/workflows/deploy-pages.yml");
 assert.ok(deployWorkflow.includes("pull_request:"), "website changes must be tested on pull requests");
-assert.ok(deployWorkflow.includes('"addons/godot_mini_game/MiniGameSDK.gd"'));
-assert.ok(deployWorkflow.includes('"addons/godot_mini_game/plugin.cfg"'));
+assert.ok(deployWorkflow.includes('"addons/godot-minigame/runtime/MiniGameSDK.gd"'));
+assert.ok(deployWorkflow.includes('"addons/godot-minigame/plugin.cfg"'));
 assert.ok(deployWorkflow.includes('"support-matrix.json"'));
 assert.ok(deployWorkflow.includes("run: npm test"), "rendered website assertions must gate deployment");
 assert.ok(

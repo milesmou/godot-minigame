@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3 uid="uid://mini_game_dock"]
 
-[ext_resource type="Script" path="res://addons/godot_mini_game/export_dock.gd" id="1"]
+[ext_resource type="Script" path="res://addons/godot-minigame/editor/export_dock.gd" id="1"]
 
 [node name="MiniGameExport" type="VBoxContainer"]
 custom_minimum_size = Vector2(300, 0)

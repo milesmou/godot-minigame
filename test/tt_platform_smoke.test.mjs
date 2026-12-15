@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const commonRoot = path.join(projectRoot, "addons/godot_mini_game/templates/common");
+const commonRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates/common");
 
 function read(relativePath) {
   return fs.readFileSync(path.join(commonRoot, relativePath), "utf8");
@@ -206,6 +206,85 @@ async function testByteDanceAdapterFetchLoaderAndSdkImports(platform) {
 
 for (const platform of ["douyin", "tiktok"]) {
   await testByteDanceAdapterFetchLoaderAndSdkImports(platform);
+}
+
+// Verify Douyin game.json.template enables iOS High Performance+ mode.
+{
+  const douyinGameJson = JSON.parse(
+    fs.readFileSync(
+      path.join(projectRoot, "addons/godot-minigame/editor/templates/douyin/game.json.template"),
+      "utf8",
+    ),
+  );
+  assert.equal(douyinGameJson.enableIOSHighPerformanceMode, true);
+  assert.equal(douyinGameJson.enableIOSHighPerformanceModePlus, true);
+}
+
+// Verify GodotDisplayVK (<input>/<textarea>) bridges to Douyin virtual keyboard
+// and partial native AudioContext degrades safely without throwing.
+{
+  installByteDanceGlobals("douyin");
+  const kbEvents = { input: [], confirm: [], complete: [] };
+  const kbCalls = { show: [], hide: 0 };
+  globalThis.tt.showKeyboard = (opts) => { kbCalls.show.push(opts); };
+  globalThis.tt.hideKeyboard = () => { kbCalls.hide += 1; };
+  globalThis.tt.onKeyboardInput = (fn) => { kbEvents.input.push(fn); };
+  globalThis.tt.offKeyboardInput = (fn) => { kbEvents.input = kbEvents.input.filter((x) => x !== fn); };
+  globalThis.tt.onKeyboardConfirm = (fn) => { kbEvents.confirm.push(fn); };
+  globalThis.tt.offKeyboardConfirm = (fn) => { kbEvents.confirm = kbEvents.confirm.filter((x) => x !== fn); };
+  globalThis.tt.onKeyboardComplete = (fn) => { kbEvents.complete.push(fn); };
+  globalThis.tt.offKeyboardComplete = (fn) => { kbEvents.complete = kbEvents.complete.filter((x) => x !== fn); };
+  // Partial AudioContext (simulating older iOS Douyin missing some WebAudio node factories)
+  globalThis.tt.getAudioContext = () => ({
+    sampleRate: 44100,
+    state: "running",
+    currentTime: 0,
+    destination: { connect() {}, disconnect() {} },
+    listener: {},
+  });
+
+  const runtimeUrl = moduleUrl(read("js/platform_runtime.js"));
+  const adapterSource = replaceSpecifier(read("adapter.js"), "./js/platform_runtime", runtimeUrl);
+  await import(moduleUrl(adapterSource));
+
+  const adapter = globalThis.GameGlobal.__adapter;
+  assert.equal(typeof adapter.canvas.insertAdjacentElement, "function");
+  assert.equal("ontouchstart" in adapter.window, true);
+
+  const inputEl = adapter.document.createElement("input");
+  const receivedInputs = [];
+  const receivedKeys = [];
+  let blurCount = 0;
+  inputEl.addEventListener("input", () => receivedInputs.push([inputEl.value, inputEl.selectionEnd]));
+  inputEl.addEventListener("keydown", (e) => receivedKeys.push(["keydown", e.key]));
+  inputEl.addEventListener("keyup", (e) => receivedKeys.push(["keyup", e.key]));
+  inputEl.addEventListener("blur", () => { blurCount += 1; });
+
+  inputEl.value = "init";
+  inputEl.focus();
+  assert.equal(kbCalls.show.length, 1);
+  assert.equal(kbCalls.show[0].defaultValue, "init");
+  assert.equal(kbCalls.show[0].multiple, false);
+
+  for (const fn of kbEvents.input.slice()) fn({ value: "hello" });
+  assert.deepEqual(receivedInputs, [["hello", 5]]);
+
+  for (const fn of kbEvents.confirm.slice()) fn({ value: "hello!" });
+  assert.deepEqual(receivedInputs, [["hello", 5], ["hello!", 6]]);
+  assert.deepEqual(receivedKeys, [["keydown", "Enter"], ["keyup", "Enter"]]);
+
+  inputEl.blur();
+  assert.equal(kbCalls.hide, 1);
+  assert.equal(blurCount, 1);
+  assert.equal(kbEvents.input.length, 0);
+
+  // Partial native AudioContext should not throw when Godot calls missing factories.
+  const audioCtx = new adapter.window.AudioContext();
+  assert.ok(audioCtx.createGain());
+  assert.ok(audioCtx.createChannelSplitter(2));
+  assert.ok(audioCtx.createDynamicsCompressor());
+  assert.ok(audioCtx.createBufferSource());
+  await audioCtx.resume();
 }
 
 console.log("tt_platform_smoke.test.mjs: ok");

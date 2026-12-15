@@ -11,7 +11,7 @@ import { readFile, writeFile } from "node:fs/promises";
 
 const REPOSITORY = "AnranS/godot_for_minigame";
 const root = new URL("../", import.meta.url);
-const outputUrl = new URL("addons/godot_mini_game/core/certified_templates.json", root);
+const outputUrl = new URL("addons/godot-minigame/editor/certified_templates.json", root);
 const matrix = JSON.parse(await readFile(new URL("support-matrix.json", root), "utf8"));
 
 const templates = matrix.certified

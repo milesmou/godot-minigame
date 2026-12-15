@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const commonRoot = path.join(projectRoot, "addons/godot_mini_game/templates/common");
+const commonRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates/common");
 
 function moduleUrl(source) {
   return `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}#${Date.now()}-${Math.random()}`;

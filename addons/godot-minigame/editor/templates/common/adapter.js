@@ -175,6 +175,7 @@ function _dispatchEvent(type, evt) {
 const _wrappedAddEL = function (type, fn, capture) { _addEventListener(type, fn); };
 const _wrappedRemoveEL = function (type, fn, capture) { _removeEventListener(type, fn); };
 const _wrappedDispatchEL = function (evt) { _dispatchEvent(evt && evt.type, evt); };
+const _wrappedInsertAdjacentElement = function (_position, elem) { return elem || null; };
 
 // Try multiple methods to install addEventListener on the canvas.
 function _installCanvasEvents(obj, label) {
@@ -183,6 +184,7 @@ function _installCanvasEvents(obj, label) {
     Object.defineProperty(obj, "addEventListener", { value: _wrappedAddEL, configurable: true, writable: true });
     Object.defineProperty(obj, "removeEventListener", { value: _wrappedRemoveEL, configurable: true, writable: true });
     Object.defineProperty(obj, "dispatchEvent", { value: _wrappedDispatchEL, configurable: true, writable: true });
+    Object.defineProperty(obj, "insertAdjacentElement", { value: _wrappedInsertAdjacentElement, configurable: true, writable: true });
     ok = (obj.addEventListener === _wrappedAddEL);
   } catch (_) {}
   if (!ok) {
@@ -190,6 +192,7 @@ function _installCanvasEvents(obj, label) {
       obj.addEventListener = _wrappedAddEL;
       obj.removeEventListener = _wrappedRemoveEL;
       obj.dispatchEvent = _wrappedDispatchEL;
+      obj.insertAdjacentElement = _wrappedInsertAdjacentElement;
       ok = (obj.addEventListener === _wrappedAddEL);
     } catch (_) {}
   }
@@ -220,6 +223,7 @@ if (_needProxy) {
       if (prop === "addEventListener") return _wrappedAddEL;
       if (prop === "removeEventListener") return _wrappedRemoveEL;
       if (prop === "dispatchEvent") return _wrappedDispatchEL;
+      if (prop === "insertAdjacentElement") return _wrappedInsertAdjacentElement;
       const val = Reflect.get(target, prop, target);
       if (typeof val === "function") {
         let entry = _boundProxyMethods.get(prop);
@@ -263,6 +267,177 @@ if (!_mainCanvas.focus) _safeDefine(_mainCanvas, "focus", () => {});
 if (!_mainCanvas.blur) _safeDefine(_mainCanvas, "blur", () => {});
 
 // ── document ──────────────────────────────────────────────────────
+// ── Virtual Keyboard bridge (GodotDisplayVK ↔ host showKeyboard) ──
+// Godot Web's LineEdit / TextEdit drives an offscreen <input> or <textarea>
+// element via GodotDisplayVK (when experimentalVK is enabled and "ontouchstart"
+// is in window). Bridging focus()/blur() on those elements to the mini-game
+// host keyboard API lets Godot text controls open the native soft keyboard and
+// receive text_changed / text_submitted events automatically.
+let _activeVKSession = null;
+
+function _teardownVKSession(session, hideHostKeyboard) {
+  if (!session || session.closed) return;
+  session.closed = true;
+  if (_activeVKSession === session) _activeVKSession = null;
+  try {
+    if (session.onInput && typeof _api.offKeyboardInput === "function") _api.offKeyboardInput(session.onInput);
+    if (session.onConfirm && typeof _api.offKeyboardConfirm === "function") _api.offKeyboardConfirm(session.onConfirm);
+    if (session.onComplete && typeof _api.offKeyboardComplete === "function") _api.offKeyboardComplete(session.onComplete);
+  } catch (_) {}
+  if (hideHostKeyboard && typeof _api.hideKeyboard === "function") {
+    try { _api.hideKeyboard({}); } catch (_) {}
+  }
+}
+
+function _createVirtualKeyboardElement(tag) {
+  const isTextarea = tag === "textarea";
+  const listeners = Object.create(null);
+  const elem = {
+    tagName: tag.toUpperCase(),
+    type: isTextarea ? "textarea" : "text",
+    inputmode: "",
+    style: {},
+    className: "",
+    id: "",
+    innerHTML: "",
+    textContent: "",
+    contentEditable: "inherit",
+    tabIndex: 0,
+    childNodes: [],
+    children: [],
+    readonly: false,
+    disabled: false,
+    value: "",
+    selectionStart: 0,
+    selectionEnd: 0,
+    setAttribute(k, v) { elem[k] = v; },
+    getAttribute(k) { return k in elem ? elem[k] : null; },
+    hasAttribute(k) { return k in elem; },
+    addEventListener(type, fn) {
+      if (typeof fn !== "function") return;
+      if (!listeners[type]) listeners[type] = [];
+      if (!listeners[type].includes(fn)) listeners[type].push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = listeners[type];
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx !== -1) list.splice(idx, 1);
+    },
+    dispatchEvent(evt) {
+      if (!evt || !evt.type) return true;
+      const list = listeners[evt.type];
+      if (!list || list.length === 0) return true;
+      for (const fn of list.slice()) {
+        try { fn.call(elem, evt); } catch (e) { console.warn("[VK] listener error:", e); }
+      }
+      return true;
+    },
+    setSelectionRange(start, end) {
+      const len = String(elem.value || "").length;
+      const s = Number.isFinite(start) ? Math.max(0, Math.min(len, start)) : len;
+      const e = Number.isFinite(end) ? Math.max(s, Math.min(len, end)) : s;
+      elem.selectionStart = s;
+      elem.selectionEnd = e;
+    },
+    focus() {
+      if (_activeVKSession && _activeVKSession.elem === elem) return;
+      if (_activeVKSession) {
+        const prev = _activeVKSession;
+        _teardownVKSession(prev, false);
+        prev.elem.dispatchEvent({ type: "blur", target: prev.elem });
+      }
+      if (typeof _api.showKeyboard !== "function") return;
+      const session = { elem, closed: false, onInput: null, onConfirm: null, onComplete: null };
+      _activeVKSession = session;
+
+      const emitInput = (nextValue) => {
+        const str = String(nextValue ?? "");
+        elem.value = str;
+        elem.selectionStart = str.length;
+        elem.selectionEnd = str.length;
+        elem.dispatchEvent({ type: "input", target: elem, data: str });
+      };
+
+      session.onInput = (res) => {
+        if (session.closed || _activeVKSession !== session) return;
+        emitInput(res && res.value !== undefined ? res.value : "");
+      };
+      session.onConfirm = (res) => {
+        if (session.closed || _activeVKSession !== session) return;
+        if (res && typeof res.value === "string" && res.value !== elem.value) {
+          emitInput(res.value);
+        }
+        if (!isTextarea) {
+          const baseKeyEvt = {
+            key: "Enter",
+            code: "Enter",
+            keyCode: 13,
+            which: 13,
+            repeat: false,
+            ctrlKey: false,
+            shiftKey: false,
+            altKey: false,
+            metaKey: false,
+            target: elem,
+            preventDefault() {},
+            stopPropagation() {},
+          };
+          elem.dispatchEvent({ ...baseKeyEvt, type: "keydown" });
+          elem.dispatchEvent({ ...baseKeyEvt, type: "keyup" });
+        }
+      };
+      session.onComplete = (res) => {
+        if (session.closed || _activeVKSession !== session) return;
+        if (res && typeof res.value === "string" && res.value !== elem.value) {
+          emitInput(res.value);
+        }
+        _teardownVKSession(session, false);
+        elem.dispatchEvent({ type: "blur", target: elem });
+      };
+
+      try {
+        if (typeof _api.onKeyboardInput === "function") _api.onKeyboardInput(session.onInput);
+        if (typeof _api.onKeyboardConfirm === "function") _api.onKeyboardConfirm(session.onConfirm);
+        if (typeof _api.onKeyboardComplete === "function") _api.onKeyboardComplete(session.onComplete);
+        _api.showKeyboard({
+          defaultValue: String(elem.value || ""),
+          maxLength: 10000,
+          multiple: isTextarea,
+          confirmHold: false,
+          confirmType: "done",
+          fail(err) {
+            console.warn("[VK] showKeyboard failed:", err && err.errMsg ? err.errMsg : err);
+            _teardownVKSession(session, false);
+          },
+        });
+      } catch (e) {
+        console.warn("[VK] showKeyboard threw:", e && e.message ? e.message : e);
+        _teardownVKSession(session, false);
+      }
+    },
+    blur() {
+      if (_activeVKSession && _activeVKSession.elem === elem) {
+        _teardownVKSession(_activeVKSession, true);
+      }
+      elem.dispatchEvent({ type: "blur", target: elem });
+    },
+    appendChild(c) { return c; },
+    removeChild(c) { return c; },
+    insertBefore(n) { return n; },
+    replaceChild(n) { return n; },
+    insertAdjacentElement(_pos, n) { return n || null; },
+    remove() { elem.blur(); },
+    click() {},
+    cloneNode() { return _createVirtualKeyboardElement(tag); },
+    contains() { return false; },
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
+    getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; },
+  };
+  return elem;
+}
+
 const _document = {
   readyState: "complete",
   visibilityState: "visible",
@@ -316,6 +491,7 @@ const _document = {
       return c;
     }
     if (t === "img" || t === "image") return _api.createImage();
+    if (t === "input" || t === "textarea") return _createVirtualKeyboardElement(t);
     return {
       tagName: t.toUpperCase(), style: {}, className: "", id: "",
       innerHTML: "", textContent: "", contentEditable: "inherit",
@@ -818,11 +994,11 @@ class _AudioContext {
     };
     this.audioWorklet = { addModule: () => Promise.resolve() };
   }
-  createGain()             { return this._native ? _patchAudioNode(this._native.createGain()) : (() => { const n = new _AudioNode(); n.gain = new _AudioParam(1); return n; })(); }
-  createChannelSplitter(c) { return this._native ? _patchAudioNode(this._native.createChannelSplitter(c)) : new _AudioNode(); }
-  createChannelMerger(c)   { return this._native ? _patchAudioNode(this._native.createChannelMerger(c)) : new _AudioNode(); }
+  createGain()             { return (this._native && typeof this._native.createGain === "function") ? _patchAudioNode(this._native.createGain()) : (() => { const n = new _AudioNode(); n.gain = new _AudioParam(1); return n; })(); }
+  createChannelSplitter(c) { return (this._native && typeof this._native.createChannelSplitter === "function") ? _patchAudioNode(this._native.createChannelSplitter(c)) : new _AudioNode(); }
+  createChannelMerger(c)   { return (this._native && typeof this._native.createChannelMerger === "function") ? _patchAudioNode(this._native.createChannelMerger(c)) : new _AudioNode(); }
   createBuffer(channels, length, sampleRate) {
-    if (this._native) return this._native.createBuffer(channels, length, sampleRate);
+    if (this._native && typeof this._native.createBuffer === "function") return this._native.createBuffer(channels, length, sampleRate);
     const bufs = []; for (let i = 0; i < channels; i++) bufs.push(new Float32Array(length));
     return {
       numberOfChannels: channels, length, sampleRate, duration: length / sampleRate,
@@ -831,7 +1007,7 @@ class _AudioContext {
     };
   }
   createBufferSource() {
-    if (this._native) return _patchAudioNode(this._native.createBufferSource());
+    if (this._native && typeof this._native.createBufferSource === "function") return _patchAudioNode(this._native.createBufferSource());
     const n = new _AudioNode();
     n.buffer = null; n.loop = false; n.loopStart = 0; n.loopEnd = 0;
     n.playbackRate = new _AudioParam(1); n.detune = new _AudioParam(0);
@@ -867,7 +1043,7 @@ class _AudioContext {
     };
     return n;
   }
-  createOscillator()          { if (this._native) return _patchAudioNode(this._native.createOscillator()); const n = new _AudioNode(); n.frequency = new _AudioParam(440); n.detune = new _AudioParam(0); n.type = "sine"; n.start = () => {}; n.stop = () => {}; return n; }
+  createOscillator()          { if (this._native && typeof this._native.createOscillator === "function") return _patchAudioNode(this._native.createOscillator()); const n = new _AudioNode(); n.frequency = new _AudioParam(440); n.detune = new _AudioParam(0); n.type = "sine"; n.start = () => {}; n.stop = () => {}; return n; }
   createScriptProcessor(a,b,c){
     // Only a host's own ScriptProcessor drives Godot's mixer. Emulating one
     // with scheduled buffer sources crashed the TikTok client on a real
@@ -875,16 +1051,16 @@ class _AudioContext {
     if (this._native && typeof this._native.createScriptProcessor === "function") return _patchAudioNode(this._native.createScriptProcessor(a,b,c));
     const n = new _AudioNode(); n.onaudioprocess = null; n.bufferSize = a || 4096; return n;
   }
-  createAnalyser()            { if (this._native) return _patchAudioNode(this._native.createAnalyser()); const n = new _AudioNode(); n.fftSize = 2048; n.frequencyBinCount = 1024; n.getByteFrequencyData = () => {}; n.getFloatFrequencyData = () => {}; n.getByteTimeDomainData = () => {}; n.getFloatTimeDomainData = () => {}; return n; }
-  createBiquadFilter()        { if (this._native) return _patchAudioNode(this._native.createBiquadFilter()); const n = new _AudioNode(); n.frequency = new _AudioParam(350); n.Q = new _AudioParam(1); n.gain = new _AudioParam(0); n.detune = new _AudioParam(0); n.type = "lowpass"; return n; }
-  createDynamicsCompressor()  { if (this._native) return _patchAudioNode(this._native.createDynamicsCompressor()); const n = new _AudioNode(); n.threshold = new _AudioParam(-24); n.knee = new _AudioParam(30); n.ratio = new _AudioParam(12); n.attack = new _AudioParam(0.003); n.release = new _AudioParam(0.25); n.reduction = 0; return n; }
-  createConvolver()           { if (this._native) return _patchAudioNode(this._native.createConvolver()); const n = new _AudioNode(); n.buffer = null; n.normalize = true; return n; }
-  createPanner()              { if (this._native) return _patchAudioNode(this._native.createPanner()); return new _AudioNode(); }
-  createStereoPanner()        { if (this._native) return _patchAudioNode(this._native.createStereoPanner()); const n = new _AudioNode(); n.pan = new _AudioParam(0); return n; }
-  createDelay(max)            { if (this._native) return _patchAudioNode(this._native.createDelay(max)); const n = new _AudioNode(); n.delayTime = new _AudioParam(0); return n; }
-  createWaveShaper()          { if (this._native) return _patchAudioNode(this._native.createWaveShaper()); const n = new _AudioNode(); n.curve = null; n.oversample = "none"; return n; }
+  createAnalyser()            { if (this._native && typeof this._native.createAnalyser === "function") return _patchAudioNode(this._native.createAnalyser()); const n = new _AudioNode(); n.fftSize = 2048; n.frequencyBinCount = 1024; n.getByteFrequencyData = () => {}; n.getFloatFrequencyData = () => {}; n.getByteTimeDomainData = () => {}; n.getFloatTimeDomainData = () => {}; return n; }
+  createBiquadFilter()        { if (this._native && typeof this._native.createBiquadFilter === "function") return _patchAudioNode(this._native.createBiquadFilter()); const n = new _AudioNode(); n.frequency = new _AudioParam(350); n.Q = new _AudioParam(1); n.gain = new _AudioParam(0); n.detune = new _AudioParam(0); n.type = "lowpass"; return n; }
+  createDynamicsCompressor()  { if (this._native && typeof this._native.createDynamicsCompressor === "function") return _patchAudioNode(this._native.createDynamicsCompressor()); const n = new _AudioNode(); n.threshold = new _AudioParam(-24); n.knee = new _AudioParam(30); n.ratio = new _AudioParam(12); n.attack = new _AudioParam(0.003); n.release = new _AudioParam(0.25); n.reduction = 0; return n; }
+  createConvolver()           { if (this._native && typeof this._native.createConvolver === "function") return _patchAudioNode(this._native.createConvolver()); const n = new _AudioNode(); n.buffer = null; n.normalize = true; return n; }
+  createPanner()              { if (this._native && typeof this._native.createPanner === "function") return _patchAudioNode(this._native.createPanner()); return new _AudioNode(); }
+  createStereoPanner()        { if (this._native && typeof this._native.createStereoPanner === "function") return _patchAudioNode(this._native.createStereoPanner()); const n = new _AudioNode(); n.pan = new _AudioParam(0); return n; }
+  createDelay(max)            { if (this._native && typeof this._native.createDelay === "function") return _patchAudioNode(this._native.createDelay(max)); const n = new _AudioNode(); n.delayTime = new _AudioParam(0); return n; }
+  createWaveShaper()          { if (this._native && typeof this._native.createWaveShaper === "function") return _patchAudioNode(this._native.createWaveShaper()); const n = new _AudioNode(); n.curve = null; n.oversample = "none"; return n; }
   decodeAudioData(data, success, error) {
-    if (this._native) return this._native.decodeAudioData(data, success, error);
+    if (this._native && typeof this._native.decodeAudioData === "function") return this._native.decodeAudioData(data, success, error);
     // Fallback: save raw audio to temp file for InnerAudioContext playback
     const tempPath = _saveAudioTemp(data);
     const sampleRate = this.sampleRate;
@@ -896,9 +1072,9 @@ class _AudioContext {
     if (success) { setTimeout(() => success(buf), 0); return; }
     return Promise.resolve(buf);
   }
-  resume()  { if (this._native) return this._native.resume();  this.state = "running"; if (this.onstatechange) this.onstatechange(); return Promise.resolve(); }
-  suspend() { if (this._native) return this._native.suspend(); this.state = "suspended"; if (this.onstatechange) this.onstatechange(); return Promise.resolve(); }
-  close()   { if (this._native) return this._native.close();   this.state = "closed"; if (this.onstatechange) this.onstatechange(); return Promise.resolve(); }
+  resume()  { if (this._native && typeof this._native.resume === "function") return this._native.resume();  this.state = "running"; if (this.onstatechange) this.onstatechange(); return Promise.resolve(); }
+  suspend() { if (this._native && typeof this._native.suspend === "function") return this._native.suspend(); this.state = "suspended"; if (this.onstatechange) this.onstatechange(); return Promise.resolve(); }
+  close()   { if (this._native && typeof this._native.close === "function") return this._native.close();   this.state = "closed"; if (this.onstatechange) this.onstatechange(); return Promise.resolve(); }
 }
 
 // ── Build the window object ───────────────────────────────────────

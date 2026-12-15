@@ -28,16 +28,16 @@ OutputGuard  engine pack   PlatformRuntime + GodotSDK bridge
           transactional publish
 ```
 
-- `exporter.gd` is the orchestration boundary. It owns one export operation,
+- `editor/exporter.gd` is the orchestration boundary. It owns one export operation,
   logs, staging, validation, locking, publish, and rollback.
-- `core/template_bundle.gd` accepts only one complete engine source. JavaScript
+- `editor/template_bundle.gd` accepts only one complete engine source. JavaScript
   and WASM can no longer be selected from different directories.
-- `core/output_guard.gd` canonicalizes paths and checks that the destination is
+- `editor/output_guard.gd` canonicalizes paths and checks that the destination is
   empty or exporter-owned. Project subdirectories use a `.gdignore` marker.
-- `templates/common/js/platform_runtime.js` selects one first-class provider:
+- `editor/templates/common/js/platform_runtime.js` selects one first-class provider:
   WeChat `wx`, Douyin `tt`, or TikTok Native `TTMinis.game`. It owns provider
   identity and exposes host capabilities.
-- `templates/common/js/libs/sdk.js` and `MiniGameSDK.gd` own the versioned
+- `editor/templates/common/js/libs/sdk.js` and `runtime/MiniGameSDK.gd` own the versioned
   JavaScript/GDScript Bridge ABI handshake. Lifecycle binding starts only after
   brand, global name, ABI, and required methods match.
 - Platform directories contain configuration and entry points, not copies of

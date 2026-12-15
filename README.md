@@ -108,7 +108,7 @@ of truth for these values in releases, CI, and the website.
 1. **Install.** Download `godot_mini_game_vX.Y.Z.zip` from the
    [latest release](https://github.com/AnranS/godot_for_minigame/releases/latest)
    **Assets** (not GitHub's source archive) and extract it into your project root,
-   so you get `addons/godot_mini_game/`.
+   so you get `addons/godot-minigame/`.
 2. **Enable.** Turn on **Godot Mini Game Export** in
    **Project > Project Settings > Plugins**.
 3. **Add a Web preset.** In **Project > Export**, add a **Web** preset with any
@@ -129,7 +129,7 @@ of truth for these values in releases, CI, and the website.
 ```bash
 git clone https://github.com/AnranS/godot_for_minigame.git
 mkdir -p your_project/addons
-cp -R godot_for_minigame/addons/godot_mini_game your_project/addons/godot_mini_game
+cp -R godot_for_minigame/addons/godot-minigame your_project/addons/godot-minigame
 ```
 
 </details>
@@ -222,8 +222,8 @@ author a coffee via WeChat Pay:
 ## License
 
 [MIT](LICENSE). The bundled Godot engine keeps its upstream notices; see
-[`GODOT_COPYRIGHT.txt`](addons/godot_mini_game/GODOT_COPYRIGHT.txt) and
-[`THIRD_PARTY_NOTICES.md`](addons/godot_mini_game/THIRD_PARTY_NOTICES.md).
+[`GODOT_COPYRIGHT.txt`](addons/godot-minigame/GODOT_COPYRIGHT.txt) and
+[`THIRD_PARTY_NOTICES.md`](addons/godot-minigame/THIRD_PARTY_NOTICES.md).
 
 ## Star History
 

@@ -104,7 +104,7 @@ CI 会把每个已认证版本导出到全部三个平台。插件 `v0.3.4` · E
 ## 快速开始
 
 1. **安装**：从[最新版本](https://github.com/AnranS/godot_for_minigame/releases/latest)的
-   **Assets** 下载 `godot_mini_game_vX.Y.Z.zip`（不要下载 GitHub 自动生成的源码压缩包），解压到项目根目录，得到 `addons/godot_mini_game/`。
+   **Assets** 下载 `godot_mini_game_vX.Y.Z.zip`（不要下载 GitHub 自动生成的源码压缩包），解压到项目根目录，得到 `addons/godot-minigame/`。
 2. **启用**：在 **项目 > 项目设置 > 插件** 中启用 **Godot Mini Game Export**。
 3. **添加 Web 预设**：在 **项目 > 导出** 中添加一个 **Web** 预设，名称随意，不需要下载标准 Web 导出模板。
 4. **导出**：在 **Mini Game Export** 面板中选择平台，填写 App ID（TikTok 填 Client Key）、屏幕方向和 Web 预设，选择专用输出目录（例如 `res://build/wechat`），然后点 **导出**。
@@ -120,7 +120,7 @@ CI 会把每个已认证版本导出到全部三个平台。插件 `v0.3.4` · E
 ```bash
 git clone https://github.com/AnranS/godot_for_minigame.git
 mkdir -p your_project/addons
-cp -R godot_for_minigame/addons/godot_mini_game your_project/addons/godot_mini_game
+cp -R godot_for_minigame/addons/godot-minigame your_project/addons/godot-minigame
 ```
 
 </details>
@@ -202,8 +202,8 @@ API 页面列出的是完整的桥接接口，不代表每个宿主都支持全�
 ## 许可证
 
 [MIT](LICENSE)。内置 Godot 引擎保留上游版权声明，详见
-[`GODOT_COPYRIGHT.txt`](addons/godot_mini_game/GODOT_COPYRIGHT.txt) 和
-[`THIRD_PARTY_NOTICES.md`](addons/godot_mini_game/THIRD_PARTY_NOTICES.md)。
+[`GODOT_COPYRIGHT.txt`](addons/godot-minigame/GODOT_COPYRIGHT.txt) 和
+[`THIRD_PARTY_NOTICES.md`](addons/godot-minigame/THIRD_PARTY_NOTICES.md)。
 
 ## Star 历史
 

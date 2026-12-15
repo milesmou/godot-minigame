@@ -6,8 +6,8 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const commonRoot = path.join(projectRoot, "addons/godot_mini_game/templates/common");
-const exporter = fs.readFileSync(path.join(projectRoot, "addons/godot_mini_game/exporter.gd"), "utf8");
+const commonRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates/common");
+const exporter = fs.readFileSync(path.join(projectRoot, "addons/godot-minigame/editor/exporter.gd"), "utf8");
 // Execute exactly the JavaScript injected by the exporter, not a handwritten
 // approximation of copyFSToAdapter. Keep the GDScript string JSON-compatible.
 const patchLine = exporter.split("\n").find((line) => line.includes("var _module_copy_patch := "));

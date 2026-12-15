@@ -6,10 +6,10 @@ import path from "node:path";
 // checks REQUIRED_BRIDGE_METHODS, so every other GDScript call must be proven
 // to exist on GodotSDK here instead of failing on a player's device.
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const addonRoot = path.join(projectRoot, "addons/godot_mini_game");
-const gdSource = fs.readFileSync(path.join(addonRoot, "MiniGameSDK.gd"), "utf8");
-const sdkSource = fs.readFileSync(path.join(addonRoot, "templates/common/js/libs/sdk.js"), "utf8");
-const runtimeSource = fs.readFileSync(path.join(addonRoot, "templates/common/js/platform_runtime.js"), "utf8");
+const addonRoot = path.join(projectRoot, "addons/godot-minigame");
+const gdSource = fs.readFileSync(path.join(addonRoot, "runtime/MiniGameSDK.gd"), "utf8");
+const sdkSource = fs.readFileSync(path.join(addonRoot, "editor/templates/common/js/libs/sdk.js"), "utf8");
+const runtimeSource = fs.readFileSync(path.join(addonRoot, "editor/templates/common/js/platform_runtime.js"), "utf8");
 
 const moduleUrl = (source) => `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}#${Math.random()}`;
 

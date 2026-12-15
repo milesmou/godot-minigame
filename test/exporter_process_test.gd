@@ -1,12 +1,12 @@
 extends SceneTree
 
-const Exporter = preload("res://addons/godot_mini_game/exporter.gd")
+const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
 var _failed := false
 var _root := OS.get_temp_dir().path_join("godot-mini-game-process-%d-%d" % [
 	OS.get_process_id(), Time.get_ticks_usec()])
 
 
-class FixtureExporter extends "res://addons/godot_mini_game/exporter.gd":
+class FixtureExporter extends "res://addons/godot-minigame/editor/exporter.gd":
 	var worker_script := ""
 	var worker_mode := "hang"
 	var spawned_pid := -1

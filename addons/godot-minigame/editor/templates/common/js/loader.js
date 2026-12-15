@@ -79,6 +79,13 @@ for (const target of [...new Set(_bridgeTargets)]) {
   // directly. GDScript uses the versioned name and performs an ABI handshake.
   _safeSet(target, "godotSdk", godotSdk);
 }
+if (_global.__adapter && _global.__adapter.window) {
+  const adapterWindow = _global.__adapter.window;
+  if (!adapterWindow.GameGlobal) _safeSet(adapterWindow, "GameGlobal", _global);
+  if (typeof tt !== "undefined" && !adapterWindow.tt) _safeSet(adapterWindow, "tt", tt);
+  if (typeof wx !== "undefined" && !adapterWindow.wx) _safeSet(adapterWindow, "wx", wx);
+  if (typeof TTMinis !== "undefined" && !adapterWindow.TTMinis) _safeSet(adapterWindow, "TTMinis", TTMinis);
+}
 
 // Use __adapter.canvas which has properly wrapped addEventListener/getContext,
 // even when GameGlobal.canvas is a non-configurable native getter that we can't replace.
@@ -290,12 +297,17 @@ class Loader {
       godotSdk.set_engine(engine);
 
       const executable = "engine/godot";
-      const mainPack = "engine/godot.zip";
+      // Mini-game packages disallow .pck uploads; store the native PCK as .bin
+      // on disk and mount it as .pck inside Emscripten MEMFS so Godot uses its
+      // native PackSourcePCK reader without ZIP decompression overhead.
+      const mainPackFile = "engine/godot.bin";
+      const mainPack = "engine/godot.pck";
       const persistentPaths = ["/userfs"];
       const engineConfig = {
         canvas: _canvas,
         executable,
         mainPack,
+        experimentalVK: true,
         args: [],
         // This template is built without IDBFS. Passing the Web default
         // ['/userfs'] into Engine.init() attempts to mount a missing backend.
@@ -314,7 +326,7 @@ class Loader {
       _debugLog("[Loader] 3/6 并行初始化引擎、预加载主包与读取持久目录...");
       const [, , preloadedPersistent] = await Promise.all([
         engine.init(executable),
-        engine.preloadFile(mainPack, mainPack),
+        engine.preloadFile(mainPackFile, mainPack),
         godotSdk.preloadPersistentPaths(persistentPaths),
       ]);
       this._assertNotDisposed();

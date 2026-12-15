@@ -9,7 +9,7 @@ import styles from "./page.module.css";
 const REPO = "https://github.com/AnranS/godot_for_minigame";
 const VERSION = releaseData.pluginVersion;
 const BRIDGE_ABI = releaseData.bridgeAbi;
-const SOURCE = `${REPO}/blob/v${VERSION}/addons/godot_mini_game/MiniGameSDK.gd`;
+const SOURCE = `${REPO}/blob/v${VERSION}/addons/godot-minigame/runtime/MiniGameSDK.gd`;
 const GUIDE = `${REPO}/blob/v${VERSION}/docs/USAGE_zh.md`;
 
 type ApiMethod = (typeof apiMethods)[number];

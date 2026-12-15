@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Exporter = preload("res://addons/godot_mini_game/exporter.gd")
+const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
 
 
 func _init() -> void:
@@ -20,17 +20,19 @@ func _find_web_preset() -> String:
 	return ""
 
 
-func _pack_excludes_output(pack_path: String, output: String) -> bool:
-	var reader := ZIPReader.new()
-	if reader.open(pack_path) != OK:
+func _pack_is_valid_pck_and_excludes_output(pack_path: String, output: String) -> bool:
+	var f := FileAccess.open(pack_path, FileAccess.READ)
+	if not f:
 		return false
-	var files := reader.get_files()
-	reader.close()
+	var magic := f.get_buffer(4)
+	var size := f.get_length()
+	f.close()
+	# Godot native PCK starts with ASCII "GDPC".
+	if magic.get_string_from_ascii() != "GDPC" or size <= 64:
+		return false
 	var output_prefix := output.trim_prefix("res://") + "/"
-	for path in files:
-		if path.begins_with(output_prefix):
-			return false
-	return not files.is_empty()
+	var raw := FileAccess.get_file_as_bytes(pack_path)
+	return raw.get_string_from_utf8().find(output_prefix) == -1
 
 
 func _run() -> void:
@@ -57,8 +59,9 @@ func _run() -> void:
 			and FileAccess.file_exists(output.path_join(".gdignore"))
 			and FileAccess.file_exists(output.path_join(Exporter.OUTPUT_MANIFEST))
 			and FileAccess.file_exists(output.path_join("js/platform_runtime.js"))
-			and FileAccess.file_exists(output.path_join("engine/godot.zip"))
-			and _pack_excludes_output(output.path_join("engine/godot.zip"), root)
+			and FileAccess.file_exists(output.path_join("engine/godot.bin"))
+			and not FileAccess.file_exists(output.path_join("engine/godot.pck"))
+			and _pack_is_valid_pck_and_excludes_output(output.path_join("engine/godot.bin"), root)
 			and game_config.get(expected_subpackage_field, null) is Array
 			and engine_js.contains('Module["copyFSToAdapter"]=')
 			and engine_js.contains('Module["ensureFSDirectory"]=')

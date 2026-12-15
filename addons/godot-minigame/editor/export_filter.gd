@@ -1,0 +1,136 @@
+@tool
+extends EditorExportPlugin
+## Excludes plugin entry, editor/ tooling, and non-target platform runtime
+## scripts from exported PCK packages, and auto-includes dynamically loaded
+## target-platform runtime scripts when exporting selected scenes/resources.
+
+const HOOK_NAME := "0 Godot Mini Game Export Filter"
+const ADDON_PREFIX := "res://addons/godot-minigame/"
+const RUNTIME_PREFIX := ADDON_PREFIX + "runtime/"
+const NATIVE_OS_DIRS := ["windows", "macos", "linux", "android", "ios"]
+const MINIGAME_HOST_DIRS := ["wechat", "bytedance"]
+
+
+func _get_name() -> String:
+	# Export hooks run in name order. Prefix with "0 " so this filter runs
+	# before Godot's built-in "GDScript" export plugin compiles scripts.
+	return HOOK_NAME
+
+
+func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, _flags: int) -> void:
+	var preset := get_export_preset()
+	if preset == null:
+		return
+	if preset.get_export_filter() == EditorExportPreset.EXPORT_ALL_RESOURCES:
+		return
+
+	var exported_files := preset.get_files_to_export()
+	for script_path in collect_runtime_scripts(features):
+		if exported_files.has(script_path) or _is_autoload_script(script_path):
+			continue
+		if FileAccess.file_exists(script_path):
+			add_file(script_path, FileAccess.get_file_as_bytes(script_path), false)
+
+
+func _export_file(path: String, _type: String, features: PackedStringArray) -> void:
+	if should_skip(path, features):
+		skip()
+
+
+static func collect_runtime_scripts(
+	features: PackedStringArray,
+	runtime_dir: String = RUNTIME_PREFIX,
+) -> PackedStringArray:
+	var result := PackedStringArray()
+	var normalized_root := runtime_dir if runtime_dir.ends_with("/") else runtime_dir + "/"
+	_scan_runtime_dir(normalized_root, normalized_root, features, result)
+	result.sort()
+	return result
+
+
+static func _scan_runtime_dir(
+	root_dir: String,
+	current_dir: String,
+	features: PackedStringArray,
+	out: PackedStringArray,
+) -> void:
+	var dir := DirAccess.open(current_dir)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	while true:
+		var entry := dir.get_next()
+		if entry.is_empty():
+			break
+		if entry.begins_with("."):
+			continue
+		var full_path := current_dir.path_join(entry)
+		if dir.current_is_dir():
+			_scan_runtime_dir(root_dir, full_path, features, out)
+		elif entry.ends_with(".gd"):
+			var rel := full_path.trim_prefix(root_dir)
+			var logical_path := RUNTIME_PREFIX + rel
+			if not should_skip(logical_path, features):
+				out.append(full_path)
+	dir.list_dir_end()
+
+
+static func _is_autoload_script(path: String) -> bool:
+	for prop in ProjectSettings.get_property_list():
+		var name := str(prop.get("name", ""))
+		if not name.begins_with("autoload/"):
+			continue
+		var value := str(ProjectSettings.get_setting(name, "")).trim_prefix("*")
+		if value == path:
+			return true
+	return false
+
+
+static func should_skip(path: String, features: PackedStringArray) -> bool:
+	if not path.begins_with(ADDON_PREFIX):
+		return false
+	if not path.begins_with(RUNTIME_PREFIX):
+		return true
+
+	var rel := path.trim_prefix(RUNTIME_PREFIX)
+	var is_minigame := features.has("minigame")
+	var is_web := features.has("web") and not is_minigame
+
+	if rel.begins_with("native/"):
+		if is_minigame or is_web:
+			return true
+		var native_rel := rel.trim_prefix("native/")
+		for os_name in NATIVE_OS_DIRS:
+			if native_rel.begins_with(os_name + "/"):
+				return not _has_native_os_feature(features, os_name)
+		return false
+
+	if rel.begins_with("minigame/"):
+		if not is_minigame:
+			return true
+		var host_rel := rel.trim_prefix("minigame/")
+		for host_name in MINIGAME_HOST_DIRS:
+			if host_rel.begins_with(host_name + "/"):
+				return not _has_minigame_host_feature(features, host_name)
+		return false
+
+	if rel.begins_with("web/"):
+		return not is_web
+
+	return false
+
+
+static func _has_native_os_feature(features: PackedStringArray, os_name: String) -> bool:
+	if features.has(os_name):
+		return true
+	if os_name == "linux" and features.has("linuxbsd"):
+		return true
+	return false
+
+
+static func _has_minigame_host_feature(features: PackedStringArray, host_name: String) -> bool:
+	if host_name == "wechat":
+		return features.has("wechat")
+	if host_name == "bytedance":
+		return features.has("bytedance") or features.has("douyin") or features.has("tiktok")
+	return features.has(host_name)
