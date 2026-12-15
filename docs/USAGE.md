@@ -1666,12 +1666,9 @@ record them in the ownership manifest.
 
 ### CJK fonts
 
-Mini-game hosts expose no system fonts. Godot's built-in fallback font (Open
-Sans) only covers Latin text, so Chinese, Japanese, Korean, full-width
-punctuation, symbols such as ★, and emoji render as empty boxes. They look fine
-in the editor only because the desktop supplies a fallback font.
+Mini-game exports use MiniGame Sans when neither the project nor its custom theme defines a default font. This regular-weight Noto Sans SC subset covers common Simplified Chinese characters, Latin letters, digits and selected punctuation and symbols. The OFL license travels with the font. Per-control overrides still apply. The plugin restores project settings after export and omits the subset from other platforms and projects with their own default font.
 
-If your game shows such text:
+For more glyphs or a smaller download, supply a custom font.
 
 1. Pick a font you may redistribute, for example Noto Sans SC (SIL OFL).
 2. Subset it before adding it to the project. A full CJK font is often over
@@ -1688,9 +1685,6 @@ pyftsubset NotoSansSC-Regular.otf --text-file=used_chars.txt \
 3. Set it in **Project Settings → GUI → Theme → Custom Font**, or as the default
    font of a custom theme.
 
-The export log shows a hint when the project has neither a custom font nor a
-custom theme with a default font. Projects that set fonts per control can ignore
-it.
 
 ---
 

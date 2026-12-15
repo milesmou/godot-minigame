@@ -16,6 +16,11 @@ func _assert_true(value: bool, message: String) -> void:
 
 
 func _init() -> void:
+	var bundled := load("res://addons/godot-minigame/editor/fonts/MiniGameSans.ttf") as FontFile
+	_assert_true(bundled != null, "bundled font must import")
+	if bundled:
+		for character in "小游戏，中文。★ABC123":
+			_assert_true(bundled.has_char(character.unicode_at(0)), "missing glyph: " + character)
 	var saved_font: Variant = ProjectSettings.get_setting(FONT_SETTING, "")
 	var saved_theme: Variant = ProjectSettings.get_setting(THEME_SETTING, "")
 	var theme_path := "user://font_hint_test_theme.tres"
@@ -29,10 +34,10 @@ func _init() -> void:
 	var messages: Array[String] = []
 	var exporter := Exporter.new()
 	exporter.log_callback = func(message: String) -> void: messages.append(message)
-	exporter._warn_if_no_project_font()
+	exporter._log_default_font()
 	_assert_true(
-		messages.size() == 1 and messages[0].contains("自定义字体"),
-		"the export log must explain how to set a font",
+		messages.size() == 1 and messages[0].contains("MiniGame Sans"),
+		"the export log must identify the bundled font",
 	)
 
 	ProjectSettings.set_setting(FONT_SETTING, "res://fonts/NotoSansSC-subset.ttf")
@@ -41,7 +46,7 @@ func _init() -> void:
 		"a project-wide custom font counts as configured",
 	)
 	messages.clear()
-	exporter._warn_if_no_project_font()
+	exporter._log_default_font()
 	_assert_true(messages.is_empty(), "no hint once a font is configured")
 
 	ProjectSettings.set_setting(FONT_SETTING, "")

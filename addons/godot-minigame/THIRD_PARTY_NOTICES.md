@@ -32,3 +32,7 @@ Godot includes additional third-party components. The complete component,
 copyright, and license list from the exact bundled Godot 4.6.1-stable source is
 distributed beside this file as `GODOT_COPYRIGHT.txt`. Future versioned engine
 template bundles carry the notice from their own exact source checkout.
+
+## MiniGame Sans
+
+Derived from [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) by instantiating weight 400 and subsetting the glyphs with fontTools. Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. Distributed under the [SIL Open Font License 1.1](editor/fonts/OFL.txt). The exported font includes a copy of the license in the same directory.

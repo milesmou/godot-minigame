@@ -11,6 +11,42 @@ const NATIVE_OS_DIRS := ["windows", "macos", "linux", "android", "ios"]
 const MINIGAME_HOST_DIRS := ["wechat", "bytedance"]
 
 
+const Exporter = preload("exporter.gd")
+const FONT_SETTING := "gui/theme/custom_font"
+const FONT_SOURCE := ADDON_PREFIX + "editor/fonts/MiniGameSans.ttf"
+const FONT_TARGET := RUNTIME_PREFIX + "minigame/MiniGameSans.fontdata"
+const FONT_LICENSE := ADDON_PREFIX + "editor/fonts/OFL.txt"
+var _previous_font: Variant
+var _using_default_font := false
+
+
+func _enable_default_font(features: PackedStringArray, preset: EditorExportPreset) -> void:
+	if not features.has("minigame") and not OS.get_cmdline_user_args().has(Exporter.MINIGAME_PACK_ARG):
+		return
+	if Exporter.project_default_font_configured(preset):
+		return
+	var imported := ConfigFile.new()
+	if imported.load(FONT_SOURCE + ".import") != OK:
+		push_error("MiniGame: import the bundled MiniGameSans.ttf before exporting.")
+		return
+	var data := FileAccess.get_file_as_bytes(imported.get_value("remap", "path", ""))
+	var license := FileAccess.get_file_as_bytes(FONT_LICENSE)
+	if data.is_empty() or license.is_empty():
+		push_error("MiniGame: missing bundled font data or OFL license.")
+		return
+	add_file(FONT_TARGET, data, false)
+	add_file(FONT_TARGET.get_base_dir().path_join("OFL.txt"), license, false)
+	_previous_font = ProjectSettings.get_setting(FONT_SETTING)
+	_using_default_font = true
+	ProjectSettings.set_setting(FONT_SETTING, FONT_TARGET)
+
+
+func _export_end() -> void:
+	if _using_default_font:
+		ProjectSettings.set_setting(FONT_SETTING, _previous_font)
+		_using_default_font = false
+
+
 func _get_name() -> String:
 	# Export hooks run in name order. Prefix with "0 " so this filter runs
 	# before Godot's built-in "GDScript" export plugin compiles scripts.
@@ -21,6 +57,7 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, 
 	var preset := get_export_preset()
 	if preset == null:
 		return
+	_enable_default_font(features, preset)
 	if preset.get_export_filter() == EditorExportPreset.EXPORT_ALL_RESOURCES:
 		return
 

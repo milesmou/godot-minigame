@@ -15,7 +15,7 @@ class FixtureExporter extends "res://addons/godot-minigame/editor/exporter.gd":
 
 	func _create_pack_process(executable: String, args: PackedStringArray) -> int:
 		spawn_count += 1
-		pack_path = args[args.size() - 1]
+		pack_path = args[args.find("--export-pack") + 2] if args.has("--export-pack") else args[-1]
 		spawned_pid = OS.create_process(executable, PackedStringArray([
 			"--headless", "--log-file", args[args.find("--log-file") + 1],
 			"--path", ProjectSettings.globalize_path("res://"),

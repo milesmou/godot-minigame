@@ -7,6 +7,7 @@ const ADDON_ROOT := "res://addons/godot-minigame/"
 const EDITOR_ROOT := ADDON_ROOT + "editor/"
 const TEMPLATES  := EDITOR_ROOT + "templates/"
 const DEFAULT_GAME_LOGO := TEMPLATES + "common/images/logo.png"
+const MINIGAME_PACK_ARG := "--godot-mini-game-pack"
 const OMIT_BOOT_SPLASH_ARG := "--godot-mini-game-omit-boot-splash"
 const ENGINE_DIR := EDITOR_ROOT + "engine/"
 const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
@@ -788,7 +789,7 @@ func _export_mini_game_with_pack_impl(
 			_rm_rf(custom_template_temp_dir)
 		return err
 	_warn_if_template_lacks_js_bridge(bundle.javascript_path)
-	_warn_if_no_project_font()
+	_log_default_font()
 
 	var staging_dir := _make_sibling_temp_path(output_path, "export-staging")
 	err = DirAccess.make_dir_recursive_absolute(staging_dir)
@@ -947,7 +948,7 @@ func _export_mini_game_impl(
 	if err != OK:
 		return err
 	_warn_if_template_lacks_js_bridge(bundle.javascript_path)
-	_warn_if_no_project_font()
+	_log_default_font()
 
 	var staging_dir := _make_sibling_temp_path(output_path, "export-staging")
 	err = DirAccess.make_dir_recursive_absolute(staging_dir)
@@ -1049,28 +1050,20 @@ func _export_mini_game_impl(
 	return OK
 
 
-## Mini-game hosts expose no system fonts, so a project that never sets its
-## own font renders with Godot's built-in fallback (Open Sans: Latin only).
-## Chinese, full-width punctuation, symbols such as ★, and emoji then show as
-## empty boxes. Fonts can also be set per Control, so this only warns.
-static func project_default_font_configured() -> bool:
-	if not str(ProjectSettings.get_setting("gui/theme/custom_font", "")).is_empty():
+static func project_default_font_configured(preset: EditorExportPreset = null) -> bool:
+	var font := str(preset.get_project_setting("gui/theme/custom_font") if preset else ProjectSettings.get_setting("gui/theme/custom_font", ""))
+	if not font.is_empty():
 		return true
-	var theme_path := str(ProjectSettings.get_setting("gui/theme/custom", ""))
+	var theme_path := str(preset.get_project_setting("gui/theme/custom") if preset else ProjectSettings.get_setting("gui/theme/custom", ""))
 	if theme_path.is_empty() or not ResourceLoader.exists(theme_path):
 		return false
 	var theme := ResourceLoader.load(theme_path) as Theme
 	return theme != null and theme.default_font != null
 
 
-func _warn_if_no_project_font() -> void:
-	if project_default_font_configured():
-		return
-	_log(
-		"  [color=yellow]提示：项目没有设置默认字体。小游戏环境没有系统字体，Godot 内置字体只含拉丁字母，"
-		+ "中文、全角标点、★ 等符号和 emoji 会显示为方块。如果游戏里有这些文字，请在"
-		+ "「项目设置 → GUI → 主题 → 自定义字体」指定字体文件（建议先裁剪子集），详见使用文档“中文字体”一节。[/color]"
-	)
+func _log_default_font() -> void:
+	if not project_default_font_configured():
+		_log("  未配置自定义字体或主题默认字体，小游戏将使用内置字体 MiniGame Sans（常用简体中文子集）。")
 
 
 func _validate_export_preset(preset_name: String) -> Error:
@@ -1885,8 +1878,9 @@ func _export_pck_impl(
 		"--export-pack", preset_name,
 		global_export_pck,
 	]
+	args.append_array(["--", MINIGAME_PACK_ARG])
 	if omit_boot_splash:
-		args.append_array(["--", OMIT_BOOT_SPLASH_ARG])
+		args.append(OMIT_BOOT_SPLASH_ARG)
 
 	_log("  执行: %s %s" % [godot_path, " ".join(args)])
 
