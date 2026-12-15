@@ -200,7 +200,31 @@ function _arrayBufferBytes(value) {
   if (ArrayBuffer.isView && ArrayBuffer.isView(value)) {
     return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   }
+  // Host APIs can hand back an ArrayBuffer from another realm, where
+  // instanceof fails; the internal class tag still identifies it.
+  if (Object.prototype.toString.call(value) === "[object ArrayBuffer]") {
+    try { return new Uint8Array(value); } catch (_) {}
+  }
   return null;
+}
+
+function _base64ToBytes(text) {
+  if (typeof text !== "string") return null;
+  const clean = text.replace(/[\s=]+/g, "");
+  if (/[^A-Za-z0-9+/]/.test(clean) || clean.length % 4 === 1) return null;
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let buffer = 0;
+  let bits = 0;
+  let length = 0;
+  for (let i = 0; i < clean.length; i += 1) {
+    buffer = (buffer << 6) | _BASE64_CHARS.indexOf(clean[i]);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[length++] = (buffer >> bits) & 0xff;
+    }
+  }
+  return out.subarray(0, length);
 }
 
 function _arrayBufferToBase64(value) {
@@ -1221,10 +1245,22 @@ class GodotSDK {
 
   createRewardedAd(adId, callback) {
     try {
-      if (this._rewardedAd) { try { this._rewardedAd.destroy(); } catch (_) {} }
       if (!_api.createRewardedVideoAd) { if (callback) callback(false, "createRewardedVideoAd not supported"); return; }
-      this._rewardedAd = _api.createRewardedVideoAd({ adUnitId: adId });
-      this._rewardedAd.onError((err) => console.warn("[SDK] RewardedAd error:", _fmtErr(err)));
+      // WeChat returns a global singleton from createRewardedVideoAd. Destroying
+      // it before creating again hands back the destroyed instance, and show()
+      // then fails with "video-ad has been destroyed" (#12). Reuse the current
+      // ad for the same unit, and only destroy an old ad the host replaced.
+      if (this._rewardedAd && this._rewardedAdUnitId === adId) {
+        if (callback) callback(true, "");
+        return;
+      }
+      const ad = _api.createRewardedVideoAd({ adUnitId: adId });
+      if (!ad) throw new Error("createRewardedVideoAd returned no ad");
+      const previous = this._rewardedAd;
+      if (previous && previous !== ad) { try { previous.destroy(); } catch (_) {} }
+      if (ad !== previous) ad.onError((err) => console.warn("[SDK] RewardedAd error:", _fmtErr(err)));
+      this._rewardedAd = ad;
+      this._rewardedAdUnitId = adId;
       if (callback) callback(true, "");
     } catch (e) { console.warn("[SDK] createRewardedAd:", _fmtErr(e)); if (callback) callback(false, _fmtErr(e)); }
   }
@@ -4418,6 +4454,49 @@ class GodotSDK {
     return true;
   }
 
+  // Real-device WeChat clients do not always honor "no encoding means
+  // ArrayBuffer": empty files can come back as "" and some files as text.
+  // Returns the file bytes, or null (with a diagnostic warning) when the host
+  // gives nothing trustworthy, so restore can skip the file instead of failing.
+  async _readPersistentFile(fs, platformPath, virtualPath, statSize) {
+    const size = Number(statSize);
+    const expected = Number.isFinite(size) && size >= 0 ? size : null;
+    if (expected === 0) return new Uint8Array(0);
+
+    let first;
+    let firstError = null;
+    try {
+      first = await _fsCall(fs, "readFile", { filePath: platformPath });
+    } catch (error) {
+      firstError = error;
+    }
+    const raw = first && first.data;
+    const bytes = _arrayBufferBytes(raw);
+    if (bytes && (expected === null || bytes.byteLength === expected)) return bytes;
+    if (expected === null && raw === "") return new Uint8Array(0);
+
+    // base64 is unambiguous on every host, unlike a text decode of binary data.
+    let retryError = null;
+    try {
+      const retry = await _fsCall(fs, "readFile", { filePath: platformPath, encoding: "base64" });
+      const decoded = _base64ToBytes(retry && retry.data);
+      if (decoded && (expected === null || decoded.byteLength === expected)) return decoded;
+    } catch (error) {
+      retryError = error;
+    }
+
+    const kind = raw === null ? "null" : typeof raw;
+    const length = raw && typeof raw.byteLength === "number" ? raw.byteLength
+      : typeof raw === "string" ? raw.length : "n/a";
+    console.warn(
+      `[SDK] Skipping unreadable persistent file ${virtualPath}: readFile returned ${kind}`
+      + ` (length ${length}, stat size ${expected === null ? "unknown" : expected})`
+      + (firstError ? `; error: ${_fmtErr(firstError)}` : "")
+      + (retryError ? `; base64 retry error: ${_fmtErr(retryError)}` : ""),
+    );
+    return null;
+  }
+
   async preloadPersistentPaths(paths = ["/userfs"]) {
     const persistentPaths = [...new Set((paths || []).map(_normalizeVirtualPath))];
     if (persistentPaths.length === 0) {
@@ -4459,11 +4538,11 @@ class GodotSDK {
           if (stats && typeof stats.isDirectory === "function" && stats.isDirectory()) {
             subdirs.push(child);
           } else if (stats && typeof stats.isFile === "function" && stats.isFile()) {
-            const file = await _fsCall(fs, "readFile", { filePath: platformPath });
-            const bytes = _arrayBufferBytes(file.data);
-            if (!bytes) {
-              throw new Error(`FileSystemManager.readFile returned non-binary data for ${child}`);
-            }
+            const bytes = await this._readPersistentFile(fs, platformPath, child, stats.size);
+            // One unreadable save must not stop the game from booting (#13).
+            // Skipped files stay out of the sync baseline, so writeback never
+            // deletes them; a later save to the same path replaces them.
+            if (!bytes) return;
             const digest = _isBlockedTikTokPersistentWrite()
               ? ""
               : await this._persistentDigest(bytes, 1024 * 1024, 16);
