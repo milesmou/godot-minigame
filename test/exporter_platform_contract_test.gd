@@ -60,6 +60,18 @@ func _read_json(path: String) -> Dictionary:
 func _init() -> void:
 	var exporter := Exporter.new()
 	DirAccess.make_dir_recursive_absolute(_root)
+	var bridge := _root.path_join("bridge.js")
+	_write(bridge, "// bridge")
+	Engine.set_meta("build_tools_minigame_files", func(host: String) -> Array:
+		return [{"source": bridge, "target": "js/libs/test/" + host + ".js", "import": true}]
+	)
+	var staged := _root.path_join("with-plugin")
+	var result := exporter._copy_platform_templates("wechat", staged, "test-client-key", "landscape")
+	Engine.remove_meta("build_tools_minigame_files")
+	_assert_true(result == OK, "stage plugin JS")
+	_assert_true(FileAccess.get_file_as_string(staged.path_join("js/libs/test/wechat.js")) == "// bridge", "copy bridge")
+	var game := FileAccess.get_file_as_string(staged.path_join("game.js"))
+	_assert_true(game.contains('import "./adapter";\nimport "./js/libs/test/wechat.js";'), "bridge follows adapter")
 	_assert_true(
 		Array(Exporter.SUPPORTED_PLATFORMS) == ["wechat", "douyin", "tiktok"],
 		"the exporter must expose all three native platforms",

@@ -2502,6 +2502,28 @@ func _copy_platform_templates(
 		if not entry.contains(loader_call):
 			return ERR_INVALID_DATA
 		entry = entry.replace(loader_call, "new Loader({ logo: null })")
+	# Optional build-tools provider. Plain PCK exports cannot supply host scripts.
+	if Engine.has_meta("build_tools_minigame_files"):
+		var provider: Callable = Engine.get_meta("build_tools_minigame_files")
+		var imports := PackedStringArray()
+		for item in provider.call(platform):
+			var target: String = item["target"]
+			if not target.begins_with("js/libs/") or target.simplify_path() != target or target.contains("\\"):
+				return ERR_INVALID_DATA
+			var dst := output_dir.path_join(target)
+			if FileAccess.file_exists(dst):
+				return ERR_ALREADY_EXISTS
+			var copy := _copy_file_with_sha256(item["source"], dst)
+			if copy.error != OK:
+				return int(copy.error)
+			_staged_artifacts[target] = {"size": copy.size, "sha256": copy.sha256}
+			if item["import"]:
+				imports.append("import " + JSON.stringify("./" + target) + ";")
+		if not imports.is_empty():
+			var anchor := 'import "./adapter";'
+			if entry.count(anchor) != 1:
+				return ERR_INVALID_DATA
+			entry = entry.replace(anchor, anchor + "\n" + "\n".join(imports))
 	var err := _write_text_recorded(output_dir, "game.js", entry)
 	if err != OK:
 		return err
