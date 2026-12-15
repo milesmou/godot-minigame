@@ -4,16 +4,16 @@ on:
   pull_request:
     paths:
       - "website/**"
-      - "addons/godot_minigame/runtime/MiniGameSDK.gd"
-      - "addons/godot_minigame/plugin.cfg"
+      - "addons/godot-minigame/runtime/MiniGameSDK.gd"
+      - "addons/godot-minigame/plugin.cfg"
       - "support-matrix.json"
       - ".github/workflows/deploy-pages.yml"
   push:
     branches: [main]
     paths:
       - "website/**"
-      - "addons/godot_minigame/runtime/MiniGameSDK.gd"
-      - "addons/godot_minigame/plugin.cfg"
+      - "addons/godot-minigame/runtime/MiniGameSDK.gd"
+      - "addons/godot-minigame/plugin.cfg"
       - "support-matrix.json"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:

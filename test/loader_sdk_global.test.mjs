@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const loaderPath = path.join(projectRoot, "addons/godot_minigame/editor/templates/common/js/loader.js");
+const loaderPath = path.join(projectRoot, "addons/godot-minigame/editor/templates/common/js/loader.js");
 
 function loadRegistrationBlock() {
   const source = fs.readFileSync(loaderPath, "utf8");

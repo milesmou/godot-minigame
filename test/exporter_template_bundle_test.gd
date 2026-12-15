@@ -1,7 +1,7 @@
 extends SceneTree
 
-const TemplateBundle = preload("res://addons/godot_minigame/editor/template_bundle.gd")
-const Exporter = preload("res://addons/godot_minigame/editor/exporter.gd")
+const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
+const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
 const COMMIT_A := "abcdef1234567890abcdef1234567890abcdef12"
 const COMMIT_B := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 const EMSCRIPTEN_A := "4.0.3"

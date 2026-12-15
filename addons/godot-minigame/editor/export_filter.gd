@@ -5,7 +5,7 @@ extends EditorExportPlugin
 ## target-platform runtime scripts when exporting selected scenes/resources.
 
 const HOOK_NAME := "0 Godot Mini Game Export Filter"
-const ADDON_PREFIX := "res://addons/godot_minigame/"
+const ADDON_PREFIX := "res://addons/godot-minigame/"
 const RUNTIME_PREFIX := ADDON_PREFIX + "runtime/"
 const NATIVE_OS_DIRS := ["windows", "macos", "linux", "android", "ios"]
 const MINIGAME_HOST_DIRS := ["wechat", "bytedance"]

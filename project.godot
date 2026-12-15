@@ -23,7 +23,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
-MiniGameSDK="*res://addons/godot_minigame/runtime/MiniGameSDK.gd"
+MiniGameSDK="*res://addons/godot-minigame/runtime/MiniGameSDK.gd"
 
 [display]
 
@@ -35,7 +35,7 @@ window/handheld/orientation=1
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/godot_minigame/plugin.cfg")
+enabled=PackedStringArray("res://addons/godot-minigame/plugin.cfg")
 
 [rendering]
 

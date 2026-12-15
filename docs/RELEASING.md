@@ -11,7 +11,7 @@ tag whose workflow failed.
 
 Update the version in all release-facing sources:
 
-- `addons/godot_minigame/plugin.cfg`
+- `addons/godot-minigame/plugin.cfg`
 - `support-matrix.json`
 - `website/package.json`
 - the root package version entries in `website/package-lock.json`
@@ -38,7 +38,7 @@ and CI checks every pinned hash when it installs a release template.
 
 `support-matrix.json` is authoritative for the project-validated Godot, Emscripten,
 profile, target, revision, ABI, and schema tuple. Do not publish a version when
-the bundled `addons/godot_minigame/editor/engine/template.json` disagrees with that
+the bundled `addons/godot-minigame/editor/engine/template.json` disagrees with that
 tuple.
 
 Per-platform validation lives under `platformContracts`. A certified row's

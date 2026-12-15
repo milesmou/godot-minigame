@@ -3,15 +3,15 @@ extends RefCounted
 ## Core export logic. Nothing in the destination is replaced until a complete
 ## export has passed validation in a sibling staging directory.
 
-const ADDON_ROOT := "res://addons/godot_minigame/"
+const ADDON_ROOT := "res://addons/godot-minigame/"
 const EDITOR_ROOT := ADDON_ROOT + "editor/"
 const TEMPLATES  := EDITOR_ROOT + "templates/"
 const DEFAULT_GAME_LOGO := TEMPLATES + "common/images/logo.png"
 const OMIT_BOOT_SPLASH_ARG := "--godot-mini-game-omit-boot-splash"
 const ENGINE_DIR := EDITOR_ROOT + "engine/"
-const TemplateBundle = preload("res://addons/godot_minigame/editor/template_bundle.gd")
-const OutputGuard = preload("res://addons/godot_minigame/editor/output_guard.gd")
-const ProjectBuildStorage = preload("res://addons/godot_minigame/editor/project_build_storage.gd")
+const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
+const OutputGuard = preload("res://addons/godot-minigame/editor/output_guard.gd")
+const ProjectBuildStorage = preload("res://addons/godot-minigame/editor/project_build_storage.gd")
 const OUTPUT_MANIFEST: String = OutputGuard.OWNERSHIP_FILE
 const PUBLISH_JOURNAL := "journal.json"
 const PUBLISH_JOURNAL_SCHEMA_VERSION := 1

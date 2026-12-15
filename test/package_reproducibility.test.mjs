@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pluginConfig = fs.readFileSync(
-  path.join(projectRoot, "addons/godot_minigame/plugin.cfg"),
+  path.join(projectRoot, "addons/godot-minigame/plugin.cfg"),
   "utf8",
 );
 const version = pluginConfig.match(/^version="([^\"]+)"$/m)?.[1];

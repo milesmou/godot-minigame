@@ -12,7 +12,7 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 export TZ=UTC
 
 # Read and validate version from plugin.cfg.
-VERSION=$(grep 'version=' "$PROJECT_DIR/addons/godot_minigame/plugin.cfg" | head -1 | cut -d'"' -f2)
+VERSION=$(grep 'version=' "$PROJECT_DIR/addons/godot-minigame/plugin.cfg" | head -1 | cut -d'"' -f2)
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
     echo "Invalid or missing plugin version in plugin.cfg: ${VERSION:-<empty>}" >&2
     exit 1
@@ -28,15 +28,15 @@ echo "============================================"
 
 # Create the directory structure that matches a Godot project
 mkdir -p "${TEMP_DIR}/addons"
-cp -r "$PROJECT_DIR/addons/godot_minigame" "${TEMP_DIR}/addons/"
-cp "$PROJECT_DIR/LICENSE" "${TEMP_DIR}/addons/godot_minigame/LICENSE"
+cp -r "$PROJECT_DIR/addons/godot-minigame" "${TEMP_DIR}/addons/"
+cp "$PROJECT_DIR/LICENSE" "${TEMP_DIR}/addons/godot-minigame/LICENSE"
 
 for required in \
-    "${TEMP_DIR}/addons/godot_minigame/LICENSE" \
-    "${TEMP_DIR}/addons/godot_minigame/GODOT_COPYRIGHT.txt" \
-    "${TEMP_DIR}/addons/godot_minigame/THIRD_PARTY_NOTICES.md" \
-    "${TEMP_DIR}/addons/godot_minigame/editor/engine/template.json" \
-    "${TEMP_DIR}/addons/godot_minigame/plugin.cfg"; do
+    "${TEMP_DIR}/addons/godot-minigame/LICENSE" \
+    "${TEMP_DIR}/addons/godot-minigame/GODOT_COPYRIGHT.txt" \
+    "${TEMP_DIR}/addons/godot-minigame/THIRD_PARTY_NOTICES.md" \
+    "${TEMP_DIR}/addons/godot-minigame/editor/engine/template.json" \
+    "${TEMP_DIR}/addons/godot-minigame/plugin.cfg"; do
     if [ ! -s "$required" ]; then
         echo "Required package file is missing or empty: $required" >&2
         exit 1

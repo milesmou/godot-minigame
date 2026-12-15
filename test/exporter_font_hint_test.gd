@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Exporter = preload("res://addons/godot_minigame/editor/exporter.gd")
+const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
 
 const FONT_SETTING := "gui/theme/custom_font"
 const THEME_SETTING := "gui/theme/custom"

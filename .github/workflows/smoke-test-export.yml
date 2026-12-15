@@ -7,7 +7,7 @@ on:
       - "README_zh.md"
       - "assets/**"
       - "docs/**"
-      - "addons/godot_minigame/**"
+      - "addons/godot-minigame/**"
       - "scenes/**"
       - "scripts/**"
       - "test/**"
@@ -178,7 +178,7 @@ jobs:
           TEMPLATE_SHA256: ${{ matrix.templateSha256 }}
         run: |
           set -euo pipefail
-          template_repository="$(jq -er '.repository | select(test("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"))' addons/godot_minigame/editor/certified_templates.json)"
+          template_repository="$(jq -er '.repository | select(test("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"))' addons/godot-minigame/editor/certified_templates.json)"
           curl -fsSL \
             -o /tmp/godot-minigame-template.zip \
             "https://github.com/${template_repository}/releases/download/${TEMPLATE_RELEASE_TAG}/${TEMPLATE_ASSET}"
@@ -187,7 +187,7 @@ jobs:
           cat > /tmp/import_template.gd <<'EOF'
           extends SceneTree
           func _init() -> void:
-              var Exporter := load("res://addons/godot_minigame/editor/exporter.gd")
+              var Exporter := load("res://addons/godot-minigame/editor/exporter.gd")
               var exporter = Exporter.new()
               var error = exporter.import_template_zip("/tmp/godot-minigame-template.zip")
               quit(0 if error == OK else 1)
@@ -216,7 +216,7 @@ jobs:
           cat > /tmp/run_export.gd <<'EOF'
           extends SceneTree
           func _init() -> void:
-              var Exporter := load("res://addons/godot_minigame/editor/exporter.gd")
+              var Exporter := load("res://addons/godot-minigame/editor/exporter.gd")
               var exporter = Exporter.new()
               exporter.log_callback = func(message: String) -> void: print("[export] ", message)
               var error = await exporter.export_mini_game(

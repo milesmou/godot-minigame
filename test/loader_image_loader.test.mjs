@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const helperPath = path.join(projectRoot, "addons/godot_minigame/editor/templates/common/js/image_loader.js");
+const helperPath = path.join(projectRoot, "addons/godot-minigame/editor/templates/common/js/image_loader.js");
 const helperSource = fs.readFileSync(helperPath, "utf8");
 const { waitForImage } = await import(`data:text/javascript;charset=utf-8,${encodeURIComponent(helperSource)}`);
 

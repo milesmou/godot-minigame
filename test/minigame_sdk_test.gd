@@ -1,9 +1,9 @@
 extends SceneTree
 
-const MiniGameSDKScript = preload("res://addons/godot_minigame/runtime/MiniGameSDK.gd")
+const MiniGameSDKScript = preload("res://addons/godot-minigame/runtime/MiniGameSDK.gd")
 
 class CallbackTestSDK:
-	extends "res://addons/godot_minigame/runtime/MiniGameSDK.gd"
+	extends "res://addons/godot-minigame/runtime/MiniGameSDK.gd"
 
 	var created_handlers: Array[Callable] = []
 	var events: Array = []

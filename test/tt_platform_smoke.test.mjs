@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const commonRoot = path.join(projectRoot, "addons/godot_minigame/editor/templates/common");
+const commonRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates/common");
 
 function read(relativePath) {
   return fs.readFileSync(path.join(commonRoot, relativePath), "utf8");
@@ -212,7 +212,7 @@ for (const platform of ["douyin", "tiktok"]) {
 {
   const douyinGameJson = JSON.parse(
     fs.readFileSync(
-      path.join(projectRoot, "addons/godot_minigame/editor/templates/douyin/game.json.template"),
+      path.join(projectRoot, "addons/godot-minigame/editor/templates/douyin/game.json.template"),
       "utf8",
     ),
   );

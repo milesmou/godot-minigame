@@ -28,7 +28,7 @@ jobs:
         id: version
         run: |
           set -euo pipefail
-          version=$(grep 'version=' addons/godot_minigame/plugin.cfg | head -1 | cut -d'"' -f2)
+          version=$(grep 'version=' addons/godot-minigame/plugin.cfg | head -1 | cut -d'"' -f2)
           tag_version="${GITHUB_REF_NAME#v}"
           matrix_version=$(jq -r '.pluginVersion' support-matrix.json)
           if [ "$tag_version" != "$version" ] || [ "$version" != "$matrix_version" ]; then
@@ -60,11 +60,11 @@ jobs:
           set -euo pipefail
           archive="dist/godot_mini_game_v${{ steps.version.outputs.version }}.zip"
           unzip -t "$archive"
-          unzip -l "$archive" | grep 'addons/godot_minigame/LICENSE'
-          unzip -l "$archive" | grep 'addons/godot_minigame/GODOT_COPYRIGHT.txt'
-          unzip -l "$archive" | grep 'addons/godot_minigame/THIRD_PARTY_NOTICES.md'
-          unzip -l "$archive" | grep 'addons/godot_minigame/editor/engine/template.json'
-          unzip -l "$archive" | grep 'addons/godot_minigame/plugin.cfg'
+          unzip -l "$archive" | grep 'addons/godot-minigame/LICENSE'
+          unzip -l "$archive" | grep 'addons/godot-minigame/GODOT_COPYRIGHT.txt'
+          unzip -l "$archive" | grep 'addons/godot-minigame/THIRD_PARTY_NOTICES.md'
+          unzip -l "$archive" | grep 'addons/godot-minigame/editor/engine/template.json'
+          unzip -l "$archive" | grep 'addons/godot-minigame/plugin.cfg'
           test -s "${archive}.sha256"
           archive_name=$(basename "$archive")
           (cd "$(dirname "$archive")" && sha256sum -c "${archive_name}.sha256")

@@ -35,11 +35,11 @@ func _init() -> void:
 	if main_text.find("audio/demo-tone.wav") == -1:
 		_fail("Demo inner audio tests should reference the bundled demo tone")
 		return
-	if not FileAccess.file_exists("res://addons/godot_minigame/editor/templates/common/audio/demo-tone.wav"):
+	if not FileAccess.file_exists("res://addons/godot-minigame/editor/templates/common/audio/demo-tone.wav"):
 		_fail("Bundled demo tone is missing from the common export templates")
 		return
 
-	var exporter_file := FileAccess.open("res://addons/godot_minigame/editor/exporter.gd", FileAccess.READ)
+	var exporter_file := FileAccess.open("res://addons/godot-minigame/editor/exporter.gd", FileAccess.READ)
 	if exporter_file == null:
 		_fail("Unable to read exporter.gd")
 		return

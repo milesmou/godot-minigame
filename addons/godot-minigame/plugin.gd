@@ -2,17 +2,17 @@
 extends EditorPlugin
 
 const SDK_AUTOLOAD := "MiniGameSDK"
-const SDK_PATH := "res://addons/godot_minigame/runtime/MiniGameSDK.gd"
+const SDK_PATH := "res://addons/godot-minigame/runtime/MiniGameSDK.gd"
 const LEGACY_SDK_PATHS: PackedStringArray = [
-	"res://addons/godot_minigame/MiniGameSDK.gd",
+	"res://addons/godot-minigame/MiniGameSDK.gd",
 	"res://addons/godot_mini_game/MiniGameSDK.gd",
 ]
 const SDK_AUTOLOAD_SETTING := "autoload/" + SDK_AUTOLOAD
 const TOOL_MENU_DOWNLOAD_DEFAULT := "下载当前版本 Minigame 默认模板"
-const Exporter = preload("res://addons/godot_minigame/editor/exporter.gd")
-const MiniGameExportPlatform = preload("res://addons/godot_minigame/editor/export_platform.gd")
-const TemplateDownload = preload("res://addons/godot_minigame/editor/template_download.gd")
-const ExportFilter = preload("res://addons/godot_minigame/editor/export_filter.gd")
+const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
+const MiniGameExportPlatform = preload("res://addons/godot-minigame/editor/export_platform.gd")
+const TemplateDownload = preload("res://addons/godot-minigame/editor/template_download.gd")
+const ExportFilter = preload("res://addons/godot-minigame/editor/export_filter.gd")
 
 var _export_platforms: Array[EditorExportPlatformExtension] = []
 var _export_filter: EditorExportPlugin
@@ -79,7 +79,7 @@ func _on_download_default_template() -> void:
 	_downloading_template = true
 	var editor_version := Exporter.get_godot_version_key()
 	var editor_commit := Exporter._editor_commit_string()
-	print("[godot_minigame] 正在从 %s 获取默认模板清单..." % TemplateDownload.remote_catalog_url())
+	print("[godot-minigame] 正在从 %s 获取默认模板清单..." % TemplateDownload.remote_catalog_url())
 
 	var downloader := TemplateDownload.new()
 	var catalog := await downloader.fetch_remote_catalog(self)
@@ -104,7 +104,7 @@ func _on_download_default_template() -> void:
 		return
 
 	var zip_path := TemplateDownload.download_path(entry)
-	print("[godot_minigame] 正在下载 %s ..." % TemplateDownload.download_url(entry))
+	print("[godot-minigame] 正在下载 %s ..." % TemplateDownload.download_url(entry))
 	var download_err := await downloader.download(self, entry, zip_path)
 	if download_err != OK:
 		_downloading_template = false

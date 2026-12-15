@@ -6,7 +6,7 @@ extends RefCounted
 const OWNERSHIP_FILE := ".godot-mini-game-export.json"
 const PROJECT_IGNORE_FILE := ".gdignore"
 const SCHEMA_VERSION := 1
-const TemplateBundle = preload("res://addons/godot_minigame/editor/template_bundle.gd")
+const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
 const PLATFORM_CONTRACTS := {
 	"wechat": {
 		"runtime_type": "native",

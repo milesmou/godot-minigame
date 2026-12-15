@@ -1,8 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 
 const matrixUrl = new URL("../../support-matrix.json", import.meta.url);
-const pluginUrl = new URL("../../addons/godot_minigame/plugin.cfg", import.meta.url);
-const engineTemplateUrl = new URL("../../addons/godot_minigame/editor/engine/template.json", import.meta.url);
+const pluginUrl = new URL("../../addons/godot-minigame/plugin.cfg", import.meta.url);
+const engineTemplateUrl = new URL("../../addons/godot-minigame/editor/engine/template.json", import.meta.url);
 const outputUrl = new URL("../app/site-data.generated.ts", import.meta.url);
 
 const matrix = JSON.parse(await readFile(matrixUrl, "utf8"));

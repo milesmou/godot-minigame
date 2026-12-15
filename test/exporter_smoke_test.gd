@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Exporter = preload("res://addons/godot_minigame/editor/exporter.gd")
+const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
 
 
 func _init() -> void:

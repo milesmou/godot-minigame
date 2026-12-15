@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const adapterPath = path.join(projectRoot, "addons/godot_minigame/editor/templates/common/adapter.js");
-const runtimePath = path.join(projectRoot, "addons/godot_minigame/editor/templates/common/js/platform_runtime.js");
+const adapterPath = path.join(projectRoot, "addons/godot-minigame/editor/templates/common/adapter.js");
+const runtimePath = path.join(projectRoot, "addons/godot-minigame/editor/templates/common/js/platform_runtime.js");
 const webGLDefaults = {
   alpha: false,
   antialias: false,

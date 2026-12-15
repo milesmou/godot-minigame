@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Exporter = preload("res://addons/godot_minigame/editor/exporter.gd")
+const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
 
 var _failed := false
 var _root := OS.get_temp_dir().path_join(
@@ -131,7 +131,7 @@ func _init() -> void:
 		"TikTok must fail closed on camel-case subPackages",
 	)
 
-	var engine_source := "res://addons/godot_minigame/editor/engine/godot.js"
+	var engine_source := "res://addons/godot-minigame/editor/engine/godot.js"
 	var engine_js := _read(engine_source)
 	var bridge_free_engine := _root.path_join("bridge-free-engine.js")
 	_write(bridge_free_engine, engine_js.replace("GodotJSWrapper", "MissingBridge"))

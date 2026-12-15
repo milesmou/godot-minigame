@@ -109,7 +109,7 @@ const copy = {
     flowBody: "不需要额外的编译环境。第一次接入，建议跟着快速开始教程走一遍。",
     steps: [
       ["01", "下载插件", "从 Release 的 Assets 下载插件压缩包，不要下载 GitHub 自动生成的源码包。", PACKAGE_FILENAME],
-      ["02", "解压并启用", "解压到项目根目录，在“项目设置 → 插件”中启用 Godot Mini Game Export。", "res://addons/godot_minigame/"],
+      ["02", "解压并启用", "解压到项目根目录，在“项目设置 → 插件”中启用 Godot Mini Game Export。", "res://addons/godot-minigame/"],
       ["03", "添加 Web 预设", "在“项目 → 导出”中添加一个 Web 预设，名称随意，不需要下载官方导出模板。", "项目 → 导出 → Web"],
       ["04", "导出并运行", "在小游戏导出面板选择平台，填写 AppID 和输出目录，导出后用开发者工具打开。", "MiniGameExport → 导出小游戏"],
     ],
@@ -236,7 +236,7 @@ const copy = {
     flowBody: "No build environment needed. For a first run, follow the quick start guide; every step has a screenshot.",
     steps: [
       ["01", "Download", "Get the plugin archive from the Release assets, not GitHub's source archive.", PACKAGE_FILENAME],
-      ["02", "Extract & enable", "Extract it into the project root and enable Godot Mini Game Export under Project Settings → Plugins.", "res://addons/godot_minigame/"],
+      ["02", "Extract & enable", "Extract it into the project root and enable Godot Mini Game Export under Project Settings → Plugins.", "res://addons/godot-minigame/"],
       ["03", "Add a Web preset", "Add a Web preset in Project → Export with any name. No official export templates needed.", "Project → Export → Web"],
       ["04", "Export & run", "Choose a platform in the dock, enter the App ID and output folder, export, then open it in DevTools.", "MiniGameExport → Export"],
     ],

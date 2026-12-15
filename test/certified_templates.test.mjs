@@ -13,7 +13,7 @@ execFileSync(process.execPath, ["scripts/sync_certified_templates.mjs", "--check
 });
 
 const matrix = JSON.parse(read("support-matrix.json"));
-const catalog = JSON.parse(read("addons/godot_minigame/editor/certified_templates.json"));
+const catalog = JSON.parse(read("addons/godot-minigame/editor/certified_templates.json"));
 const releaseRows = matrix.certified.filter((row) => row.template.source === "release");
 
 assert.equal(catalog.schema, 1);
@@ -33,8 +33,8 @@ const smoke = read(".github/workflows/smoke-test-export.yml");
 assert.ok(smoke.includes("TEMPLATE_SHA256"), "CI must pass the pinned hash to the template download");
 assert.ok(smoke.includes("sha256sum -c -"), "CI must verify the pinned template hash");
 
-const dock = read("addons/godot_minigame/editor/export_dock.gd");
+const dock = read("addons/godot-minigame/editor/export_dock.gd");
 assert.ok(dock.includes("TemplateDownload.find_for_editor"), "the dock offers certified downloads");
-assert.ok(read("addons/godot_minigame/editor/export_dock.tscn").includes('name="DownloadBtn"'));
+assert.ok(read("addons/godot-minigame/editor/export_dock.tscn").includes('name="DownloadBtn"'));
 
 console.log("certified_templates.test.mjs: ok");
