@@ -75,6 +75,8 @@ var pack_timeout_seconds: float = 600.0
 var pack_log_directory := "user://godot-mini-game-export-logs"
 var last_pack_log_path := ""
 var _export_in_progress := false
+var _cleanup_lock := ""
+var _cleanup_output := ""
 var _pack_in_progress := false
 var _active_pack_pid := -1
 var _cancel_requested := false
@@ -674,6 +676,7 @@ func export_mini_game(
 	_export_in_progress = true
 	var result := await _export_mini_game_impl(
 		platform, appid, orientation, preset_name, output_dir)
+	result = _finish_cleanup(result)
 	_export_in_progress = false
 	return result
 
@@ -695,6 +698,7 @@ func export_mini_game_with_pack(
 	_export_in_progress = true
 	var result := _export_mini_game_with_pack_impl(
 		platform, appid, orientation, output_dir, export_pck_callback, custom_template_path)
+	result = _finish_cleanup(result)
 	_export_in_progress = false
 	return result
 
@@ -791,6 +795,11 @@ func _export_mini_game_with_pack_impl(
 	_warn_if_template_lacks_js_bridge(bundle.javascript_path)
 	_log_default_font()
 
+	err = _prepare_output(output_path)
+	if err != OK:
+		if not custom_template_temp_dir.is_empty():
+			_rm_rf(custom_template_temp_dir)
+		return err
 	var staging_dir := _make_sibling_temp_path(output_path, "export-staging")
 	err = DirAccess.make_dir_recursive_absolute(staging_dir)
 	if err != OK:
@@ -950,6 +959,9 @@ func _export_mini_game_impl(
 	_warn_if_template_lacks_js_bridge(bundle.javascript_path)
 	_log_default_font()
 
+	err = _prepare_output(output_path)
+	if err != OK:
+		return err
 	var staging_dir := _make_sibling_temp_path(output_path, "export-staging")
 	err = DirAccess.make_dir_recursive_absolute(staging_dir)
 	if err != OK:
@@ -1427,7 +1439,95 @@ func _validate_platform_configuration(
 	return OK
 
 
-## Replaces the output contents after staging succeeds, with rollback on failure.
+
+
+
+# The lock and its previous/ tree live beside the output. A crash keeps both
+# for recovery. Never follow links or overwrite a file during restoration.
+func _move_contents(source: String, target: String) -> Error:
+	var dir := DirAccess.open(source)
+	if dir == null:
+		return DirAccess.get_open_error()
+	dir.include_hidden = true
+	var err := dir.list_dir_begin()
+	if err != OK:
+		return err
+	var entries := PackedStringArray()
+	var name := dir.get_next()
+	while not name.is_empty():
+		if dir.is_link(name):
+			return ERR_INVALID_DATA
+		entries.append(name)
+		name = dir.get_next()
+	dir.list_dir_end()
+	var target_dir := DirAccess.open(target)
+	for entry in entries:
+		var src := source.path_join(entry)
+		var dst := target.path_join(entry)
+		if not target_dir or dir.is_link(entry) or target_dir.is_link(entry):
+			return ERR_INVALID_DATA
+		if DirAccess.dir_exists_absolute(src):
+			if not DirAccess.dir_exists_absolute(dst):
+				err = DirAccess.make_dir_absolute(dst)
+			if err == OK:
+				err = _move_contents(src, dst)
+			if err == OK:
+				err = DirAccess.remove_absolute(src)
+		elif _path_exists(dst):
+			return ERR_ALREADY_EXISTS
+		else:
+			err = DirAccess.rename_absolute(src, dst)
+		if err != OK:
+			_log("[color=red]无法移动 %s → %s，请检查文件占用和权限：%s[/color]" % [src, dst, error_string(err)])
+			return err
+	return OK
+
+
+func _prepare_output(output: String) -> Error:
+	_publish_recovery_required = false
+	if not DirAccess.dir_exists_absolute(output):
+		return OK
+	if not FileAccess.file_exists(output.path_join(OUTPUT_MANIFEST)):
+		var check := OutputGuard.inspect(output, ProjectSettings.globalize_path("res://"), MANAGED_FILES, MANAGED_DIRS)
+		if not check.ok:
+			_log("[color=red]无法确认旧导出目录，保留原文件：%s[/color]" % output)
+			return ERR_INVALID_PARAMETER
+	var lock := _output_lock_path(output)
+	var err := _acquire_output_lock(lock)
+	if err != OK:
+		_log_existing_publish_journal(lock)
+		return err
+	var previous := lock.path_join("previous")
+	err = DirAccess.make_dir_absolute(previous)
+	if err != OK:
+		_release_output_lock(lock)
+		return err
+	_cleanup_lock = lock
+	_cleanup_output = output
+	_log("清空旧导出目录，暂存旧产物：%s" % previous)
+	return _move_contents(output, previous)
+
+
+func _finish_cleanup(result: Error) -> Error:
+	if _cleanup_lock.is_empty():
+		return result
+	var lock := _cleanup_lock
+	var previous := lock.path_join("previous")
+	var output := _cleanup_output
+	_cleanup_lock = ""
+	_cleanup_output = ""
+	if result == OK:
+		_rm_rf(previous)
+	elif _publish_recovery_required or _move_contents(previous, output) != OK:
+		_log("[color=red]无法自动恢复全部旧产物，请保留恢复目录：%s[/color]" % previous)
+		return result
+	else:
+		DirAccess.remove_absolute(previous)
+		_log("已恢复旧导出目录：%s" % output)
+	_release_output_lock(lock)
+	return result
+
+
 func _publish_staging(
 	staging_dir: String,
 	output_dir: String,
@@ -1444,7 +1544,7 @@ func _publish_staging(
 		return validation_err
 
 	var lock_path := _output_lock_path(output_dir)
-	var lock_err := _acquire_output_lock(lock_path)
+	var lock_err := OK if _cleanup_lock == lock_path else _acquire_output_lock(lock_path)
 	if lock_err != OK:
 		_log_existing_publish_journal(lock_path)
 		return lock_err
@@ -1463,7 +1563,8 @@ func _publish_staging(
 	}
 	var journal_err := _write_publish_journal(journal_path, journal)
 	if journal_err != OK:
-		_release_output_lock(lock_path)
+		if _cleanup_lock.is_empty():
+			_release_output_lock(lock_path)
 		return journal_err
 
 	var publish_err := _publish_staging_locked(
@@ -1477,7 +1578,8 @@ func _publish_staging(
 	if not _publish_recovery_required:
 		if FileAccess.file_exists(journal_path):
 			DirAccess.remove_absolute(journal_path)
-		_release_output_lock(lock_path)
+		if _cleanup_lock.is_empty():
+			_release_output_lock(lock_path)
 	else:
 		_log("[color=red]发布锁与恢复日志已保留: %s[/color]" % lock_path)
 	return publish_err
@@ -1523,6 +1625,9 @@ func _publish_staging_locked(
 		entry = old_directory.get_next()
 	old_directory.list_dir_end()
 	old_directory = null
+	if not _cleanup_lock.is_empty() and not old_paths.is_empty():
+		_log("[color=red]清空后出现新文件，停止发布并保留现场。[/color]")
+		return ERR_BUSY
 
 	var backup_dir := _make_sibling_temp_path(output_dir, "export-backup")
 	mkdir_err = DirAccess.make_dir_recursive_absolute(backup_dir)
@@ -1549,6 +1654,7 @@ func _publish_staging_locked(
 		var old_path := output_dir.path_join(relative_path)
 		var err := DirAccess.rename_absolute(old_path, backup_dir.path_join(relative_path))
 		if err != OK:
+			_log("[color=red]无法备份 %s，请检查占用或目录权限：%s[/color]" % [old_path, error_string(err)])
 			var rollback_err := _rollback_publish(
 				output_dir, backup_dir, old_moved, new_moved, output_existed)
 			return rollback_err if rollback_err != OK else err
@@ -1570,8 +1676,10 @@ func _publish_staging_locked(
 		var staged_path := staging_dir.path_join(relative_path)
 		if not _path_exists(staged_path):
 			continue
-		var err := DirAccess.rename_absolute(staged_path, output_dir.path_join(relative_path))
+		var target := output_dir.path_join(relative_path)
+		var err := ERR_ALREADY_EXISTS if _path_exists(target) else DirAccess.rename_absolute(staged_path, target)
 		if err != OK:
+			_log("[color=red]无法发布到 %s，请检查占用或目录权限：%s[/color]" % [target, error_string(err)])
 			var rollback_err := _rollback_publish(
 				output_dir, backup_dir, old_moved, new_moved, output_existed)
 			return rollback_err if rollback_err != OK else err

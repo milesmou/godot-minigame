@@ -67,7 +67,7 @@
     </td>
     <td width="50%" valign="top">
       <h3>Safe re-exports</h3>
-      <p>Every file is built and validated in a staging folder first. A successful export replaces the entire contents of the selected output folder.</p>
+      <p>Use a dedicated output folder. After preflight, the exporter moves its previous contents to a temporary sibling backup before building. It removes the backup on success and attempts to restore it on failure or cancellation.</p>
     </td>
   </tr>
 </table>
