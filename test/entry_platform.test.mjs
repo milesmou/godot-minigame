@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const templateRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates");
+const templateRoot = path.join(projectRoot, "addons/godot_minigame/editor/templates");
 
 function read(relativePath) {
   return fs.readFileSync(path.join(templateRoot, relativePath), "utf8");

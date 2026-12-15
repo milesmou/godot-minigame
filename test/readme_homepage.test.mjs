@@ -83,7 +83,7 @@ const architectureEnglish = readBinary("assets/export-architecture.png");
 const architectureEnglishMobile = readBinary("assets/export-architecture-mobile.png");
 const architectureChinese = readBinary("assets/export-architecture-zh.png");
 const architectureChineseMobile = readBinary("assets/export-architecture-zh-mobile.png");
-const sdkSource = read("addons/godot-minigame/runtime/MiniGameSDK.gd");
+const sdkSource = read("addons/godot_minigame/runtime/MiniGameSDK.gd");
 const matrix = JSON.parse(read("support-matrix.json"));
 const bundled = matrix.certified.find((target) => target.template.source === "bundled");
 const generatedApi = read("website/app/api/api-data.generated.ts");

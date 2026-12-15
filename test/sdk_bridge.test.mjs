@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
-const sdkSourcePath = path.join(projectRoot, "addons/godot-minigame/editor/templates/common/js/libs/sdk.js");
-const runtimeSourcePath = path.join(projectRoot, "addons/godot-minigame/editor/templates/common/js/platform_runtime.js");
+const sdkSourcePath = path.join(projectRoot, "addons/godot_minigame/editor/templates/common/js/libs/sdk.js");
+const runtimeSourcePath = path.join(projectRoot, "addons/godot_minigame/editor/templates/common/js/platform_runtime.js");
 
 function moduleUrl(source) {
   return `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}#${Date.now()}-${Math.random()}`;

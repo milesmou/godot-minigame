@@ -5,7 +5,7 @@ import path from "node:path";
 const projectRoot = path.resolve(import.meta.dirname, "..");
 const runtimePath = path.join(
   projectRoot,
-  "addons/godot-minigame/editor/templates/common/js/platform_runtime.js",
+  "addons/godot_minigame/editor/templates/common/js/platform_runtime.js",
 );
 
 function moduleUrl(source) {

@@ -64,7 +64,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 TAG="v${VERSION}"
 ZIP_PATH="${PROJECT_DIR}/dist/godot_mini_game_v${VERSION}.zip"
-PLUGIN_CFG="${PROJECT_DIR}/addons/godot-minigame/plugin.cfg"
+PLUGIN_CFG="${PROJECT_DIR}/addons/godot_minigame/plugin.cfg"
 SUPPORT_MATRIX="${PROJECT_DIR}/support-matrix.json"
 
 cd "$PROJECT_DIR"
@@ -90,7 +90,7 @@ if [ "$CFG_VERSION" != "$VERSION" ]; then
     echo "Version mismatch:" >&2
     echo "  requested:  $VERSION" >&2
     echo "  plugin.cfg: $CFG_VERSION" >&2
-    echo "Update addons/godot-minigame/plugin.cfg before releasing." >&2
+    echo "Update addons/godot_minigame/plugin.cfg before releasing." >&2
     exit 1
 fi
 

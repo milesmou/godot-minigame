@@ -7,8 +7,8 @@ extends RefCounted
 ## importer only when its hash matches that pin; the importer then applies the
 ## same template.json identity checks as a manual import.
 
-const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
-const CATALOG_PATH := "res://addons/godot-minigame/editor/certified_templates.json"
+const TemplateBundle = preload("res://addons/godot_minigame/editor/template_bundle.gd")
+const CATALOG_PATH := "res://addons/godot_minigame/editor/certified_templates.json"
 const CATALOG_SCHEMA := 1
 const DOWNLOAD_TIMEOUT_SECONDS := 600.0
 const CATALOG_TIMEOUT_SECONDS := 30.0
@@ -17,7 +17,7 @@ const PROXY_TIMEOUT_SECONDS := 3.0
 const DEFAULT_REPOSITORY := "milesmou/godot-engine-template-builder"
 const DEFAULT_RELEASE_TAG := "latest"
 const DEFAULT_MANIFEST_ASSET := "templates.json"
-const REQUEST_HEADERS := ["User-Agent: godot-minigame"]
+const REQUEST_HEADERS := ["User-Agent: godot_minigame"]
 
 ## The in-flight request, exposed so the dock can show progress.
 var request: HTTPRequest
@@ -89,7 +89,7 @@ func fetch_remote_catalog(host: Node, url: String = remote_catalog_url()) -> Arr
 		if not entries.is_empty():
 			return entries
 		if bool(attempt.proxy):
-			print("[godot-minigame] 加速源获取清单失败（%s），回退直连：%s" % [last_error, url])
+			print("[godot_minigame] 加速源获取清单失败（%s），回退直连：%s" % [last_error, url])
 	return []
 
 
@@ -209,7 +209,7 @@ func download(host: Node, entry: Dictionary, destination: String) -> Error:
 		if last_code == OK:
 			return OK
 		if bool(attempt.proxy):
-			print("[godot-minigame] 加速源下载失败（%s），回退直连：%s" % [last_error, direct_url])
+			print("[godot_minigame] 加速源下载失败（%s），回退直连：%s" % [last_error, direct_url])
 	return last_code
 
 

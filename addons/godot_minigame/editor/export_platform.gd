@@ -3,8 +3,8 @@ extends EditorExportPlatformExtension
 ## Native Godot export platform extension for WeChat, Douyin, and TikTok Mini Games.
 ## Registers directly in Project -> Export -> Add... alongside built-in platforms.
 
-const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
-const ICONS_DIR := "res://addons/godot-minigame/editor/icons/"
+const Exporter = preload("res://addons/godot_minigame/editor/exporter.gd")
+const ICONS_DIR := "res://addons/godot_minigame/editor/icons/"
 
 const PLATFORM_SPECS := {
 	"wechat": {

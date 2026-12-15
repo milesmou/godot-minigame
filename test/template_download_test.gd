@@ -1,8 +1,8 @@
 extends SceneTree
 
-const TemplateDownload = preload("res://addons/godot-minigame/editor/template_download.gd")
-const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
-const DockScene = preload("res://addons/godot-minigame/editor/export_dock.tscn")
+const TemplateDownload = preload("res://addons/godot_minigame/editor/template_download.gd")
+const Exporter = preload("res://addons/godot_minigame/editor/exporter.gd")
+const DockScene = preload("res://addons/godot_minigame/editor/export_dock.tscn")
 
 const COMMIT_472 := "ed1daf0bf001b61586d9930840f2f1394092c079"
 const COMMIT_463_TAG := "35e80b3a8822a9df9be390814b62f44c0a9c69e8"

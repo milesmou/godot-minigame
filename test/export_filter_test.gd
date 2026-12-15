@@ -1,6 +1,6 @@
 extends SceneTree
 
-const ExportFilter = preload("res://addons/godot-minigame/editor/export_filter.gd")
+const ExportFilter = preload("res://addons/godot_minigame/editor/export_filter.gd")
 
 
 func _init() -> void:
@@ -36,15 +36,15 @@ func _test_editor_and_root_excluded() -> bool:
 		PackedStringArray(["web", "wasm32"]),
 	]
 	var excluded_paths := [
-		"res://addons/godot-minigame/plugin.cfg",
-		"res://addons/godot-minigame/plugin.gd",
-		"res://addons/godot-minigame/GODOT_COPYRIGHT.txt",
-		"res://addons/godot-minigame/THIRD_PARTY_NOTICES.md",
-		"res://addons/godot-minigame/editor/exporter.gd",
-		"res://addons/godot-minigame/editor/export_platform.gd",
-		"res://addons/godot-minigame/editor/certified_templates.json",
-		"res://addons/godot-minigame/editor/icons/wechat.svg",
-		"res://addons/godot-minigame/editor/templates/common/adapter.js",
+		"res://addons/godot_minigame/plugin.cfg",
+		"res://addons/godot_minigame/plugin.gd",
+		"res://addons/godot_minigame/GODOT_COPYRIGHT.txt",
+		"res://addons/godot_minigame/THIRD_PARTY_NOTICES.md",
+		"res://addons/godot_minigame/editor/exporter.gd",
+		"res://addons/godot_minigame/editor/export_platform.gd",
+		"res://addons/godot_minigame/editor/certified_templates.json",
+		"res://addons/godot_minigame/editor/icons/wechat.svg",
+		"res://addons/godot_minigame/editor/templates/common/adapter.js",
 	]
 	for features in presets:
 		for path in excluded_paths:
@@ -54,7 +54,7 @@ func _test_editor_and_root_excluded() -> bool:
 
 
 func _test_runtime_cross_platform_included() -> bool:
-	var sdk_path := "res://addons/godot-minigame/runtime/MiniGameSDK.gd"
+	var sdk_path := "res://addons/godot_minigame/runtime/MiniGameSDK.gd"
 	for features in [
 		PackedStringArray(["windows", "pc"]),
 		PackedStringArray(["android"]),
@@ -76,37 +76,37 @@ func _test_platform_subdirs() -> bool:
 	var web := PackedStringArray(["web", "wasm32"])
 
 	# Native pack: keeps runtime/native/ shared + windows/, skips android/ and runtime/minigame/
-	if not _assert(not ExportFilter.should_skip("res://addons/godot-minigame/runtime/native/shared.gd", win), "native shared"):
+	if not _assert(not ExportFilter.should_skip("res://addons/godot_minigame/runtime/native/shared.gd", win), "native shared"):
 		return false
-	if not _assert(not ExportFilter.should_skip("res://addons/godot-minigame/runtime/native/windows/win.gd", win), "native windows"):
+	if not _assert(not ExportFilter.should_skip("res://addons/godot_minigame/runtime/native/windows/win.gd", win), "native windows"):
 		return false
-	if not _assert(ExportFilter.should_skip("res://addons/godot-minigame/runtime/native/android/and.gd", win), "skip android on windows"):
+	if not _assert(ExportFilter.should_skip("res://addons/godot_minigame/runtime/native/android/and.gd", win), "skip android on windows"):
 		return false
-	if not _assert(ExportFilter.should_skip("res://addons/godot-minigame/runtime/minigame/common.gd", win), "skip minigame on windows"):
+	if not _assert(ExportFilter.should_skip("res://addons/godot_minigame/runtime/minigame/common.gd", win), "skip minigame on windows"):
 		return false
-	if not _assert(ExportFilter.should_skip("res://addons/godot-minigame/runtime/web/browser.gd", win), "skip web on windows"):
+	if not _assert(ExportFilter.should_skip("res://addons/godot_minigame/runtime/web/browser.gd", win), "skip web on windows"):
 		return false
 
 	# Minigame pack: keeps runtime/minigame/ shared + target host, skips other host, runtime/native/, and runtime/web/
-	if not _assert(not ExportFilter.should_skip("res://addons/godot-minigame/runtime/minigame/common.gd", wx), "minigame shared on wx"):
+	if not _assert(not ExportFilter.should_skip("res://addons/godot_minigame/runtime/minigame/common.gd", wx), "minigame shared on wx"):
 		return false
-	if not _assert(not ExportFilter.should_skip("res://addons/godot-minigame/runtime/minigame/wechat/wx.gd", wx), "wechat on wx"):
+	if not _assert(not ExportFilter.should_skip("res://addons/godot_minigame/runtime/minigame/wechat/wx.gd", wx), "wechat on wx"):
 		return false
-	if not _assert(ExportFilter.should_skip("res://addons/godot-minigame/runtime/minigame/bytedance/tt.gd", wx), "skip bytedance on wx"):
+	if not _assert(ExportFilter.should_skip("res://addons/godot_minigame/runtime/minigame/bytedance/tt.gd", wx), "skip bytedance on wx"):
 		return false
-	if not _assert(not ExportFilter.should_skip("res://addons/godot-minigame/runtime/minigame/bytedance/tt.gd", dy), "bytedance on douyin"):
+	if not _assert(not ExportFilter.should_skip("res://addons/godot_minigame/runtime/minigame/bytedance/tt.gd", dy), "bytedance on douyin"):
 		return false
-	if not _assert(ExportFilter.should_skip("res://addons/godot-minigame/runtime/native/shared.gd", wx), "skip native on wx"):
+	if not _assert(ExportFilter.should_skip("res://addons/godot_minigame/runtime/native/shared.gd", wx), "skip native on wx"):
 		return false
-	if not _assert(ExportFilter.should_skip("res://addons/godot-minigame/runtime/web/browser.gd", wx), "skip web on wx"):
+	if not _assert(ExportFilter.should_skip("res://addons/godot_minigame/runtime/web/browser.gd", wx), "skip web on wx"):
 		return false
 
 	# Browser Web pack: keeps runtime/ common + runtime/web/, skips runtime/native/ and runtime/minigame/
-	if not _assert(not ExportFilter.should_skip("res://addons/godot-minigame/runtime/web/browser.gd", web), "keep web on browser web"):
+	if not _assert(not ExportFilter.should_skip("res://addons/godot_minigame/runtime/web/browser.gd", web), "keep web on browser web"):
 		return false
-	if not _assert(ExportFilter.should_skip("res://addons/godot-minigame/runtime/native/shared.gd", web), "skip native on web"):
+	if not _assert(ExportFilter.should_skip("res://addons/godot_minigame/runtime/native/shared.gd", web), "skip native on web"):
 		return false
-	if not _assert(ExportFilter.should_skip("res://addons/godot-minigame/runtime/minigame/common.gd", web), "skip minigame on web"):
+	if not _assert(ExportFilter.should_skip("res://addons/godot_minigame/runtime/minigame/common.gd", web), "skip minigame on web"):
 		return false
 	return true
 
