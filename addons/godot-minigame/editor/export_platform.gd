@@ -117,7 +117,7 @@ func _get_export_options() -> Array[Dictionary]:
 			"type": TYPE_STRING,
 			"hint": PROPERTY_HINT_FILE,
 			"hint_string": "*.png",
-			"default_value": Exporter.DEFAULT_GAME_LOGO,
+			"default_value": "",
 			"update_visibility": false,
 		},
 		{
@@ -169,9 +169,9 @@ func _get_export_option_warning(preset: EditorExportPreset, option: StringName) 
 				if not FileAccess.file_exists(resolved) and not DirAccess.dir_exists_absolute(resolved):
 					return "外部模板路径不存在。"
 	elif opt_name == "splash/game_logo" and bool(preset.get("splash/show_game_logo")):
-		var logo_path := str(preset.get(opt_name)).strip_edges()
-		if not logo_path.is_empty() and logo_path != Exporter.DEFAULT_GAME_LOGO:
-			if not FileAccess.file_exists(logo_path):
+		var resolved_logo := Exporter.resolve_game_logo_path(str(preset.get(opt_name)))
+		if not resolved_logo.is_empty():
+			if not FileAccess.file_exists(resolved_logo):
 				return "游戏 Logo PNG 文件不存在。"
 	return ""
 
@@ -196,8 +196,9 @@ func _has_valid_export_configuration(preset: EditorExportPreset, _debug: bool) -
 
 	if bool(preset.get("splash/show_game_logo")):
 		var logo_path := str(preset.get("splash/game_logo")).strip_edges()
-		if not logo_path.is_empty() and logo_path != Exporter.DEFAULT_GAME_LOGO:
-			if not FileAccess.file_exists(logo_path):
+		var resolved_logo := Exporter.resolve_game_logo_path(logo_path)
+		if not resolved_logo.is_empty():
+			if not FileAccess.file_exists(resolved_logo):
 				errors.append("游戏 Logo 文件不存在：%s" % logo_path)
 
 	var source_mode := _resolve_template_mode(str(preset.get("template/source")))

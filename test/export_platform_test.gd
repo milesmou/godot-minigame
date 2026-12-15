@@ -9,6 +9,7 @@ func _init() -> void:
 	failed = not _test_platform_specs() or failed
 	failed = not _test_output_dir_resolution() or failed
 	failed = not _test_template_mode_resolution() or failed
+	failed = not _test_resolve_game_logo_path() or failed
 	failed = not _test_export_mini_game_with_pack() or failed
 	if failed:
 		quit(1)
@@ -106,3 +107,28 @@ func _test_export_mini_game_with_pack() -> bool:
 			ok = false
 	exporter._rm_rf(out_dir)
 	return ok
+
+
+func _test_resolve_game_logo_path() -> bool:
+	if not _assert(Exporter.resolve_game_logo_path("") == "", "empty logo should resolve to default"):
+		return false
+	if not _assert(Exporter.resolve_game_logo_path(Exporter.DEFAULT_GAME_LOGO) == "", "default logo path should resolve to default"):
+		return false
+	if not _assert(Exporter.resolve_game_logo_path("res://custom_logo.png") == "res://custom_logo.png", "custom path should pass through"):
+		return false
+	var uid := ResourceUID.create_id()
+	ResourceUID.add_id(uid, "res://custom_uid_logo.png")
+	var uid_text := ResourceUID.id_to_text(uid)
+	var resolved := Exporter.resolve_game_logo_path(uid_text)
+	ResourceUID.remove_id(uid)
+	if not _assert(resolved == "res://custom_uid_logo.png", "valid uid:// should resolve to res:// path, got: %s" % resolved):
+		return false
+	var default_uid := ResourceUID.create_id()
+	ResourceUID.add_id(default_uid, Exporter.DEFAULT_GAME_LOGO)
+	var default_resolved := Exporter.resolve_game_logo_path(ResourceUID.id_to_text(default_uid))
+	ResourceUID.remove_id(default_uid)
+	if not _assert(default_resolved == "", "uid pointing to default logo should resolve to empty, got: %s" % default_resolved):
+		return false
+	if not _assert(Exporter.resolve_game_logo_path("uid://nonexistent_test_uid") == "uid://nonexistent_test_uid", "unknown uid should remain unresolved"):
+		return false
+	return true

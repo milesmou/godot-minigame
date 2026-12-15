@@ -703,6 +703,19 @@ func export_mini_game_with_pack(
 	return result
 
 
+static func resolve_game_logo_path(logo_path: String) -> String:
+	var trimmed := logo_path.strip_edges()
+	if trimmed.is_empty() or trimmed == DEFAULT_GAME_LOGO:
+		return ""
+	if trimmed.begins_with("uid://"):
+		var uid := ResourceUID.text_to_id(trimmed)
+		if uid != ResourceUID.INVALID_ID and ResourceUID.has_id(uid):
+			var resolved := ResourceUID.get_id_path(uid)
+			return "" if resolved == DEFAULT_GAME_LOGO else resolved
+		return trimmed
+	return trimmed
+
+
 func _export_mini_game_with_pack_impl(
 	platform: String,
 	appid: String,
@@ -744,8 +757,9 @@ func _export_mini_game_with_pack_impl(
 	var output_path := str(output_check.path)
 
 	var logo_data := PackedByteArray()
-	if show_game_logo and not game_logo_path.is_empty() and game_logo_path != DEFAULT_GAME_LOGO:
-		logo_data = FileAccess.get_file_as_bytes(game_logo_path)
+	var resolved_logo := resolve_game_logo_path(game_logo_path)
+	if show_game_logo and not resolved_logo.is_empty():
+		logo_data = FileAccess.get_file_as_bytes(resolved_logo)
 		if logo_data.is_empty() or Image.new().load_png_from_buffer(logo_data) != OK:
 			_log("[color=red]无法读取游戏 Logo，请重新选择有效的 PNG 图片：%s[/color]" % game_logo_path)
 			return ERR_INVALID_DATA
@@ -936,8 +950,9 @@ func _export_mini_game_impl(
 	var output_path := str(output_check.path)
 
 	var logo_data := PackedByteArray()
-	if show_game_logo and not game_logo_path.is_empty() and game_logo_path != DEFAULT_GAME_LOGO:
-		logo_data = FileAccess.get_file_as_bytes(game_logo_path)
+	var resolved_logo := resolve_game_logo_path(game_logo_path)
+	if show_game_logo and not resolved_logo.is_empty():
+		logo_data = FileAccess.get_file_as_bytes(resolved_logo)
 		if logo_data.is_empty() or Image.new().load_png_from_buffer(logo_data) != OK:
 			_log("[color=red]无法读取游戏 Logo，请重新选择有效的 PNG 图片：%s[/color]" % game_logo_path)
 			return ERR_INVALID_DATA
