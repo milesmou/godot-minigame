@@ -14,8 +14,8 @@ const DOWNLOAD_TIMEOUT_SECONDS := 600.0
 const CATALOG_TIMEOUT_SECONDS := 30.0
 const GITHUB_PROXY_PREFIX := "https://gh-proxy.com/"
 const PROXY_TIMEOUT_SECONDS := 3.0
-const DEFAULT_REPOSITORY := "milesmou/godot-compile-config"
-const DEFAULT_RELEASE_TAG := "latest"
+const DEFAULT_REPOSITORY := "milesmou/godot-minigame"
+const DEFAULT_RELEASE_TAG := "templates"
 const DEFAULT_MANIFEST_ASSET := "templates.json"
 const REQUEST_HEADERS := ["User-Agent: godot-minigame"]
 

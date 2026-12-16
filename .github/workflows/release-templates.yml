@@ -1,0 +1,132 @@
+name: Release Minigame Templates
+
+on:
+  push:
+    tags: ['templates-v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan-templates:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
+      has_builds: ${{ steps.matrix.outputs.has_builds }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch existing templates release manifest and asset list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download templates --repo "$GITHUB_REPOSITORY" --pattern "templates.json" --output existing-templates.json || true
+          gh release view templates --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > existing-assets.txt || true
+      - id: matrix
+        run: |
+          value=$(python3 scripts/build_minigame_release.py matrix --versions all --existing existing-templates.json --existing-assets existing-assets.txt)
+          has_builds=$(python3 -c 'import json, sys; print("true" if json.loads(sys.argv[1])["include"] else "false")' "$value")
+          echo "value=$value" >> "$GITHUB_OUTPUT"
+          echo "has_builds=$has_builds" >> "$GITHUB_OUTPUT"
+
+  build-templates:
+    needs: plan-templates
+    if: needs.plan-templates.outputs.has_builds == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan-templates.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install SCons and build dependencies
+        run: python3 -m pip install scons zstandard
+      - name: Cache Emscripten SDK
+        id: cache-emsdk
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-linux-${{ matrix.sdk }}
+      - name: Install Emscripten SDK
+        if: steps.cache-emsdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "${{ matrix.sdk }}"
+          ~/emsdk/emsdk activate "${{ matrix.sdk }}"
+      - name: Build full-module Minigame template (${{ matrix.version }})
+        run: |
+          python3 scripts/build_minigame_release.py build \
+            --version "${{ matrix.version }}" \
+            --emsdk ~/emsdk \
+            --output dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minigame-template-${{ matrix.version }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish-templates:
+    needs: [plan-templates, build-templates]
+    if: always() && needs.plan-templates.result == 'success' && (needs.build-templates.result == 'success' || needs.build-templates.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        if: needs.plan-templates.outputs.has_builds == 'true'
+        with:
+          pattern: minigame-template-*
+          merge-multiple: true
+          path: built-templates
+      - name: Collect templates and publish templates release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release-assets built-templates
+          gh release download templates --repo "$GITHUB_REPOSITORY" --pattern "templates.json" --output existing-templates.json || true
+
+          while IFS=$'\t' read -r src_tag asset; do
+            [ -n "$src_tag" ] && [ -n "$asset" ] || continue
+            echo "Reusing $asset from $src_tag"
+            gh release download "$src_tag" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir release-assets --clobber
+          done < <(python3 scripts/build_minigame_release.py reused --existing existing-templates.json --meta-dir built-templates)
+
+          shopt -s nullglob
+          for z in built-templates/*.zip; do
+            cp "$z" release-assets/
+          done
+
+          python3 scripts/build_minigame_release.py manifest \
+            --repo "$GITHUB_REPOSITORY" \
+            --release-tag "templates" \
+            --existing existing-templates.json \
+            --meta-dir built-templates \
+            --output release-assets/templates.json
+
+          if gh release view templates --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload templates release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create templates release-assets/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Minigame Prebuilt Templates" \
+              --notes "Prebuilt full-module Godot Minigame engine templates and templates.json manifest." \
+              --latest=false
+          fi

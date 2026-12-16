@@ -217,7 +217,7 @@ func _has_valid_export_configuration(preset: EditorExportPreset, _debug: bool) -
 			missing_templates = true
 			if source_mode == "default":
 				errors.append(
-					"未安装当前编辑器 (%s) 的默认全模块模板。请在「项目 → 工具 → 下载当前版本 Minigame 默认模板」从 godot-compile-config Release 获取，或将 template/source 切换为 external 使用自建模板。"
+					"未安装当前编辑器 (%s) 的默认全模块模板。请在「项目 → 工具 → 下载当前版本 Minigame 默认模板」从 godot-minigame Release 获取，或将 template/source 切换为 external 使用自建模板。"
 					% Exporter.get_godot_version_key()
 				)
 			else:
