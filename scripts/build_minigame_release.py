@@ -48,9 +48,9 @@ def scons_build_flags(profile: dict) -> list[str]:
     return flags
 
 
-def asset_filename(version: str, sdk: str) -> str:
+def asset_filename(version: str, sdk: str = "") -> str:
     tag = godot_tag(version)
-    return f"godot_minigame_template_{tag}_emsdk-{sdk}_2d-full_release_abi-1_r{REVISION}.zip"
+    return f"godot_minigame_template_{tag}_full_release.zip"
 
 
 def build_params_hash(profile: dict, version: str) -> str:
@@ -61,7 +61,7 @@ def build_params_hash(profile: dict, version: str) -> str:
         "godotCommit": spec["commit"],
         "editorCommits": sorted(spec.get("editorCommits", [])),
         "emscriptenVersion": sdk,
-        "profile": "2d_full",
+        "profile": "full",
         "target": "release",
         "templateRevision": REVISION,
         "bridgeAbi": 1,
@@ -254,7 +254,7 @@ def cmd_build(args: argparse.Namespace) -> None:
             "godotCommit": spec["commit"],
             "editorCommits": spec.get("editorCommits", []),
             "emscriptenVersion": sdk,
-            "profile": "2d_full",
+            "profile": "full",
             "target": "release",
             "templateRevision": REVISION,
             "buildParamsHash": build_params_hash(profile, version),

@@ -123,6 +123,14 @@ jobs:
 
           if gh release view templates --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload templates release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+            # Remove stale assets no longer referenced in release-assets/
+            while IFS= read -r existing_asset; do
+              [ -n "$existing_asset" ] || continue
+              if [ ! -f "release-assets/$existing_asset" ]; then
+                echo "Deleting obsolete asset: $existing_asset"
+                gh release delete-asset templates "$existing_asset" --repo "$GITHUB_REPOSITORY" --yes || true
+              fi
+            done < <(gh release view templates --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           else
             gh release create templates release-assets/* \
               --repo "$GITHUB_REPOSITORY" \
