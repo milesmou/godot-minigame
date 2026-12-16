@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MINIGAME_CONFIG = ROOT / "scripts" / "minigame_templates.json"
 PACK_SCRIPT = ROOT / "scripts" / "package_minigame.cjs"
-REVISION = 3
+REVISION = 4
 WASM_OPT_FLAGS = [
     "--all-features",
     "--disable-simd",
@@ -65,6 +65,7 @@ def build_params_hash(profile: dict, version: str) -> str:
         "target": "release",
         "templateRevision": REVISION,
         "bridgeAbi": 1,
+        "bundleFormat": "version_txt_3files",
         "sconsFlags": scons_build_flags(profile),
         "wasmOptFlags": WASM_OPT_FLAGS,
         "packScriptSha256": sha256_file(PACK_SCRIPT),
@@ -95,6 +96,15 @@ def sha256_file(path: Path) -> str:
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_bundle(js_path: Path, wasm_path: Path) -> str:
+    h = hashlib.sha256()
+    for path in (js_path, wasm_path):
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
     return h.hexdigest()
 
 
@@ -228,34 +238,15 @@ def cmd_build(args: argparse.Namespace) -> None:
         subprocess.run(["node", str(PACK_SCRIPT), str(stage)], check=True)
 
         m_version = manifest_version(version)
-        godot_info = {"version": m_version, "commit": spec["commit"]}
-        if spec.get("editorCommits"):
-            godot_info["editorCommits"] = spec["editorCommits"]
-
-        template_manifest = {
-            "schema": 1,
-            "godot": godot_info,
-            "emscriptenVersion": sdk,
-            "profile": "2d_full",
-            "target": "release",
-            "revision": REVISION,
-            "bridgeAbi": 1,
-            "features": {"simd": False, "threads": False, "wasmExceptions": False},
-            "artifacts": {
-                "godot.js": {"sha256": sha256_file(stage / "godot.js")},
-                "godot.wasm.br": {"sha256": sha256_file(stage / "godot.wasm.br")},
-            },
-        }
-        (stage / "template.json").write_text(
-            json.dumps(template_manifest, indent=2) + "\n", encoding="utf-8"
+        bundle_sha = sha256_bundle(stage / "godot.js", stage / "godot.wasm.br")
+        (stage / "version.txt").write_text(
+            f"{m_version} {spec['commit']} {bundle_sha}\n", encoding="utf-8"
         )
-        (stage / "version.txt").write_text(m_version + "\n", encoding="utf-8")
-        shutil.copyfile(source_dir / "COPYRIGHT.txt", stage / "GODOT_COPYRIGHT.txt")
 
         asset_name = asset_filename(version, sdk)
         asset_path = out_dir / asset_name
         with zipfile.ZipFile(asset_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for member in ("godot.js", "godot.wasm.br", "version.txt", "template.json", "GODOT_COPYRIGHT.txt"):
+            for member in ("godot.js", "godot.wasm.br", "version.txt"):
                 zf.write(stage / member, arcname=member)
 
         entry = {
