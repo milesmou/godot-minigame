@@ -30,3 +30,8 @@ Thumbs.db
 # addons/godot-minigame/editor/engine/godot.wasm.br
 
 .env.local
+
+# Python bytecode cache
+__pycache__/
+*.pyc
+
