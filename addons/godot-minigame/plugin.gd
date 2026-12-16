@@ -87,7 +87,7 @@ func _on_download_default_template() -> void:
 		_downloading_template = false
 		_show_notice(
 			"下载 Minigame 默认模板失败",
-			"%s\n\n也可以先用 godot-engine-template-builder 构建模板，然后在导出预设中将 template/source 切换为 external 并选择 ZIP。" % downloader.last_error,
+			"%s\n\n也可以先用 godot-compile-config 生成编译参数并自建模板，然后在导出预设中将 template/source 切换为 external 并选择 ZIP。" % downloader.last_error,
 		)
 		return
 
@@ -96,7 +96,7 @@ func _on_download_default_template() -> void:
 		_downloading_template = false
 		_show_notice(
 			"未找到匹配的默认模板",
-			"默认模板源中暂无与当前编辑器 (%s / %s) 匹配的全模块模板。\n\n你可以使用 godot-engine-template-builder 构建该版本模板，并在导出预设中将 template/source 切换为 external。" % [
+			"默认模板源中暂无与当前编辑器 (%s / %s) 匹配的全模块模板。\n\n你可以使用 godot-compile-config 生成该版本的编译参数并自建模板，并在导出预设中将 template/source 切换为 external。" % [
 				editor_version,
 				editor_commit.left(12),
 			],
