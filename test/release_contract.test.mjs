@@ -8,7 +8,11 @@ const read = (relativePath) => fs.readFileSync(path.join(projectRoot, relativePa
 
 const pluginConfig = read("addons/godot-minigame/plugin.cfg");
 const supportMatrix = JSON.parse(read("support-matrix.json"));
-const engineTemplate = JSON.parse(read("addons/godot-minigame/editor/engine/template.json"));
+const engineVersionLine = read("addons/godot-minigame/editor/engine/version.txt").trim();
+const [bundledVersion, bundledCommit, bundledSha] = engineVersionLine.split(" ");
+assert.match(bundledVersion, /^\d+\.\d+\.\d+\.[A-Za-z0-9]+$/, "bundled engine/version.txt must start with exact 4-part version");
+assert.match(bundledCommit, /^[0-9a-f]{40}$/, "bundled engine/version.txt must include 40-char lowercase commit");
+assert.match(bundledSha, /^[0-9a-f]{64}$/, "bundled engine/version.txt must include 64-char lowercase sha256");
 const pluginVersion = pluginConfig.match(/^version="([^"]+)"$/m)?.[1];
 
 assert.ok(pluginVersion, "plugin.cfg must declare a version");
@@ -75,14 +79,10 @@ assert.equal(
 );
 const bundledCertification = supportMatrix.certified.find(
   (target) => target.template.source === "bundled"
-    && target.godotVersion === engineTemplate.godot.version
-    && target.godotCommit === engineTemplate.godot.commit,
+    && target.godotVersion === bundledVersion
+    && target.godotCommit === bundledCommit,
 );
 assert.ok(bundledCertification, "bundled engine identity must be certified");
-assert.equal(engineTemplate.emscriptenVersion, bundledCertification.emscriptenVersion);
-assert.equal(engineTemplate.revision, bundledCertification.templateRevision);
-assert.equal(engineTemplate.profile, bundledCertification.profile);
-assert.equal(engineTemplate.target, bundledCertification.target);
 
 const runtimeSource = read("addons/godot-minigame/editor/templates/common/js/platform_runtime.js");
 const sdkSource = read("addons/godot-minigame/editor/templates/common/js/libs/sdk.js");
@@ -98,9 +98,7 @@ assert.ok(Number.isInteger(runtimeAbi) && runtimeAbi > 0, "runtime Bridge ABI mu
 assert.equal(runtimeAbi, supportMatrix.bridgeAbi, "runtime and support matrix Bridge ABI must match");
 assert.equal(gdAbi, runtimeAbi, "GDScript consumer and JavaScript Bridge ABI must match");
 assert.equal(templateAbi, runtimeAbi, "template contract and runtime Bridge ABI must match");
-assert.equal(engineTemplate.bridgeAbi, runtimeAbi, "bundled template and runtime Bridge ABI must match");
 assert.equal(templateSchema, supportMatrix.templateSchema, "runtime and support matrix template schemas must match");
-assert.equal(engineTemplate.schema, templateSchema, "bundled template schema must match the runtime contract");
 assert.equal(outputManifestSchema, supportMatrix.outputManifestSchema, "runtime and support matrix output manifest schemas must match");
 const expectedBridgeGlobal = `godotMiniGameBridgeV${runtimeAbi}`;
 assert.equal(
@@ -148,9 +146,9 @@ for (const [platform, expected] of [
 }
 
 const buildWorkflow = read(".github/workflows/build-template.yml");
-const templateBuildScript = read("addons/godot-minigame/editor/build-tools/build_wasm_template.sh");
-const verifier = read("addons/godot-minigame/editor/build-tools/verify_wasm_template.sh");
-const bridgeVerifier = read("addons/godot-minigame/editor/build-tools/verify_wasm_bridge.cjs");
+const templateBuildScript = read("addons/godot-minigame/editor/build_tools/build_wasm_template.sh");
+const verifier = read("addons/godot-minigame/editor/build_tools/verify_wasm_template.sh");
+const bridgeVerifier = read("addons/godot-minigame/editor/build_tools/verify_wasm_bridge.cjs");
 for (const requiredFlag of [
   "wasm_simd=no",
   "threads=no",
@@ -194,7 +192,6 @@ for (const source of [buildWorkflow, templateBuildScript]) {
     source.includes("godot.web.template_release.wasm32*.zip"),
     "templates must take godot.js from Godot's packaged web template, not the raw Emscripten module",
   );
-  assert.ok(source.includes("editorCommits"), "templates must be able to list official editor commits");
 }
 assert.ok(
   buildWorkflow.includes("--latest=false"),
@@ -303,15 +300,11 @@ assert.ok(
 
 assert.ok(templateBuildScript.includes("status --porcelain --untracked-files=all"));
 assert.ok(templateBuildScript.includes("Expected exactly one packaged web template archive"));
-assert.ok(templateBuildScript.includes("GODOT_COPYRIGHT.txt"));
 assert.ok(!templateBuildScript.includes("head -1"), "local builds must reject stale ambiguous artifacts");
 
 for (const requiredContract of [
-  "EXPECTED_BRIDGE_ABI",
-  "EXPECTED_TEMPLATE_SCHEMA",
-  ".emscriptenVersion",
-  ".revision",
-  "GODOT_COPYRIGHT.txt",
+  "version.txt",
+  "sha256_bundle",
   "GodotJSWrapper",
   "WebAssembly.Module.imports",
   "godot_js_wrapper_interface_get",

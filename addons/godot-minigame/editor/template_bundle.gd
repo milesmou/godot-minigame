@@ -2,12 +2,15 @@
 extends RefCounted
 ## A validated, indivisible Godot JavaScript/WASM engine template.
 ##
-## Both engine files are resolved from one directory and one manifest.  This
-## prevents the old exporter behaviour where godot.js and godot.wasm.br could
-## silently come from different template sources.
+## A template bundle directory contains exactly three files:
+## - godot.js
+## - godot.wasm.br
+## - version.txt  ("<godot_version> <godot_commit> <sha256>\n")
+##
+## The sha256 is the lowercase 64-char SHA-256 of the concatenated bytes of
+## godot.js followed by godot.wasm.br.
 
-const MANIFEST_FILE := "template.json"
-const COPYRIGHT_FILE := "GODOT_COPYRIGHT.txt"
+const VERSION_FILE := "version.txt"
 const SCHEMA_VERSION := 1
 const BRIDGE_ABI := 1
 const PROFILE := "2d_full"
@@ -18,19 +21,15 @@ static var _emscripten_compare_regex: RegEx
 
 var source: String = "none"
 var root_dir: String = ""
-var manifest_path: String = ""
+var version_path: String = ""
 var manifest: Dictionary = {}
 var godot_version: String = ""
 var godot_commit: String = ""
-## Commits reported by official editor builds of this exact release when they
-## differ from the source commit the template was built from.
-var editor_commits := PackedStringArray()
+var bundle_sha256: String = ""
 var emscripten_version: String = ""
 var javascript_path: String = ""
 var wasm_path: String = ""
 var wasm_encoding: String = ""
-var _expected_js_hash: String = ""
-var _expected_wasm_hash: String = ""
 var commit_verified := false
 var valid := false
 var error: String = ""
@@ -68,9 +67,16 @@ static func normalize_commit(value: String) -> String:
 	return text if text.length() >= 7 else ""
 
 
-## Emscripten releases are normally numeric triples (for example 4.0.3).
-## A release suffix is accepted for reproducible development toolchains, but
-## the whole value must be path-safe and match the release manifest contract.
+static func normalize_sha256(value: String) -> String:
+	var text := value.strip_edges().to_lower()
+	if text.length() != 64:
+		return ""
+	for character in text:
+		if "0123456789abcdef".find(str(character)) == -1:
+			return ""
+	return text
+
+
 static func normalize_emscripten_version(value: String) -> String:
 	if _emscripten_version_regex == null:
 		_emscripten_version_regex = RegEx.new()
@@ -92,9 +98,6 @@ static func commits_match(template_commit: String, editor_commit: String) -> boo
 	return template_key.begins_with(editor_key)
 
 
-## Orders exact Emscripten identities for deterministic template selection.
-## Numeric release components win first; a final release wins over a suffix,
-## then suffixes use a stable lexical order.
 static func compare_emscripten_versions(left: String, right: String) -> int:
 	var left_value := normalize_emscripten_version(left)
 	var right_value := normalize_emscripten_version(right)
@@ -125,47 +128,82 @@ static func compare_emscripten_versions(left: String, right: String) -> int:
 	return 1 if left_suffix > right_suffix else -1
 
 
-static func build_manifest(
-	root: String,
-	version: String,
-	commit: String,
-	emscripten_version: String,
-	revision: int = 1,
-) -> Dictionary:
-	var js_path := root.path_join("godot.js")
-	var br_path := root.path_join("godot.wasm.br")
-	if not FileAccess.file_exists(js_path) or not FileAccess.file_exists(br_path):
+## Computes the combined SHA-256 of godot.js bytes followed by godot.wasm.br bytes.
+static func compute_bundle_sha256(js_path: String, wasm_path: String) -> String:
+	if not FileAccess.file_exists(js_path) or not FileAccess.file_exists(wasm_path):
+		return ""
+	var ctx := HashingContext.new()
+	if ctx.start(HashingContext.HASH_SHA256) != OK:
+		return ""
+	for path in [js_path, wasm_path]:
+		var file := FileAccess.open(path, FileAccess.READ)
+		if not file:
+			return ""
+		var chunk_size := 1024 * 1024
+		while file.get_position() < file.get_length():
+			var remaining := file.get_length() - file.get_position()
+			var chunk := file.get_buffer(mini(chunk_size, remaining))
+			if chunk.is_empty():
+				file.close()
+				return ""
+			if ctx.update(chunk) != OK:
+				file.close()
+				return ""
+		var err := file.get_error()
+		file.close()
+		if err != OK and err != ERR_FILE_EOF:
+			return ""
+	return ctx.finish().hex_encode().to_lower()
+
+
+## Parses version.txt in the exact three-token space-separated format:
+##   <godot_version> <godot_commit> <sha256>
+static func parse_version_file(text: String) -> Dictionary:
+	var stripped := text.strip_edges()
+	if stripped.is_empty() or stripped.find("\n") != -1 or stripped.find("\r") != -1:
+		return {}
+	var tokens := stripped.split(" ", false)
+	if tokens.size() != 3:
+		return {}
+	var version := normalize_version(tokens[0])
+	var commit := normalize_commit(tokens[1])
+	var sha256 := normalize_sha256(tokens[2])
+	if version.is_empty() or commit.length() != 40 or sha256.is_empty():
 		return {}
 	return {
-		"schema": SCHEMA_VERSION,
-		"godot": {
-			"version": normalize_version(version),
-			"commit": normalize_commit(commit),
-		},
-		"emscriptenVersion": normalize_emscripten_version(emscripten_version),
-		"profile": PROFILE,
-		"target": TARGET,
-		"revision": max(1, revision),
-		"bridgeAbi": BRIDGE_ABI,
-		"features": {
-			"simd": false,
-			"threads": false,
-			"wasmExceptions": false,
-		},
-		"artifacts": {
-			"godot.js": {"sha256": _sha256(js_path)},
-			"godot.wasm.br": {"sha256": _sha256(br_path)},
-		},
+		"version": version,
+		"commit": commit,
+		"sha256": sha256,
 	}
 
 
-static func write_manifest(path: String, value: Dictionary) -> Error:
-	if value.is_empty():
+static func format_version_file(version: String, commit: String, sha256: String) -> String:
+	var normalized_version := normalize_version(version)
+	var normalized_commit := normalize_commit(commit)
+	var normalized_sha := normalize_sha256(sha256)
+	if normalized_version.is_empty() or normalized_commit.length() != 40 or normalized_sha.is_empty():
+		return ""
+	return "%s %s %s\n" % [normalized_version, normalized_commit, normalized_sha]
+
+
+static func build_version_file(root: String, version: String, commit: String) -> String:
+	var js_path := root.path_join("godot.js")
+	var br_path := root.path_join("godot.wasm.br")
+	var sha := compute_bundle_sha256(js_path, br_path)
+	if sha.is_empty():
+		return ""
+	return format_version_file(version, commit, sha)
+
+
+static func write_version_file(
+	path: String, version: String, commit: String, sha256: String,
+) -> Error:
+	var content := format_version_file(version, commit, sha256)
+	if content.is_empty():
 		return ERR_INVALID_DATA
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if not file:
 		return FileAccess.get_open_error()
-	var content := JSON.stringify(value, "\t") + "\n"
 	file.store_string(content)
 	var write_error := file.get_error()
 	file.close()
@@ -190,23 +228,35 @@ static func load_from_directory(
 	var bundle := new()
 	bundle.source = source_name
 	bundle.root_dir = root.simplify_path()
-	bundle.manifest_path = bundle.root_dir.path_join(MANIFEST_FILE)
+	bundle.version_path = bundle.root_dir.path_join(VERSION_FILE)
 	bundle.priority = source_priority
 
-	if FileAccess.file_exists(bundle.manifest_path):
-		var manifest_file := FileAccess.open(bundle.manifest_path, FileAccess.READ)
-		if not manifest_file:
-			bundle.error = "Cannot read template manifest: %s" % bundle.manifest_path
-			return bundle
-		var parsed: Variant = JSON.parse_string(manifest_file.get_as_text())
-		manifest_file.close()
-		if not parsed is Dictionary:
-			bundle.error = "Invalid template manifest JSON: %s" % bundle.manifest_path
-			return bundle
-		bundle.manifest = parsed
-	else:
-		bundle.error = "Missing required template manifest: %s" % bundle.manifest_path
+	if not FileAccess.file_exists(bundle.version_path):
+		bundle.error = "Missing required %s: %s" % [VERSION_FILE, bundle.version_path]
 		return bundle
+
+	var raw_text := _read_text(bundle.version_path)
+	var parsed := parse_version_file(raw_text)
+	if parsed.is_empty():
+		bundle.error = "Invalid %s format (expected '<version> <commit> <sha256>'): %s" % [
+			VERSION_FILE, bundle.version_path,
+		]
+		return bundle
+
+	bundle.godot_version = str(parsed.version)
+	bundle.godot_commit = str(parsed.commit)
+	bundle.bundle_sha256 = str(parsed.sha256)
+	bundle.manifest = {
+		"schema": SCHEMA_VERSION,
+		"godot": {
+			"version": bundle.godot_version,
+			"commit": bundle.godot_commit,
+		},
+		"profile": PROFILE,
+		"target": TARGET,
+		"bridgeAbi": BRIDGE_ABI,
+		"sha256": bundle.bundle_sha256,
+	}
 
 	bundle._validate(editor_version, editor_commit, verify_hashes)
 	return bundle
@@ -217,9 +267,6 @@ static func select(
 	editor_version: String,
 	editor_commit: String = "",
 ):
-	# Validate lightweight manifest metadata first, sort candidates by exact
-	# selection precedence, then SHA-256 verify only until the first winner
-	# passes. This avoids hashing 6+ MB WASM files for lower-priority bundles.
 	var metadata_valid: Array = []
 	for candidate_value in candidates:
 		if not candidate_value is Dictionary:
@@ -235,18 +282,9 @@ static func select(
 		)
 		if not bundle.valid:
 			continue
-		# Store candidates carry the identity encoded in their directory path.
-		# Refuse manually moved or partially overwritten bundles whose manifest
-		# no longer agrees with that path.
 		if (
-			(candidate.has("godot_commit")
-				and bundle.godot_commit != str(candidate.godot_commit))
-			or (candidate.has("emscripten_version")
-				and bundle.emscripten_version != str(candidate.emscripten_version))
-			or (candidate.has("bridge_abi")
-				and int(bundle.manifest.get("bridgeAbi", 0)) != int(candidate.bridge_abi))
-			or (candidate.has("revision")
-				and int(bundle.manifest.get("revision", 0)) != int(candidate.revision))
+			candidate.has("godot_commit")
+			and bundle.godot_commit != str(candidate.godot_commit)
 		):
 			continue
 		metadata_valid.append(bundle)
@@ -254,10 +292,6 @@ static func select(
 	metadata_valid.sort_custom(func(a, b) -> bool:
 		if int(a.priority) != int(b.priority):
 			return int(a.priority) > int(b.priority)
-		var emscripten_order := compare_emscripten_versions(
-			a.emscripten_version, b.emscripten_version)
-		if emscripten_order != 0:
-			return emscripten_order > 0
 		return str(a.root_dir) < str(b.root_dir)
 	)
 	for bundle in metadata_valid:
@@ -270,10 +304,11 @@ func describe() -> Dictionary:
 	return {
 		"source": source,
 		"root_dir": root_dir,
-		"manifest_path": manifest_path,
+		"version_path": version_path,
 		"manifest": manifest.duplicate(true),
 		"godot_version": godot_version,
 		"godot_commit": godot_commit,
+		"bundle_sha256": bundle_sha256,
 		"emscripten_version": emscripten_version,
 		"javascript_path": javascript_path,
 		"wasm_path": wasm_path,
@@ -286,111 +321,24 @@ func describe() -> Dictionary:
 
 
 func _validate(editor_version: String, editor_commit: String, verify_hashes: bool = true) -> void:
-	if int(manifest.get("schema", 0)) != SCHEMA_VERSION:
-		error = "Unsupported template manifest schema"
-		return
-
-	var godot_value: Variant = manifest.get("godot", {})
-	if not godot_value is Dictionary:
-		error = "Template manifest has no Godot identity"
-		return
-	var godot: Dictionary = godot_value
-	godot_version = normalize_version(str(godot.get("version", "")))
-	if godot_version.is_empty():
-		error = "Template manifest has no exact Godot version"
-		return
 	var expected_version := normalize_version(editor_version)
 	if expected_version.is_empty() or godot_version != expected_version:
 		error = "Template Godot version %s does not match editor %s" % [godot_version, expected_version]
 		return
 
-	var raw_commit := str(godot.get("commit", "")).strip_edges()
-	godot_commit = normalize_commit(raw_commit)
-	if godot_commit.length() != 40:
-		error = "Template manifest requires the full 40-character Godot commit"
-		return
-	# Official release binaries can report a commit that is not the public tag
-	# commit. Accept such an editor only when the template lists that exact
-	# commit, recorded by reading the official build during certification.
-	var editor_commits_value: Variant = godot.get("editorCommits", [])
-	if not editor_commits_value is Array:
-		error = "Template editorCommits must be an array"
-		return
-	for value in editor_commits_value:
-		var listed := normalize_commit(str(value))
-		if listed.length() != 40:
-			error = "Template editorCommits requires full 40-character commits"
-			return
-		editor_commits.append(listed)
 	var expected_commit := normalize_commit(editor_commit)
-	var commit_accepted := commits_match(godot_commit, expected_commit)
-	for listed in editor_commits:
-		commit_accepted = commit_accepted or commits_match(listed, expected_commit)
-	if not commit_accepted:
+	if not commits_match(godot_commit, expected_commit):
 		error = "Template Godot commit %s does not match editor %s" % [godot_commit, expected_commit]
 		return
 	commit_verified = true
-
-	emscripten_version = normalize_emscripten_version(
-		str(manifest.get("emscriptenVersion", "")))
-	if emscripten_version.is_empty():
-		error = "Template manifest requires a valid Emscripten version"
-		return
-
-	if str(manifest.get("profile", "")) != PROFILE:
-		error = "Template profile must be %s" % PROFILE
-		return
-	if str(manifest.get("target", "")) != TARGET:
-		error = "Template target must be %s" % TARGET
-		return
-	if int(manifest.get("revision", 0)) < 1:
-		error = "Template revision must be positive"
-		return
-	if int(manifest.get("bridgeAbi", 0)) != BRIDGE_ABI:
-		error = "Template bridge ABI is incompatible"
-		return
-	var features_value: Variant = manifest.get("features", {})
-	if not features_value is Dictionary:
-		error = "Template features must be an object"
-		return
-	var features: Dictionary = features_value
-	if (
-		bool(features.get("simd", true))
-		or bool(features.get("threads", true))
-		or bool(features.get("wasmExceptions", true))
-	):
-		error = "Template enables unsupported WASM features"
-		return
-
-	var artifacts_value: Variant = manifest.get("artifacts", {})
-	if not artifacts_value is Dictionary:
-		error = "Template manifest artifacts must be an object"
-		return
-	var artifacts: Dictionary = artifacts_value
-	var js_entry := _entry(artifacts.get("godot.js"))
-	var wasm_entry := _entry(artifacts.get("godot.wasm.br"))
-	if js_entry.is_empty() or wasm_entry.is_empty():
-		error = "Template manifest must describe both JavaScript and WASM"
-		return
 
 	javascript_path = root_dir.path_join("godot.js")
 	wasm_path = root_dir.path_join("godot.wasm.br")
 	wasm_encoding = "br"
 	if not FileAccess.file_exists(javascript_path) or not FileAccess.file_exists(wasm_path):
-		error = "Template manifest references missing engine files"
-		return
-	var version_file := normalize_version(_read_text(root_dir.path_join("version.txt")))
-	if version_file != godot_version:
-		error = "template.json and version.txt disagree"
+		error = "Template directory is missing godot.js or godot.wasm.br"
 		return
 
-	var js_hash := str(js_entry.get("sha256", "")).to_lower()
-	var wasm_hash := str(wasm_entry.get("sha256", "")).to_lower()
-	if js_hash.length() != 64 or wasm_hash.length() != 64:
-		error = "Template manifest requires SHA-256 for both engine files"
-		return
-	_expected_js_hash = js_hash
-	_expected_wasm_hash = wasm_hash
 	if verify_hashes and not _verify_artifact_hashes():
 		return
 
@@ -399,21 +347,14 @@ func _validate(editor_version: String, editor_commit: String, verify_hashes: boo
 
 
 func _verify_artifact_hashes() -> bool:
-	if _sha256(javascript_path) != _expected_js_hash:
+	var actual := compute_bundle_sha256(javascript_path, wasm_path)
+	if actual.is_empty() or actual != bundle_sha256:
 		valid = false
-		error = "Template JavaScript SHA-256 mismatch"
-		return false
-	if _sha256(wasm_path) != _expected_wasm_hash:
-		valid = false
-		error = "Template WASM SHA-256 mismatch"
+		error = "Template bundle SHA-256 mismatch"
 		return false
 	valid = true
 	error = ""
 	return true
-
-
-static func _entry(value: Variant) -> Dictionary:
-	return value if value is Dictionary else {}
 
 
 static func _read_text(path: String) -> String:

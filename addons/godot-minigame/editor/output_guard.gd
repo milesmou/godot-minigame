@@ -300,18 +300,16 @@ static func _has_valid_metadata(manifest: Dictionary) -> bool:
 	var template: Dictionary = template_value
 	var godot_version := str(template.get("godot_version", ""))
 	var godot_commit := str(template.get("godot_commit", ""))
-	var emscripten_version := str(template.get("emscripten_version", ""))
+	var bundle_sha256 := str(template.get("sha256", ""))
 	var source_artifacts_value: Variant = template.get("source_artifacts", {})
 	if (
 		str(template.get("source", "")).is_empty()
 		or TemplateBundle.normalize_version(godot_version) != godot_version
 		or TemplateBundle.normalize_commit(godot_commit) != godot_commit
 		or godot_commit.length() != 40
-		or TemplateBundle.normalize_emscripten_version(emscripten_version)
-		!= emscripten_version
+		or not _is_sha256(bundle_sha256)
 		or not _is_integer(template.get("bridge_abi", 0))
 		or int(template.get("bridge_abi", 0)) != TemplateBundle.BRIDGE_ABI
-		or not _is_positive_integer(template.get("revision", 0))
 		or str(template.get("profile", "")) != TemplateBundle.PROFILE
 		or str(template.get("target", "")) != TemplateBundle.TARGET
 		or not source_artifacts_value is Dictionary

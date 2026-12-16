@@ -6,7 +6,7 @@ if [ "$#" -ne 1 ]; then
     exit 1
 fi
 
-for command_name in brotli jq node unzip wasm-validate xxd; do
+for command_name in brotli node unzip wasm-validate xxd; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         echo "Missing required validation command: $command_name" >&2
         exit 1
@@ -14,13 +14,6 @@ for command_name in brotli jq node unzip wasm-validate xxd; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-CONTRACT="${GODOT_MINIGAME_TEMPLATE_CONTRACT:-${SCRIPT_DIR}/../engine/template.json}"
-if [ ! -s "$CONTRACT" ]; then
-    echo "Missing template contract: $CONTRACT" >&2
-    exit 1
-fi
-EXPECTED_BRIDGE_ABI="$(jq -er '.bridgeAbi | select(type == "number" and . > 0 and (. % 1 == 0))' "$CONTRACT")"
-EXPECTED_TEMPLATE_SCHEMA="$(jq -er '(.templateSchema // .schema) | select(type == "number" and . > 0 and (. % 1 == 0))' "$CONTRACT")"
 
 INPUT_PATH="$1"
 TEMP_DIR="$(mktemp -d)"
@@ -38,13 +31,13 @@ if [ -n "$(find "$PACKAGE_DIR" -type l -print -quit)" ]; then
     exit 1
 fi
 EXPECTED_FILES="$(printf '%s\n' \
-    GODOT_COPYRIGHT.txt godot.js godot.wasm.br template.json version.txt | LC_ALL=C sort)"
+    godot.js godot.wasm.br version.txt | LC_ALL=C sort)"
 ACTUAL_FILES="$(
     cd "$PACKAGE_DIR"
     find . -type f -print | sed 's#^\./##' | LC_ALL=C sort
 )"
 if [ "$ACTUAL_FILES" != "$EXPECTED_FILES" ]; then
-    echo "Template bundle must contain exactly the five contract files" >&2
+    echo "Template bundle must contain exactly the three contract files: godot.js, godot.wasm.br, version.txt" >&2
     echo "Expected:" >&2
     printf '%s\n' "$EXPECTED_FILES" >&2
     echo "Actual:" >&2
@@ -52,60 +45,35 @@ if [ "$ACTUAL_FILES" != "$EXPECTED_FILES" ]; then
     exit 1
 fi
 
-for required in template.json version.txt godot.js godot.wasm.br GODOT_COPYRIGHT.txt; do
+for required in version.txt godot.js godot.wasm.br; do
     if [ ! -s "${PACKAGE_DIR}/${required}" ]; then
         echo "Template bundle is missing or has an empty $required" >&2
         exit 1
     fi
 done
 
-jq -e \
-    --argjson expected_schema "$EXPECTED_TEMPLATE_SCHEMA" \
-    --argjson expected_bridge_abi "$EXPECTED_BRIDGE_ABI" \
-    '
-      (.schema == $expected_schema) and
-      (.godot.version | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9A-Za-z]+$")) and
-      (.godot.commit | type == "string" and test("^[0-9a-fA-F]{40}$")) and
-      (.godot.editorCommits == null or (.godot.editorCommits | type == "array"
-        and all(.[]; type == "string" and test("^[0-9a-f]{40}$")))) and
-      (.emscriptenVersion | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+([.-][0-9A-Za-z][0-9A-Za-z.-]*)?$")) and
-      (.revision | type == "number" and . > 0 and (. % 1 == 0)) and
-      (.bridgeAbi == $expected_bridge_abi) and
-      (.profile == "2d_full") and
-      (.target == "release") and
-      (.features.simd == false) and
-      (.features.threads == false) and
-      (.features.wasmExceptions == false) and
-      (.artifacts["godot.js"].sha256 | type == "string" and test("^[0-9a-fA-F]{64}$")) and
-      (.artifacts["godot.wasm.br"].sha256 | type == "string" and test("^[0-9a-fA-F]{64}$"))
-    ' "${PACKAGE_DIR}/template.json" >/dev/null
-
-MANIFEST_VERSION="$(jq -r '.godot.version' "${PACKAGE_DIR}/template.json")"
-FILE_VERSION="$(
-    tr '-' '.' < "${PACKAGE_DIR}/version.txt" \
-        | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
-)"
-if [ "$MANIFEST_VERSION" != "$FILE_VERSION" ]; then
-    echo "template.json and version.txt disagree" >&2
+read -r FILE_VERSION FILE_COMMIT FILE_SHA EXTRA < "${PACKAGE_DIR}/version.txt" || true
+if [ -n "${EXTRA:-}" ] \
+    || ! [[ "${FILE_VERSION:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9A-Za-z]+$ ]] \
+    || ! [[ "${FILE_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]] \
+    || ! [[ "${FILE_SHA:-}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Invalid version.txt format (expected: <version> <40-char commit> <64-char sha256>)" >&2
     exit 1
 fi
 
-sha256_file() {
+sha256_bundle() {
     if command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$1" | cut -d' ' -f1
+        cat "$1" "$2" | shasum -a 256 | cut -d' ' -f1
     else
-        sha256sum "$1" | cut -d' ' -f1
+        cat "$1" "$2" | sha256sum | cut -d' ' -f1
     fi
 }
 
-for artifact in godot.js godot.wasm.br; do
-    expected="$(jq -r --arg artifact "$artifact" '.artifacts[$artifact].sha256' "${PACKAGE_DIR}/template.json")"
-    actual="$(sha256_file "${PACKAGE_DIR}/${artifact}")"
-    if [ "$expected" != "$actual" ]; then
-        echo "Checksum mismatch for $artifact" >&2
-        exit 1
-    fi
-done
+ACTUAL_SHA="$(sha256_bundle "${PACKAGE_DIR}/godot.js" "${PACKAGE_DIR}/godot.wasm.br")"
+if [ "$FILE_SHA" != "$ACTUAL_SHA" ]; then
+    echo "Checksum mismatch for godot.js + godot.wasm.br: expected $FILE_SHA, got $ACTUAL_SHA" >&2
+    exit 1
+fi
 
 node --check "${PACKAGE_DIR}/godot.js"
 brotli --decompress --force --output="${TEMP_DIR}/godot.wasm" "${PACKAGE_DIR}/godot.wasm.br"
@@ -119,4 +87,4 @@ wasm-validate --disable-simd "${TEMP_DIR}/godot.wasm"
 
 node "${SCRIPT_DIR}/verify_wasm_bridge.cjs" "${TEMP_DIR}/godot.wasm" "${PACKAGE_DIR}/godot.js"
 
-echo "Template bundle is valid: Godot $MANIFEST_VERSION, bridge ABI $EXPECTED_BRIDGE_ABI"
+echo "Template bundle is valid: Godot $FILE_VERSION ($FILE_COMMIT)"

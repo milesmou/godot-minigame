@@ -119,31 +119,16 @@ static func _template_store_destination(
 	store_root: String,
 	version: String,
 	commit: String,
-	emscripten_version: String,
-	profile: String,
-	target: String,
-	bridge_abi: int,
-	revision: int,
 ) -> String:
 	var version_key := TemplateBundle.normalize_version(version)
 	var commit_key := TemplateBundle.normalize_commit(commit)
-	var emscripten_key := TemplateBundle.normalize_emscripten_version(
-		emscripten_version)
 	if (
 		store_root.is_empty()
 		or version_key.is_empty()
 		or commit_key.length() != 40
-		or emscripten_key.is_empty()
-		or profile != TemplateBundle.PROFILE
-		or target != TemplateBundle.TARGET
-		or bridge_abi < 1
-		or revision < 1
 	):
 		return ""
-	return store_root.simplify_path().path_join(version_key).path_join(
-		commit_key).path_join("emsdk-%s" % emscripten_key).path_join(
-		profile).path_join(target).path_join("abi-%d" % bridge_abi).path_join(
-		"r%d" % revision)
+	return store_root.simplify_path().path_join(version_key).path_join(commit_key)
 
 
 static func get_template_store_dirs() -> PackedStringArray:
@@ -170,37 +155,12 @@ static func _versioned_store_candidates(version_root_override: String = "") -> A
 		if normalized_commit.length() != 40 or commit_dir != normalized_commit:
 			continue
 		var commit_root := version_root.path_join(commit_dir)
-		for emsdk_dir in DirAccess.get_directories_at(commit_root):
-			if not emsdk_dir.begins_with("emsdk-"):
-				continue
-			var emscripten_version := TemplateBundle.normalize_emscripten_version(
-				emsdk_dir.trim_prefix("emsdk-"))
-			if emscripten_version.is_empty() or emsdk_dir != "emsdk-" + emscripten_version:
-				continue
-			var release_root := commit_root.path_join(emsdk_dir).path_join(
-				TemplateBundle.PROFILE).path_join(TemplateBundle.TARGET).path_join(
-				"abi-%d" % TemplateBundle.BRIDGE_ABI)
-			if not DirAccess.dir_exists_absolute(release_root):
-				continue
-			for revision_dir in DirAccess.get_directories_at(release_root):
-				if not revision_dir.begins_with("r"):
-					continue
-				var revision_text := revision_dir.trim_prefix("r")
-				if (
-					not revision_text.is_valid_int()
-					or int(revision_text) < 1
-					or revision_dir != "r%d" % int(revision_text)
-				):
-					continue
-				candidates.append({
-					"source": "store",
-					"root": release_root.path_join(revision_dir),
-					"priority": 1000000 + mini(int(revision_text), 999999),
-					"godot_commit": normalized_commit,
-					"emscripten_version": emscripten_version,
-					"bridge_abi": TemplateBundle.BRIDGE_ABI,
-					"revision": int(revision_text),
-				})
+		candidates.append({
+			"source": "store",
+			"root": commit_root,
+			"priority": 1000001,
+			"godot_commit": normalized_commit,
+		})
 	return candidates
 
 
@@ -429,8 +389,7 @@ func _migrate_project_template(legacy: String, store: String) -> Error:
 		var staging := _make_sibling_temp_path(target, "template-migration")
 		err = DirAccess.make_dir_recursive_absolute(staging)
 		if err == OK:
-			for filename in ["godot.js", "godot.wasm.br", "version.txt",
-					TemplateBundle.MANIFEST_FILE, TemplateBundle.COPYRIGHT_FILE]:
+			for filename in ["godot.js", "godot.wasm.br", TemplateBundle.VERSION_FILE]:
 				err = DirAccess.copy_absolute(legacy.path_join(filename), staging.path_join(filename))
 				if err != OK:
 					break
@@ -460,81 +419,35 @@ func _import_template_zip_to_store(
 		return ERR_CANT_OPEN
 
 	var archive_files := reader.get_files()
-	var manifest_entry := ""
-	var found_js := ""
-	var found_wasm_br := ""
-	var found_version_file := ""
-	var found_copyright_file := ""
-	var incoming_manifest: Dictionary = {}
-	var zip_version := ""
-	var zip_commit := ""
-	var zip_emscripten_version := ""
-
+	var version_entry := ""
 	for entry in archive_files:
-		if entry.get_file() == TemplateBundle.MANIFEST_FILE:
-			manifest_entry = entry
+		if entry.get_file() == TemplateBundle.VERSION_FILE:
+			version_entry = entry
 			break
-	if manifest_entry.is_empty():
+	if version_entry.is_empty():
 		reader.close()
-		_log("[color=red]模板 ZIP 必须包含 template.json；v0.2 不再接受无法验证来源的旧模板[/color]")
+		_log("[color=red]模板 ZIP 必须包含 version.txt[/color]")
 		return ERR_INVALID_DATA
 
-	if not manifest_entry.is_empty():
-		var manifest_text := reader.read_file(manifest_entry).get_string_from_utf8()
-		var parsed: Variant = JSON.parse_string(manifest_text)
-		if not parsed is Dictionary:
-			reader.close()
-			_log("[color=red]ZIP 中的 template.json 无效[/color]")
-			return ERR_INVALID_DATA
-		incoming_manifest = parsed
-		var godot_value: Variant = incoming_manifest.get("godot", {})
-		if not godot_value is Dictionary:
-			reader.close()
-			_log("[color=red]模板 template.json 缺少 godot 身份[/color]")
-			return ERR_INVALID_DATA
-		var godot: Dictionary = godot_value
-		zip_version = str(godot.get("version", ""))
-		zip_commit = str(godot.get("commit", ""))
-		zip_emscripten_version = TemplateBundle.normalize_emscripten_version(
-			str(incoming_manifest.get("emscriptenVersion", "")))
-		if zip_emscripten_version.is_empty():
-			reader.close()
-			_log("[color=red]模板 template.json 缺少有效的 emscriptenVersion[/color]")
-			return ERR_INVALID_DATA
-		var artifacts_value: Variant = incoming_manifest.get("artifacts", {})
-		if not artifacts_value is Dictionary:
-			reader.close()
-			_log("[color=red]模板 template.json 缺少 artifacts[/color]")
-			return ERR_INVALID_DATA
-		var artifacts: Dictionary = artifacts_value
-		var js_value: Variant = artifacts.get("godot.js", {})
-		var wasm_value: Variant = artifacts.get("godot.wasm.br", {})
-		if not js_value is Dictionary or not wasm_value is Dictionary:
-			reader.close()
-			_log("[color=red]模板 template.json 必须同时描述 JavaScript 和 WASM[/color]")
-			return ERR_INVALID_DATA
-		var archive_root := manifest_entry.get_base_dir()
-		archive_root = "" if archive_root == "." else archive_root
-		found_js = "godot.js" if archive_root.is_empty() else archive_root.path_join("godot.js")
-		found_wasm_br = "godot.wasm.br" if archive_root.is_empty() else archive_root.path_join("godot.wasm.br")
-		found_version_file = "version.txt" if archive_root.is_empty() else archive_root.path_join("version.txt")
-		found_copyright_file = TemplateBundle.COPYRIGHT_FILE if archive_root.is_empty() else archive_root.path_join(TemplateBundle.COPYRIGHT_FILE)
-		if (
-			not archive_files.has(found_js)
-			or not archive_files.has(found_wasm_br)
-			or not archive_files.has(found_version_file)
-			or not archive_files.has(found_copyright_file)
-		):
-			reader.close()
-			_log("[color=red]template.json 同目录缺少引擎文件、version.txt 或 Godot 版权声明[/color]")
-			return ERR_FILE_NOT_FOUND
-		var declared_version := TemplateBundle.normalize_version(zip_version)
-		var file_version := TemplateBundle.normalize_version(
-			reader.read_file(found_version_file).get_string_from_utf8())
-		if declared_version.is_empty() or declared_version != file_version:
-			reader.close()
-			_log("[color=red]template.json 与 version.txt 版本不一致[/color]")
-			return ERR_INVALID_DATA
+	var version_text := reader.read_file(version_entry).get_string_from_utf8()
+	var parsed_version := TemplateBundle.parse_version_file(version_text)
+	if parsed_version.is_empty():
+		reader.close()
+		_log("[color=red]ZIP 中的 version.txt 格式无效（应为: <版本> <commit> <sha256>）[/color]")
+		return ERR_INVALID_DATA
+
+	var zip_version := str(parsed_version.version)
+	var zip_commit := str(parsed_version.commit)
+	var zip_sha256 := str(parsed_version.sha256)
+
+	var archive_root := version_entry.get_base_dir()
+	archive_root = "" if archive_root == "." else archive_root
+	var found_js := "godot.js" if archive_root.is_empty() else archive_root.path_join("godot.js")
+	var found_wasm_br := "godot.wasm.br" if archive_root.is_empty() else archive_root.path_join("godot.wasm.br")
+	if not archive_files.has(found_js) or not archive_files.has(found_wasm_br):
+		reader.close()
+		_log("[color=red]version.txt 同目录缺少 godot.js 或 godot.wasm.br[/color]")
+		return ERR_FILE_NOT_FOUND
 
 	var version_key := _version_key_from_string(zip_version)
 	var editor_key := get_godot_version_key()
@@ -549,29 +462,7 @@ func _import_template_zip_to_store(
 			return ERR_INVALID_DATA
 		_log("  [color=yellow]⚠ ZIP 版本 (%s) 与当前编辑器 (%s) 不匹配 — 按 ZIP 版本归档，需要切换编辑器版本才能使用[/color]" % [version_key, editor_key])
 
-	var normalized_commit := TemplateBundle.normalize_commit(zip_commit)
-	var revision := int(incoming_manifest.get("revision", 0))
-	var bridge_abi := int(incoming_manifest.get("bridgeAbi", 0))
-	if (
-		normalized_commit.length() != 40
-		or revision < 1
-		or str(incoming_manifest.get("profile", "")) != TemplateBundle.PROFILE
-		or str(incoming_manifest.get("target", "")) != TemplateBundle.TARGET
-		or bridge_abi != TemplateBundle.BRIDGE_ABI
-	):
-		reader.close()
-		_log("[color=red]template.json 的 commit、profile、target、ABI 或 revision 无效[/color]")
-		return ERR_INVALID_DATA
-	var store_dir := _template_store_destination(
-		store_root,
-		version_key,
-		normalized_commit,
-		zip_emscripten_version,
-		str(incoming_manifest.get("profile", "")),
-		str(incoming_manifest.get("target", "")),
-		bridge_abi,
-		revision,
-	)
+	var store_dir := _template_store_destination(store_root, version_key, zip_commit)
 	if store_dir.is_empty():
 		reader.close()
 		return ERR_INVALID_DATA
@@ -606,27 +497,17 @@ func _import_template_zip_to_store(
 		return ERR_CANT_CREATE if write_err == OK else write_err
 	_log("  提取 godot.wasm.br (%.1f MB)" % [br_data.size() / 1048576.0])
 
-	var copyright_data := reader.read_file(found_copyright_file)
-	write_err = _write_buffer(
-		staging_dir.path_join(TemplateBundle.COPYRIGHT_FILE), copyright_data)
-	if write_err != OK or copyright_data.is_empty():
-		reader.close()
-		_rm_rf(staging_dir)
-		_log("[color=red]无法提取有效的 Godot 版权声明[/color]")
-		return ERR_CANT_CREATE if write_err == OK else write_err
-
 	reader.close()
 
-	write_err = _write_text(staging_dir.path_join("version.txt"), version_key + "\n")
+	write_err = TemplateBundle.write_version_file(
+		staging_dir.path_join(TemplateBundle.VERSION_FILE),
+		version_key,
+		zip_commit,
+		zip_sha256,
+	)
 	if write_err != OK:
 		_rm_rf(staging_dir)
-		return write_err
-
-	write_err = TemplateBundle.write_manifest(
-		staging_dir.path_join(TemplateBundle.MANIFEST_FILE), incoming_manifest)
-	if write_err != OK:
-		_rm_rf(staging_dir)
-		_log("[color=red]无法写入模板 manifest[/color]")
+		_log("[color=red]无法写入 version.txt[/color]")
 		return write_err
 
 	var imported_bundle = TemplateBundle.load_from_directory(
@@ -1203,9 +1084,6 @@ func _write_output_manifest(
 		required_files.append(path)
 	if FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE)):
 		required_files.append(OutputGuard.PROJECT_IGNORE_FILE)
-	var source_artifacts: Variant = bundle.manifest.get("artifacts", {})
-	if not source_artifacts is Dictionary:
-		return ERR_INVALID_DATA
 	var output_artifacts := {}
 	for relative_path in required_files:
 		if relative_path == OUTPUT_MANIFEST:
@@ -1221,13 +1099,18 @@ func _write_output_manifest(
 		if metadata.is_empty():
 			return ERR_FILE_NOT_FOUND
 		output_artifacts[relative_path] = metadata
-	var source_wasm: Variant = source_artifacts.get("godot.wasm.br", {})
+	var source_wasm_sha := FileAccess.get_sha256(bundle.wasm_path).to_lower()
 	if (
-		not source_wasm is Dictionary
-		or str(source_wasm.get("sha256", "")).to_lower()
+		source_wasm_sha.length() != 64
+		or source_wasm_sha
 		!= str(output_artifacts["engine/godot.wasm.br"].get("sha256", "")).to_lower()
 	):
 		return ERR_FILE_CORRUPT
+	var source_js_sha := FileAccess.get_sha256(bundle.javascript_path).to_lower()
+	var source_artifacts := {
+		"godot.js": {"sha256": source_js_sha},
+		"godot.wasm.br": {"sha256": source_wasm_sha},
+	}
 	var value := {
 		"schema_version": OutputGuard.SCHEMA_VERSION,
 		"tool": "godot_mini_game",
@@ -1248,12 +1131,11 @@ func _write_output_manifest(
 			"source": bundle.source,
 			"godot_version": bundle.godot_version,
 			"godot_commit": bundle.godot_commit,
-			"emscripten_version": bundle.emscripten_version,
-			"bridge_abi": int(bundle.manifest.get("bridgeAbi", 0)),
-			"revision": int(bundle.manifest.get("revision", 0)),
-			"profile": str(bundle.manifest.get("profile", "")),
-			"target": str(bundle.manifest.get("target", "")),
-			"source_artifacts": source_artifacts.duplicate(true),
+			"sha256": bundle.bundle_sha256,
+			"bridge_abi": TemplateBundle.BRIDGE_ABI,
+			"profile": TemplateBundle.PROFILE,
+			"target": TemplateBundle.TARGET,
+			"source_artifacts": source_artifacts,
 		},
 	}
 	return _write_text(
@@ -1306,10 +1188,8 @@ func _validate_output_manifest(
 		TemplateBundle.normalize_version(str(template.get("godot_version", ""))).is_empty()
 		or TemplateBundle.normalize_commit(
 			str(template.get("godot_commit", ""))).length() != 40
-		or TemplateBundle.normalize_emscripten_version(
-			str(template.get("emscripten_version", ""))).is_empty()
+		or TemplateBundle.normalize_sha256(str(template.get("sha256", ""))).is_empty()
 		or int(template.get("bridge_abi", 0)) != TemplateBundle.BRIDGE_ABI
-		or int(template.get("revision", 0)) < 1
 		or str(template.get("profile", "")) != TemplateBundle.PROFILE
 		or str(template.get("target", "")) != TemplateBundle.TARGET
 	):
@@ -2150,27 +2030,15 @@ func _obtain_engine_files(
 	if not bundle or not bundle.valid:
 		_log("[color=red]引擎模板束无效[/color]")
 		return ERR_INVALID_DATA
-	var artifacts_value: Variant = bundle.manifest.get("artifacts", {})
-	if not artifacts_value is Dictionary:
-		return ERR_INVALID_DATA
-	var artifacts: Dictionary = artifacts_value
-	var js_entry: Variant = artifacts.get("godot.js", {})
-	var wasm_entry: Variant = artifacts.get("godot.wasm.br", {})
-	if not js_entry is Dictionary or not wasm_entry is Dictionary:
-		return ERR_INVALID_DATA
-	var expected_js_hash := str(js_entry.get("sha256", "")).to_lower()
-	var expected_wasm_hash := str(wasm_entry.get("sha256", "")).to_lower()
 	var js_dst := output_dir.path_join("js/libs/godot.js")
 	var wasm_dst := output_dir.path_join("engine/godot.wasm.br")
 	var js_copy := _copy_file_with_sha256(bundle.javascript_path, js_dst)
 	var err: Error = int(js_copy.get("error", ERR_CANT_CREATE))
-	if err == OK and str(js_copy.get("sha256", "")) != expected_js_hash:
-		err = ERR_FILE_CORRUPT
 	var wasm_copy := {}
 	if err == OK:
 		wasm_copy = _copy_file_with_sha256(bundle.wasm_path, wasm_dst)
 		err = int(wasm_copy.get("error", ERR_CANT_CREATE))
-	if err == OK and str(wasm_copy.get("sha256", "")) != expected_wasm_hash:
+	if err == OK and TemplateBundle.compute_bundle_sha256(js_dst, wasm_dst) != bundle.bundle_sha256:
 		err = ERR_FILE_CORRUPT
 	if err != OK:
 		_log("[color=red]复制引擎模板束失败: %s[/color]" % error_string(err))

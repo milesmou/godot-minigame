@@ -4,7 +4,6 @@ const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bund
 const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
 const COMMIT_A := "abcdef1234567890abcdef1234567890abcdef12"
 const COMMIT_B := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-const EMSCRIPTEN_A := "4.0.3"
 
 var _failed := false
 var _root := OS.get_temp_dir().path_join(
@@ -44,21 +43,15 @@ func _read_bytes(path: String) -> PackedByteArray:
 
 
 func _pack_bundle(zip_path: String, bundle_root: String) -> void:
-	_write(
-		bundle_root.path_join(TemplateBundle.COPYRIGHT_FILE),
-		"Godot Engine test copyright fixture\n",
-	)
 	var packer := ZIPPacker.new()
 	var err := packer.open(zip_path)
 	_assert_true(err == OK, "fixture ZIP should open for writing")
 	if err != OK:
 		return
 	for file_name in [
-		TemplateBundle.MANIFEST_FILE,
-		"version.txt",
+		TemplateBundle.VERSION_FILE,
 		"godot.js",
 		"godot.wasm.br",
-		TemplateBundle.COPYRIGHT_FILE,
 	]:
 		err = packer.start_file(file_name)
 		_assert_true(err == OK, "fixture ZIP entry should start: %s" % file_name)
@@ -78,21 +71,19 @@ func _make_bundle(
 	path: String,
 	version: String,
 	commit: String,
-	emscripten_version: String = EMSCRIPTEN_A,
-) -> Dictionary:
+) -> String:
 	_assert_true(not path.is_empty(), "bundle fixture path must not be empty")
 	if path.is_empty():
-		return {}
+		return ""
 	DirAccess.make_dir_recursive_absolute(path)
 	_write(path.path_join("godot.js"), "var Engine = {};\n")
 	_write(path.path_join("godot.wasm.br"), "brotli-fixture\n")
-	_write(path.path_join("version.txt"), TemplateBundle.normalize_version(version) + "\n")
-	var manifest := TemplateBundle.build_manifest(
-		path, version, commit, emscripten_version)
-	var err := TemplateBundle.write_manifest(
-		path.path_join(TemplateBundle.MANIFEST_FILE), manifest)
-	_assert_true(err == OK, "fixture template.json should be writable")
-	return manifest
+	var sha := TemplateBundle.compute_bundle_sha256(
+		path.path_join("godot.js"), path.path_join("godot.wasm.br"))
+	var err := TemplateBundle.write_version_file(
+		path.path_join(TemplateBundle.VERSION_FILE), version, commit, sha)
+	_assert_true(err == OK, "fixture version.txt should be writable")
+	return sha
 
 
 func _make_output_fixture(path: String, platform: String) -> void:
@@ -131,19 +122,20 @@ func _make_output_fixture(path: String, platform: String) -> void:
 func _init() -> void:
 	var exporter := Exporter.new()
 	DirAccess.make_dir_recursive_absolute(_root)
-	var current_status := Exporter.get_template_status()
-	_assert_true(bool(current_status.ready), "repository engine/template.json should validate for the current editor")
-	_assert_true(str(current_status.template_version) == Exporter.get_godot_version_key(), "bundled template version should exactly match the editor")
-	_assert_true(
-		str(current_status.emscripten_version) == EMSCRIPTEN_A,
-		"template status should expose the selected Emscripten identity",
-	)
-	_assert_true(
-		int(current_status.bridge_abi) == TemplateBundle.BRIDGE_ABI
-		and str(current_status.profile) == TemplateBundle.PROFILE
-		and str(current_status.target) == TemplateBundle.TARGET,
-		"template status should expose the complete runtime identity",
-	)
+
+	# Bundled engine directory must validate against its own version.txt.
+	var bundled_text := TemplateBundle._read_text(
+		Exporter.ENGINE_DIR.path_join(TemplateBundle.VERSION_FILE))
+	var bundled_parsed := TemplateBundle.parse_version_file(bundled_text)
+	_assert_true(not bundled_parsed.is_empty(), "bundled engine/version.txt must have 3 space-separated values")
+	if not bundled_parsed.is_empty():
+		var bundled_loaded = TemplateBundle.load_from_directory(
+			"bundled",
+			Exporter.ENGINE_DIR,
+			str(bundled_parsed.version),
+			str(bundled_parsed.commit),
+		)
+		_assert_true(bundled_loaded.valid, "bundled engine/version.txt should validate against bundled engine files")
 
 	var mismatched := _root.path_join("mismatched-bundled")
 	var exact_store := _root.path_join("exact-store")
@@ -163,9 +155,9 @@ func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(js_only)
 	DirAccess.make_dir_recursive_absolute(wasm_only)
 	_write(js_only.path_join("godot.js"), "js")
-	_write(js_only.path_join("version.txt"), "4.6.1.stable\n")
+	_write(js_only.path_join("version.txt"), "4.6.1.stable %s %s\n" % [COMMIT_A, "0".repeat(64)])
 	_write(wasm_only.path_join("godot.wasm.br"), "wasm")
-	_write(wasm_only.path_join("version.txt"), "4.6.1.stable\n")
+	_write(wasm_only.path_join("version.txt"), "4.6.1.stable %s %s\n" % [COMMIT_A, "0".repeat(64)])
 	selected = TemplateBundle.select([
 		{"source": "js", "root": js_only, "priority": 20},
 		{"source": "wasm", "root": wasm_only, "priority": 10},
@@ -184,72 +176,6 @@ func _init() -> void:
 		"commit", commit_bundle, "4.6.1.stable", "")
 	_assert_true(not missing_editor_commit.valid, "an editor without a verifiable commit must be rejected")
 
-	# Official release binaries may report a commit other than the tag commit.
-	var listed_bundle := _root.path_join("editor-commits")
-	var listed_manifest := _make_bundle(listed_bundle, "4.6.1.stable", COMMIT_A)
-	listed_manifest.godot["editorCommits"] = [COMMIT_B]
-	TemplateBundle.write_manifest(
-		listed_bundle.path_join(TemplateBundle.MANIFEST_FILE), listed_manifest)
-	var listed_editor = TemplateBundle.load_from_directory(
-		"listed", listed_bundle, "4.6.1.stable", COMMIT_B.substr(0, 9))
-	_assert_true(
-		listed_editor.valid and listed_editor.commit_verified,
-		"an editor commit listed in editorCommits must validate",
-	)
-	_assert_true(
-		listed_editor.godot_commit == COMMIT_A,
-		"the template identity must stay the source commit it was built from",
-	)
-	_assert_true(
-		TemplateBundle.load_from_directory(
-			"listed", listed_bundle, "4.6.1.stable", "abcdef123").valid,
-		"the source commit must still validate when editorCommits is present",
-	)
-	_assert_true(
-		not TemplateBundle.load_from_directory(
-			"listed", listed_bundle, "4.6.1.stable", "0123456789").valid,
-		"an unlisted editor commit must still be rejected",
-	)
-	listed_manifest.godot["editorCommits"] = [COMMIT_B.substr(0, 9)]
-	TemplateBundle.write_manifest(
-		listed_bundle.path_join(TemplateBundle.MANIFEST_FILE), listed_manifest)
-	_assert_true(
-		not TemplateBundle.load_from_directory(
-			"listed", listed_bundle, "4.6.1.stable", COMMIT_B.substr(0, 9)).valid,
-		"abbreviated editorCommits entries must be rejected",
-	)
-	listed_manifest.godot["editorCommits"] = COMMIT_B
-	TemplateBundle.write_manifest(
-		listed_bundle.path_join(TemplateBundle.MANIFEST_FILE), listed_manifest)
-	_assert_true(
-		not TemplateBundle.load_from_directory(
-			"listed", listed_bundle, "4.6.1.stable", COMMIT_B.substr(0, 9)).valid,
-		"editorCommits must be an array",
-	)
-
-	var missing_emscripten := _root.path_join("missing-emscripten")
-	var missing_emscripten_manifest := _make_bundle(
-		missing_emscripten, "4.6.1.stable", COMMIT_A)
-	missing_emscripten_manifest.erase("emscriptenVersion")
-	TemplateBundle.write_manifest(
-		missing_emscripten.path_join(TemplateBundle.MANIFEST_FILE),
-		missing_emscripten_manifest,
-	)
-	var missing_emscripten_bundle = TemplateBundle.load_from_directory(
-		"missing-emscripten", missing_emscripten, "4.6.1.stable", "abcdef123")
-	_assert_true(
-		not missing_emscripten_bundle.valid,
-		"emscriptenVersion must be a required template identity",
-	)
-	for invalid_version in ["4.0", " 4.0.3 ", "4.0.3/../../other"]:
-		_assert_true(
-			TemplateBundle.normalize_emscripten_version(invalid_version).is_empty(),
-			"invalid Emscripten identity must be rejected: %s" % invalid_version,
-		)
-	_assert_true(
-		TemplateBundle.normalize_emscripten_version("4.0.3-dev.1") == "4.0.3-dev.1",
-		"a path-safe release suffix should remain supported",
-	)
 	_write(commit_bundle.path_join("godot.js"), "tampered-after-validation\n")
 	var copy_err := exporter._obtain_engine_files(
 		_root.path_join("tampered-copy"), accepted)
@@ -259,18 +185,14 @@ func _init() -> void:
 	)
 
 	var uppercase_dir := _root.path_join("uppercase-hashes")
-	var uppercase_manifest := _make_bundle(
-		uppercase_dir, "4.6.1.stable", COMMIT_A)
-	var uppercase_artifacts: Dictionary = uppercase_manifest.artifacts
-	for artifact_name in ["godot.js", "godot.wasm.br"]:
-		var artifact: Dictionary = uppercase_artifacts[artifact_name]
-		artifact.sha256 = str(artifact.sha256).to_upper()
-	var manifest_err := TemplateBundle.write_manifest(
-		uppercase_dir.path_join(TemplateBundle.MANIFEST_FILE), uppercase_manifest)
-	_assert_true(manifest_err == OK, "uppercase hash manifest should be writable")
+	var sha := _make_bundle(uppercase_dir, "4.6.1.stable", COMMIT_A)
+	_write(
+		uppercase_dir.path_join(TemplateBundle.VERSION_FILE),
+		"4.6.1.stable %s %s\n" % [COMMIT_A.to_upper(), sha.to_upper()],
+	)
 	var uppercase_bundle = TemplateBundle.load_from_directory(
 		"uppercase", uppercase_dir, "4.6.1.stable", "abcdef123")
-	_assert_true(uppercase_bundle.valid, "SHA-256 hex case must not affect bundle validity")
+	_assert_true(uppercase_bundle.valid, "commit and SHA-256 hex case must not affect bundle validity")
 	var uppercase_output := _root.path_join("uppercase-output")
 	_make_output_fixture(uppercase_output, "douyin")
 	var output_manifest_err := exporter._write_output_manifest(
@@ -287,14 +209,14 @@ func _init() -> void:
 		uppercase_output.path_join(Exporter.OUTPUT_MANIFEST))
 	var output_template: Dictionary = output_manifest.get("template", {})
 	_assert_true(
-		str(output_template.get("emscripten_version", "")) == EMSCRIPTEN_A,
-		"output provenance should record the Emscripten version",
+		str(output_template.get("sha256", "")) == sha,
+		"output provenance should record the bundle SHA-256",
 	)
 	_assert_true(
 		int(output_template.get("bridge_abi", 0)) == TemplateBundle.BRIDGE_ABI,
 		"output provenance should record the bridge ABI",
 	)
-	output_template.emscripten_version = "4.0"
+	output_template.sha256 = "not-a-sha"
 	output_manifest.template = output_template
 	_write(
 		uppercase_output.path_join(Exporter.OUTPUT_MANIFEST),
@@ -302,123 +224,57 @@ func _init() -> void:
 	)
 	_assert_true(
 		exporter._validate_output_manifest(uppercase_output, "douyin") == ERR_INVALID_DATA,
-		"output validation should reject an invalid Emscripten identity",
+		"output validation should reject an invalid bundle SHA-256",
 	)
 
-	var no_manifest := _root.path_join("no-manifest")
-	DirAccess.make_dir_recursive_absolute(no_manifest)
-	_write(no_manifest.path_join("godot.js"), "js")
-	_write(no_manifest.path_join("godot.wasm.br"), "wasm")
-	_write(no_manifest.path_join("version.txt"), "4.6.1.stable\n")
+	# Old single-value version.txt (without commit and sha256) must be rejected.
+	var old_version := _root.path_join("old-version")
+	DirAccess.make_dir_recursive_absolute(old_version)
+	_write(old_version.path_join("godot.js"), "js")
+	_write(old_version.path_join("godot.wasm.br"), "wasm")
+	_write(old_version.path_join("version.txt"), "4.6.1.stable\n")
 	var custom = TemplateBundle.load_from_directory(
-		"addon", no_manifest, "4.6.1.stable", "abcdef123")
-	_assert_true(not custom.valid, "custom templates must include template.json")
+		"addon", old_version, "4.6.1.stable", "abcdef123")
+	_assert_true(not custom.valid, "version.txt without commit and sha256 must be rejected")
 
-	# Import two otherwise identical bundles with different Emscripten versions.
-	# Their store identities must not overwrite one another.
+	# Import two bundles with different commits into the isolated store.
 	var store_root := _root.path_join("isolated-store/v1")
 	var import_version := "4.6.1.stable"
 	var import_paths: Array[String] = []
-	for emscripten_version in ["3.1.50", EMSCRIPTEN_A]:
-		var source_dir := _root.path_join(
-			"import-source-" + emscripten_version)
-		_make_bundle(source_dir, import_version, COMMIT_A, emscripten_version)
-		var zip_path := _root.path_join(
-			"template-emsdk-%s.zip" % emscripten_version)
+	for commit_id in [COMMIT_A, COMMIT_B]:
+		var source_dir := _root.path_join("import-source-" + commit_id.substr(0, 8))
+		_make_bundle(source_dir, import_version, commit_id)
+		var zip_path := _root.path_join("template-%s.zip" % commit_id.substr(0, 8))
 		_pack_bundle(zip_path, source_dir)
 		var import_err := exporter._import_template_zip_to_store(
 			zip_path, store_root)
-		_assert_true(import_err == OK, "valid versioned template ZIP should import")
+		_assert_true(import_err == OK, "valid 3-file template ZIP should import")
 		var imported_path := Exporter._template_store_destination(
-			store_root,
-			import_version,
-			COMMIT_A,
-			emscripten_version,
-			TemplateBundle.PROFILE,
-			TemplateBundle.TARGET,
-			TemplateBundle.BRIDGE_ABI,
-			1,
-		)
+			store_root, import_version, commit_id)
 		import_paths.append(imported_path)
 		_assert_true(
 			FileAccess.file_exists(
-				imported_path.path_join(TemplateBundle.MANIFEST_FILE)),
-			"imported template should use its complete versioned store path",
-		)
-		_assert_true(
-			FileAccess.file_exists(
-				imported_path.path_join(TemplateBundle.COPYRIGHT_FILE)),
-			"template import must preserve the Godot copyright notice",
+				imported_path.path_join(TemplateBundle.VERSION_FILE)),
+			"imported template should contain version.txt",
 		)
 	_assert_true(
 		import_paths.size() == 2 and import_paths[0] != import_paths[1],
-		"different Emscripten toolchains must never collide in the store",
-	)
-	var invalid_import_source := _root.path_join("import-source-invalid-emsdk")
-	_make_bundle(invalid_import_source, import_version, COMMIT_B, "")
-	var invalid_import_zip := _root.path_join("template-invalid-emsdk.zip")
-	_pack_bundle(invalid_import_zip, invalid_import_source)
-	_assert_true(
-		exporter._import_template_zip_to_store(
-			invalid_import_zip, store_root) == ERR_INVALID_DATA,
-		"template import must reject a missing Emscripten identity",
-	)
-	var abi_two_path := Exporter._template_store_destination(
-		store_root,
-		import_version,
-		COMMIT_A,
-		EMSCRIPTEN_A,
-		TemplateBundle.PROFILE,
-		TemplateBundle.TARGET,
-		2,
-		1,
-	)
-	_assert_true(
-		abi_two_path != import_paths[1] and abi_two_path.contains("/abi-2/"),
-		"different bridge ABIs must resolve to different store identities",
+		"different commits must never collide in the store",
 	)
 
 	var store_candidates := Exporter._versioned_store_candidates(
 		store_root.path_join(import_version))
 	_assert_true(
 		store_candidates.size() == 2,
-		"resolver should discover both Emscripten-specific store entries",
+		"resolver should discover both commit-specific store entries",
 	)
 	var resolved_store = TemplateBundle.select(
 		store_candidates, import_version, COMMIT_A.substr(0, 10))
 	_assert_true(
 		resolved_store != null
 		and resolved_store.valid
-		and resolved_store.emscripten_version == EMSCRIPTEN_A,
-		"equal revisions should deterministically select the newest Emscripten identity",
-	)
-	_assert_true(
-		TemplateBundle.compare_emscripten_versions("4.0.10", "4.0.9") > 0
-		and TemplateBundle.compare_emscripten_versions("4.0.3", "4.0.3-dev.1") > 0,
-		"Emscripten selection should use numeric release ordering",
-	)
-
-	# A manually misplaced manifest must not inherit the identity encoded by its
-	# directory name during resolution.
-	var misplaced_path := Exporter._template_store_destination(
-		store_root,
-		import_version,
-		COMMIT_B,
-		"3.1.50",
-		TemplateBundle.PROFILE,
-		TemplateBundle.TARGET,
-		TemplateBundle.BRIDGE_ABI,
-		1,
-	)
-	_assert_true(not misplaced_path.is_empty(), "misplaced fixture path should be valid")
-	_make_bundle(misplaced_path, import_version, COMMIT_B, EMSCRIPTEN_A)
-	var misplaced_candidates := Exporter._versioned_store_candidates(
-		store_root.path_join(import_version))
-	var misplaced_resolution = TemplateBundle.select(
-		misplaced_candidates, import_version, COMMIT_B.substr(0, 10))
-	_assert_true(
-		misplaced_resolution == null,
-		"resolver must reject a manifest whose Emscripten identity disagrees with its path",
+		and resolved_store.godot_commit == COMMIT_A,
+		"resolver should select the matching commit bundle",
 	)
 
 	exporter._rm_rf(_root)

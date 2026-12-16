@@ -23,7 +23,7 @@ GODOT_TAG="${1:-4.6.1-stable}"
 EMSDK_VERSION="${2:-4.0.3}"
 TEMPLATE_REVISION="${TEMPLATE_REVISION:-2}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-CONTRACT="${GODOT_MINIGAME_TEMPLATE_CONTRACT:-${SCRIPT_DIR}/../engine/template.json}"
+CONTRACT="${GODOT_MINIGAME_TEMPLATE_CONTRACT:-${SCRIPT_DIR}/../../../support-matrix.json}"
 BUILD_ROOT="${GODOT_MINIGAME_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/godot-mini-game}"
 SOURCE_DIR="${BUILD_ROOT}/godot-${GODOT_TAG}"
 EMSDK_DIR="${BUILD_ROOT}/emsdk"
@@ -218,16 +218,14 @@ if [ ! -s "${PACKAGE_DIR}/godot.js" ] || [ ! -s "${PACKAGE_DIR}/godot.wasm" ]; t
     echo "Packaged web template contains empty engine files" >&2
     exit 1
 fi
-cp "${SOURCE_DIR}/COPYRIGHT.txt" "${PACKAGE_DIR}/GODOT_COPYRIGHT.txt"
 brotli --quality=11 --force --output="${PACKAGE_DIR}/godot.wasm.br" "${PACKAGE_DIR}/godot.wasm"
 rm -f "${PACKAGE_DIR}/godot.wasm"
-printf '%s\n' "$CANONICAL_VERSION" > "${PACKAGE_DIR}/version.txt"
 
-sha256_file() {
+sha256_bundle() {
     if command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$1" | cut -d' ' -f1
+        cat "$1" "$2" | shasum -a 256 | cut -d' ' -f1
     else
-        sha256sum "$1" | cut -d' ' -f1
+        cat "$1" "$2" | sha256sum | cut -d' ' -f1
     fi
 }
 
@@ -245,49 +243,8 @@ write_sha256() {
     ) > "${file_path}.sha256"
 }
 
-JS_SHA="$(sha256_file "${PACKAGE_DIR}/godot.js")"
-WASM_SHA="$(sha256_file "${PACKAGE_DIR}/godot.wasm.br")"
-
-EDITOR_COMMITS_JSON="[]"
-for editor_commit in ${EDITOR_COMMITS:-}; do
-    if ! [[ "$editor_commit" =~ ^[0-9a-f]{40}$ ]]; then
-        echo "EDITOR_COMMITS entries must be full lowercase commits: $editor_commit" >&2
-        exit 1
-    fi
-    if [ "$editor_commit" != "$GODOT_COMMIT" ]; then
-        EDITOR_COMMITS_JSON="$(jq -c --arg commit "$editor_commit" '. + [$commit] | unique' <<<"$EDITOR_COMMITS_JSON")"
-    fi
-done
-
-jq -n \
-    --arg version "$CANONICAL_VERSION" \
-    --arg commit "$GODOT_COMMIT" \
-    --arg emscripten "$EMSDK_VERSION" \
-    --arg js_sha "$JS_SHA" \
-    --arg wasm_sha "$WASM_SHA" \
-    --argjson schema "$TEMPLATE_SCHEMA" \
-    --argjson revision "$TEMPLATE_REVISION" \
-    --argjson bridge_abi "$BRIDGE_ABI" \
-    --argjson editor_commits "$EDITOR_COMMITS_JSON" \
-    --argjson disabled_modules "$DISABLED_MODULES_JSON" \
-    --argjson disabled_features "$DISABLED_FEATURES_JSON" \
-    '{
-      schema: $schema,
-      godot: ({version: $version, commit: $commit}
-        + (if ($editor_commits | length) > 0 then {editorCommits: $editor_commits} else {} end)),
-      emscriptenVersion: $emscripten,
-      profile: "2d_full",
-      target: "release",
-      revision: $revision,
-      bridgeAbi: $bridge_abi,
-      features: {simd: false, threads: false, wasmExceptions: false},
-      disabledModules: $disabled_modules,
-      disabledFeatures: $disabled_features,
-      artifacts: {
-        "godot.js": {sha256: $js_sha},
-        "godot.wasm.br": {sha256: $wasm_sha}
-      }
-    }' > "${PACKAGE_DIR}/template.json"
+BUNDLE_SHA="$(sha256_bundle "${PACKAGE_DIR}/godot.js" "${PACKAGE_DIR}/godot.wasm.br")"
+printf '%s %s %s\n' "$CANONICAL_VERSION" "$GODOT_COMMIT" "$BUNDLE_SHA" > "${PACKAGE_DIR}/version.txt"
 
 # Normalize ZIP entry timestamps and keep the member order fixed so rebuilds
 # of identical artifacts produce identical bundle bytes.
@@ -298,7 +255,7 @@ BUNDLE_PATH="${OUTPUT_DIR}/${BUNDLE_NAME}"
 rm -f "$BUNDLE_PATH" "${BUNDLE_PATH}.sha256"
 (
     cd "$PACKAGE_DIR"
-    zip -X -9 "$BUNDLE_PATH" godot.js godot.wasm.br version.txt template.json GODOT_COPYRIGHT.txt
+    zip -X -9 "$BUNDLE_PATH" godot.js godot.wasm.br version.txt
 )
 
 write_sha256 "$BUNDLE_PATH"
@@ -314,4 +271,4 @@ bash "${SCRIPT_DIR}/verify_wasm_template.sh" "$BUNDLE_PATH"
 
 echo "Validated template bundle: $BUNDLE_PATH"
 echo "Godot source commit: $GODOT_COMMIT"
-echo "Accepted editor commits: $(jq -r '.godot.editorCommits // [] | join(" ")' "${PACKAGE_DIR}/template.json")"
+echo "Bundle SHA-256: $BUNDLE_SHA"
