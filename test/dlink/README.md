@@ -18,8 +18,10 @@ python scripts/prepare_dlink_spine.py --godot "$godot" --base "$base" --extensio
 
 启动器从包内路径加载引擎和官方 Spine 扩展。构建时提取 dylink.0 信息。微信使用单个预生成的 `engine/callbacks.wasm` 提供函数表转接，只调用 `WXWebAssembly.instantiate`，兼容缺少 `compile` 的环境。Spine 库仅做 Brotli 压缩。
 
+测试场景使用官方 `spineboy-pro` 4.3 资源和 `walk` 动画，验证真实骨架加载、动画轨道推进、`hip` 骨骼位移以及 `SpineSprite` 绘制。`spineboy` 样例来自 [spine-runtimes 4.3](https://github.com/EsotericSoftware/spine-runtimes/tree/4.3/examples/spineboy)，许可见 `test/dlink/spineboy/SPINE_RUNTIMES_LICENSE.txt`。
+
 运行 `node test/dlink/wechat_no_compile.cjs --void-grow` 模拟函数表扩容成功但没有返回旧长度的情况。微信加载器使用独立的数值索引分配回调和侧模块，首次扩容及每次侧模块扩容都会打印 `DLINK_WX_TABLE_V2`，方便对照真机返回值。
 
 执行 `node test/dlink/wechat_no_compile.cjs` 验证缺少 compile、Module 和 Instance 构造器时的初始化。看到 `WX_NO_COMPILE_PASS` 表示完成动态链接。真机需额外确认日志依次出现 `DLINK_WX_INSTANTIATE_ONLY`、`DLINK_CALLBACKS_READY` 和 `SPINE_DLINK_PASS`。
 
-通过条件为控制台出现 `DLINK_CHECK ext=true class=true`、有效的 `SpineSprite.get_update_mode()` 返回值以及 `SPINE_DLINK_PASS`，同时画面显示通过。该场景未加载骨骼动画资源。
+通过条件为控制台出现 `DLINK_CHECK ext=true class=true`、有效的 `SpineSprite.get_update_mode()` 返回值、`DLINK_ANIM name=walk loaded=true advanced=true moved=true`、`SPINE_ANIM_PASS` 与 `SPINE_DLINK_PASS`，同时画面持续显示 Spineboy 行走动画。

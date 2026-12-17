@@ -57,8 +57,15 @@ for (const name of ["godot.wasm", "godot.side.wasm"]) {
 }
 """], cwd=stage, check=True)
 project.mkdir(parents=True, exist_ok=True)
-for name in ["project.godot", "export_presets.cfg", "main.tscn", "probe.gd"]:
+for name in ["project.godot", "main.tscn", "probe.gd", "spineboy-data-res.tres"]:
     shutil.copyfile(fixture / name, project / name)
+shutil.copytree(fixture / "spineboy", project / "assets/spineboy", dirs_exist_ok=True)
+preset = (repo / "test/fixtures/web_export_presets.cfg").read_text(encoding="utf8")
+if 'name="MiniGame"' not in preset:
+    raise ValueError("Web export preset fixture changed")
+(project / "export_presets.cfg").write_text(
+    preset.replace('name="MiniGame"', 'name="Dlink"', 1), encoding="utf8", newline="\n"
+)
 shutil.copyfile(repo / "addons/godot-minigame/runtime/MiniGameSDK.gd", project / "MiniGameSDK.gd")
 with (project / "project.godot").open("a", encoding="utf8") as config:
     config.write('\n[autoload]\nMiniGameSDK="*res://MiniGameSDK.gd"\n')
