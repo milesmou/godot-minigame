@@ -11,6 +11,7 @@
  */
 
 import { PlatformRuntime } from "./js/platform_runtime";
+import { createMiniGameIDBFS } from "./js/idbfs_storage";
 
 const _api = PlatformRuntime.requireCapabilities(
   ["canvas", "windowInfo", "touch"],
@@ -681,7 +682,7 @@ function _idbDatabase(name) {
   };
 }
 
-const _indexedDB = {
+const _memoryIndexedDB = {
   open(name, version) {
     const db = _idbDatabase(name);
     // Set result IMMEDIATELY so req.result is available in any callback
@@ -701,6 +702,21 @@ const _indexedDB = {
     return _idbReq(() => undefined);
   },
 };
+
+let _indexedDB = _memoryIndexedDB;
+let _idbfs = null;
+if (PlatformRuntime.platform !== "tiktok" && PlatformRuntime.has("getFileSystemManager")) {
+  try {
+    _idbfs = createMiniGameIDBFS({
+      api: _api,
+      fs: PlatformRuntime.getFileSystemManager(),
+    });
+    _indexedDB = _idbfs;
+    _debugLog("[Adapter] IDBFS 持久化已启用:", PlatformRuntime.platform);
+  } catch (error) {
+    console.warn("[Adapter] IDBFS 初始化失败，改用内存文件系统:", error);
+  }
+}
 
 // ── location ──────────────────────────────────────────────────────
 const _location = {
@@ -1167,6 +1183,7 @@ const _window = {
 
   crypto: _hostCrypto || _fallbackCrypto,
 };
+if (_idbfs) _window.__godotMinigameIDBFS = _idbfs;
 // Godot Web checks for this property with `"ontouchstart" in window` before
 // enabling touch-drag behaviour in controls such as ScrollContainer. Define
 // non-enumerable DOM-style capability markers so they stay on adapter.window

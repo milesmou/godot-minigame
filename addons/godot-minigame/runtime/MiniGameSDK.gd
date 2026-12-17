@@ -194,6 +194,13 @@ func _ready() -> void:
 		_fail_bridge_initialization(error)
 		return
 	_sdk = candidate
+	var splash: Variant = candidate.firstFrameBridge
+	if splash == null:
+		_fail_bridge_initialization("Missing first-frame bridge. Re-export with the current godot-minigame plugin.")
+		return
+	RenderingServer.frame_post_draw.connect(
+		func() -> void: splash.drawn(), CONNECT_ONE_SHOT)
+	splash.arm()
 	bridge_info = info.duplicate(true)
 	bridge_initialization_error = ""
 	_setup_lifecycle()

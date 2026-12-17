@@ -10,6 +10,7 @@ func _init() -> void:
 	failed = not _test_output_dir_resolution() or failed
 	failed = not _test_template_mode_resolution() or failed
 	failed = not _test_resolve_game_logo_path() or failed
+	failed = not _test_cache_config_export() or failed
 	failed = not _test_export_mini_game_with_pack() or failed
 	if failed:
 		quit(1)
@@ -85,6 +86,7 @@ func _test_export_mini_game_with_pack() -> bool:
 
 	var exporter := Exporter.new()
 	exporter.template_mode = mode
+	exporter.cache_max_mb = 96
 	var out_dir := OS.get_temp_dir().path_join("godot_minigame_with_pack_unit_test")
 	var err := exporter.export_mini_game_with_pack(
 		"wechat",
@@ -105,6 +107,12 @@ func _test_export_mini_game_with_pack() -> bool:
 	for rel in ["game.json", "game.js", "adapter.js", "engine/godot.bin", "engine/godot.wasm.br", "js/libs/godot.js"]:
 		if not _assert(FileAccess.file_exists(out_dir.path_join(rel)), "missing exported file: %s" % rel):
 			ok = false
+	var cache_config := FileAccess.get_file_as_string(out_dir.path_join("js/cache_config.js"))
+	if not _assert(
+		cache_config.contains("cacheMaxMb: 96,"),
+		"exported cache config should carry the preset capacity",
+	):
+		ok = false
 	exporter._rm_rf(out_dir)
 	return ok
 
@@ -132,3 +140,17 @@ func _test_resolve_game_logo_path() -> bool:
 	if not _assert(Exporter.resolve_game_logo_path("uid://nonexistent_test_uid") == "uid://nonexistent_test_uid", "unknown uid should remain unresolved"):
 		return false
 	return true
+
+
+func _test_cache_config_export() -> bool:
+	var exporter := Exporter.new()
+	exporter.cache_max_mb = 128
+	var out_dir := OS.get_temp_dir().path_join("godot_minigame_cache_config_unit_test")
+	exporter._rm_rf(out_dir)
+	if not _assert(exporter._write_cache_config(out_dir) == OK, "cache config should be generated"):
+		return false
+	var text := FileAccess.get_file_as_string(out_dir.path_join("js/cache_config.js"))
+	var ok := _assert(text.contains("cacheMaxMb: 128,"), "cache config should contain export capacity")
+	ok = _assert(text.contains('"resource-packs-cache"'), "cache config should keep the resource-pack cache directory") and ok
+	exporter._rm_rf(out_dir)
+	return ok

@@ -123,19 +123,8 @@ func _init() -> void:
 	var exporter := Exporter.new()
 	DirAccess.make_dir_recursive_absolute(_root)
 
-	# Bundled engine directory must validate against its own version.txt.
-	var bundled_text := TemplateBundle._read_text(
-		Exporter.ENGINE_DIR.path_join(TemplateBundle.VERSION_FILE))
-	var bundled_parsed := TemplateBundle.parse_version_file(bundled_text)
-	_assert_true(not bundled_parsed.is_empty(), "bundled engine/version.txt must have 3 space-separated values")
-	if not bundled_parsed.is_empty():
-		var bundled_loaded = TemplateBundle.load_from_directory(
-			"bundled",
-			Exporter.ENGINE_DIR,
-			str(bundled_parsed.version),
-			str(bundled_parsed.commit),
-		)
-		_assert_true(bundled_loaded.valid, "bundled engine/version.txt should validate against bundled engine files")
+	for candidate in Exporter._template_candidates():
+		_assert_true(not str(candidate.root).begins_with("res://addons/"), "templates must be external")
 
 	var mismatched := _root.path_join("mismatched-bundled")
 	var exact_store := _root.path_join("exact-store")

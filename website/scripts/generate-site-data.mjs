@@ -2,12 +2,10 @@ import { readFile, writeFile } from "node:fs/promises";
 
 const matrixUrl = new URL("../../support-matrix.json", import.meta.url);
 const pluginUrl = new URL("../../addons/godot-minigame/plugin.cfg", import.meta.url);
-const engineTemplateUrl = new URL("../../addons/godot-minigame/editor/engine/template.json", import.meta.url);
 const outputUrl = new URL("../app/site-data.generated.ts", import.meta.url);
 
 const matrix = JSON.parse(await readFile(matrixUrl, "utf8"));
 const pluginCfg = await readFile(pluginUrl, "utf8");
-const engineTemplate = JSON.parse(await readFile(engineTemplateUrl, "utf8"));
 const pluginVersion = pluginCfg.match(/^version="([^"]+)"$/m)?.[1];
 
 if (!pluginVersion || pluginVersion !== matrix.pluginVersion) {
@@ -39,31 +37,13 @@ if (
   throw new Error("support-matrix.json must declare the TikTok contract, Native runtime, beta tier, and validation gates");
 }
 
-const bundledRows = matrix.certified.filter((target) => target.template?.source === "bundled");
-if (bundledRows.length !== 1) {
-  throw new Error("support-matrix.json must declare exactly one bundled template row");
-}
-const bundled = bundledRows[0];
-if (
-  bundled.godotVersion !== engineTemplate.godot?.version
-  || bundled.godotCommit !== engineTemplate.godot?.commit
-  || bundled.emscriptenVersion !== engineTemplate.emscriptenVersion
-  || bundled.profile !== engineTemplate.profile
-  || bundled.target !== engineTemplate.target
-  || bundled.templateRevision !== engineTemplate.revision
-  || matrix.bridgeAbi !== engineTemplate.bridgeAbi
-  || matrix.templateSchema !== engineTemplate.schema
-) {
-  throw new Error("bundled certification and engine/template.json identities must match");
-}
-
 const releaseData = {
   pluginVersion,
   bridgeAbi: matrix.bridgeAbi,
   templateSchema: matrix.templateSchema,
   outputManifestSchema: matrix.outputManifestSchema,
   platformContracts: matrix.platformContracts,
-  bundled,
+  reference: matrix.certified[0],
   certified: matrix.certified,
 };
 

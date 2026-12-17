@@ -78,19 +78,7 @@ func fetch_remote_catalog(host: Node, url: String = remote_catalog_url()) -> Arr
 	if not host.is_inside_tree():
 		last_error = "获取默认模板清单需要一个已加入场景树的节点"
 		return []
-	var attempts: Array[Dictionary] = []
-	var proxy := proxied_url(url)
-	if not proxy.is_empty():
-		attempts.append({"url": proxy, "timeout": PROXY_TIMEOUT_SECONDS, "proxy": true})
-	attempts.append({"url": url, "timeout": CATALOG_TIMEOUT_SECONDS, "proxy": false})
-	for attempt in attempts:
-		var attempt_url := str(attempt.url)
-		var entries := await _fetch_catalog_once(host, attempt_url, float(attempt.timeout))
-		if not entries.is_empty():
-			return entries
-		if bool(attempt.proxy):
-			print("[godot-minigame] 加速源获取清单失败（%s），回退直连：%s" % [last_error, url])
-	return []
+	return await _fetch_catalog_once(host, url, CATALOG_TIMEOUT_SECONDS)
 
 
 func _fetch_catalog_once(host: Node, url: String, timeout_sec: float) -> Array[Dictionary]:
@@ -151,11 +139,14 @@ static func find_for_editor(
 	catalog: Array[Dictionary],
 	editor_version: String,
 	editor_commit: String,
+	spine: bool = false,
 ) -> Dictionary:
 	var version := TemplateBundle.normalize_version(editor_version)
 	if version.is_empty():
 		return {}
 	for entry in catalog:
+		if str(entry.asset).contains("_spine-") != spine:
+			continue
 		if TemplateBundle.normalize_version(str(entry.godotVersion)) != version:
 			continue
 		var accepted := TemplateBundle.commits_match(str(entry.godotCommit), editor_commit)
@@ -206,8 +197,8 @@ func download(host: Node, entry: Dictionary, destination: String) -> Error:
 	var last_code: Error = ERR_CANT_CONNECT
 	for attempt in attempts:
 		last_code = await _download_once(host, str(attempt.url), str(entry.sha256), destination, bool(attempt.proxy))
-		if last_code == OK:
-			return OK
+		if last_code == OK or last_code == ERR_SKIP:
+			return last_code
 		if bool(attempt.proxy):
 			print("[godot-minigame] 加速源下载失败（%s），回退直连：%s" % [last_error, direct_url])
 	return last_code
@@ -243,6 +234,9 @@ func _download_once(
 	var started_ms := Time.get_ticks_msec()
 	var tree := host.get_tree()
 	while not state.done:
+		if not is_instance_valid(host) or not host.is_inside_tree() or not is_instance_valid(req):
+			_finish(destination, false)
+			return ERR_SKIP
 		if is_proxy and req.get_downloaded_bytes() <= 0 and Time.get_ticks_msec() - started_ms >= int(PROXY_TIMEOUT_SECONDS * 1000.0):
 			state.timed_out = true
 			req.cancel_request()

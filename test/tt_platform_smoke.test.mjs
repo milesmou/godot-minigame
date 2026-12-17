@@ -119,9 +119,14 @@ async function testByteDanceAdapterFetchLoaderAndSdkImports(platform) {
   const counters = installByteDanceGlobals(platform);
 
   const runtimeUrl = moduleUrl(read("js/platform_runtime.js"));
+  const idbfsUrl = moduleUrl(read("js/idbfs_storage.js"));
 
   const adapterUrl = moduleUrl(
-    replaceSpecifier(read("adapter.js"), "./js/platform_runtime", runtimeUrl),
+    replaceSpecifier(
+      replaceSpecifier(read("adapter.js"), "./js/platform_runtime", runtimeUrl),
+      "./js/idbfs_storage",
+      idbfsUrl,
+    ),
   );
   await import(adapterUrl);
 
@@ -189,10 +194,14 @@ async function testByteDanceAdapterFetchLoaderAndSdkImports(platform) {
   const imageLoaderStubUrl = moduleUrl(
     "export function waitForImage() { return Promise.resolve(); }",
   );
+  const cacheConfigStubUrl = moduleUrl(
+    "export default Object.freeze({ cacheMaxMb: 64, cacheWarningPercent: 0.85, cacheTargetPercent: 0.7, cacheDirectories: ['.godot-minigame-cache', 'resource-packs-cache'] });",
+  );
   let loaderSource = read("js/loader.js");
   loaderSource = replaceSpecifier(loaderSource, "./libs/godot", godotStubUrl);
   loaderSource = replaceSpecifier(loaderSource, "./libs/sdk", sdkUrl);
   loaderSource = replaceSpecifier(loaderSource, "./image_loader", imageLoaderStubUrl);
+  loaderSource = replaceSpecifier(loaderSource, "./cache_config", cacheConfigStubUrl);
   loaderSource = replaceSpecifier(loaderSource, "./platform_runtime", runtimeUrl);
   const { default: Loader } = await import(moduleUrl(loaderSource));
 
@@ -244,7 +253,12 @@ for (const platform of ["douyin", "tiktok"]) {
   });
 
   const runtimeUrl = moduleUrl(read("js/platform_runtime.js"));
-  const adapterSource = replaceSpecifier(read("adapter.js"), "./js/platform_runtime", runtimeUrl);
+  const idbfsUrl = moduleUrl(read("js/idbfs_storage.js"));
+  const adapterSource = replaceSpecifier(
+    replaceSpecifier(read("adapter.js"), "./js/platform_runtime", runtimeUrl),
+    "./js/idbfs_storage",
+    idbfsUrl,
+  );
   await import(moduleUrl(adapterSource));
 
   const adapter = globalThis.GameGlobal.__adapter;

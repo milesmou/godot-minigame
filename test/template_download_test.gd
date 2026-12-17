@@ -31,6 +31,7 @@ func _write(path: String, content: String) -> void:
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(_root)
 	_test_plugin_directories()
+	_test_retry_button()
 	_test_catalog()
 	_test_matching()
 	_test_rejects_malformed_catalogs()
@@ -55,15 +56,28 @@ func _test_plugin_directories() -> void:
 	)
 
 
+func _test_retry_button() -> void:
+	const SourceEditor = preload("res://addons/godot-minigame/editor/template_inspector.gd").SourceEditor
+	var button := Button.new()
+	SourceEditor.configure_button(button, false, true, "network error")
+	_assert_true(button.text == "重新下载" and not button.disabled, "failed download should allow retry")
+	_assert_true(button.tooltip_text == "network error", "retry tooltip should explain failure")
+	SourceEditor.configure_button(button, true, false, "")
+	_assert_true(button.disabled and button.text == "下载中…", "prevent duplicate downloads")
+	SourceEditor.configure_button(button, false, false, "")
+	_assert_true(not button.disabled and button.text == "下载模板", "reset retry state after success")
+	button.free()
+
+
 func _test_catalog() -> void:
 	var catalog := TemplateDownload.load_catalog()
 	_assert_true(catalog.size() >= 2, "the shipped catalog must list the release templates")
 	for entry in catalog:
 		_assert_true(TemplateDownload.is_valid_entry(entry), "catalog entry must validate")
-		_assert_true(str(entry.repository) == "AnranS/godot_for_minigame", "catalog repository")
+		_assert_true(str(entry.repository) == "milesmou/godot-minigame", "catalog repository")
 		var url := TemplateDownload.download_url(entry)
 		_assert_true(
-			url == "https://github.com/AnranS/godot_for_minigame/releases/download/%s/%s"
+			url == "https://github.com/milesmou/godot-minigame/releases/download/%s/%s"
 			% [entry.releaseTag, entry.asset],
 			"download URL must point at the pinned release asset",
 		)
@@ -72,6 +86,19 @@ func _test_catalog() -> void:
 func _test_matching() -> void:
 	var catalog := TemplateDownload.load_catalog()
 	var latest := TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472)
+	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472, true).is_empty(),
+		"Spine projects must never install a regular template")
+	var spine := latest.duplicate()
+	spine.asset = "godot_minigame_template_4.7.2-stable_spine-4.3_release.zip"
+	catalog.push_front(spine)
+	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472, true) == spine,
+		"Spine requires the matching variant")
+	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472) == latest,
+		"Regular projects must skip Spine")
+	_assert_true(TemplateDownload.TemplateBundle.matches_certified_editor(
+		"4.6.3.stable", COMMIT_463_TAG, COMMIT_463_OFFICIAL), "official editor can install the selected template")
+	_assert_true(not TemplateDownload.TemplateBundle.matches_certified_editor(
+		"4.7.2.stable", COMMIT_463_TAG, COMMIT_463_OFFICIAL), "editor aliases are version-specific")
 	_assert_true(str(latest.get("godotVersion", "")) == "4.7.2.stable", "4.7.2 must match")
 	var official := TemplateDownload.find_for_editor(
 		catalog, "4.6.3.stable", COMMIT_463_OFFICIAL)
@@ -92,8 +119,8 @@ func _test_matching() -> void:
 		"an editor without a commit hash must not match",
 	)
 	_assert_true(
-		TemplateDownload.find_for_editor(catalog, "4.6.1.stable", COMMIT_472).is_empty(),
-		"the bundled 4.6.1 template is not a download",
+		not TemplateDownload.find_for_editor(catalog, "4.6.1.stable", "14d19694e0c88a3f9e82d899a0400f27a24c176e").is_empty(),
+		"4.6.1 must be downloadable",
 	)
 
 
@@ -121,7 +148,7 @@ func _test_rejects_malformed_catalogs() -> void:
 	var mixed := _root.path_join("mixed.json")
 	_write(mixed, JSON.stringify({
 		"schema": 1,
-		"repository": "AnranS/godot_for_minigame",
+		"repository": "milesmou/godot-minigame",
 		"templates": [entry, bad_hash, traversal, short_commit, "nope"],
 	}))
 	var loaded := TemplateDownload.load_catalog(mixed)

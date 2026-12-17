@@ -26,7 +26,7 @@
 
 | 工具 | 版本 | 用途 |
 |------|------|------|
-| Godot | 4.6.1（内置模板）、4.6.3、4.7.2 已认证；其他版本必须精确匹配模板 | 引擎本体 |
+| Godot | 4.6.1、4.6.3、4.7.2 已认证；其他版本必须精确匹配模板 | 引擎本体 |
 | 微信开发者工具 | latest stable | 调试/上传微信小游戏 |
 | 抖音开发者工具 | latest stable | 调试/上传抖音小游戏 |
 | TikTok 客户端 | 43.4.0+ | Native `TTWebAssembly` 运行时 |
@@ -128,6 +128,12 @@ Dock 位于编辑器底部，依次包含以下字段：
 
 Dock 自动扫描 `export_presets.cfg` 里的所有预设，选择第 3 步创建的那个 Web 预设。
 
+### 持久化缓存容量
+
+在 **项目 > 导出** 中对应的小游戏导出预设里填写 **Cache → Max MB**，默认 `64`，允许范围 `1–4096`。导出器会在产物中生成 `js/cache_config.js`，无需手工修改模板文件。
+
+该上限只约束小游戏 IDBFS 中配置为可淘汰的缓存目录，包括 `.godot-minigame-cache` 和资源包插件的 `user://resource-packs-cache`。普通 `user://` 存档、配置与 `ConfigFile` 不参与容量淘汰。淘汰警戒线默认 85%，回收目标默认 70%。
+
 ### 输出目录 Output
 
 导出面板会把平台、App ID / Client Key、方向、Web 预设、输出目录、模板来源和超时保存到工程的 `godot-minigame/export_settings.cfg`，下次打开时自动恢复。
@@ -168,7 +174,7 @@ backup，并拒绝继续发布。此时先关闭 Godot 与平台工具，完整�
 
 在 Dock 的 **引擎模板** 栏选择导出时使用的模板来源：
 
-- **兼容模板**使用 `godot-minigame/upstream_templates/` 中已下载的模板，或插件内置的兼容模板。
+- **兼容模板**使用 `godot-minigame/upstream_templates/` 中已下载的模板。
 - **外部模板**优先使用 `godot-minigame/external_templates/` 中导入的模板，也兼容 `godot-minigame/templates/` 中已有的编译模板。
 
 下载和导入的模板按 Godot 版本和编辑器提交保存到工程根目录下的 `godot-minigame/`，该目录有 `.gdignore`。
@@ -315,7 +321,7 @@ TikTok 的 WebAudio 没有 `createScriptProcessor()`，用其它节点模拟它�
 
 | 症状 | 原因 | 解决 |
 |------|------|------|
-| `WXWebAssembly.compile CompileError` | 用了官方 Web 模板（带 SIMD / 异常 Tag） | 换用内置/导入的兼容模板 |
+| `WXWebAssembly.compile CompileError` | 用了官方 Web 模板（带 SIMD / 异常 Tag） | 导入兼容模板 |
 | `GameGlobal.canvas is not defined` | `game.js` 没被当作入口执行 | 确认 `game.json` 里的入口 (`game.js`) 没被改名 |
 | `loadSubpackage fail` | 分包目录缺失 | 检查 `engine/` 和 `subpacks/` 都有 `game.js` 占位 |
 | 微信开发者工具停在 33%，日志停在 `await loadSubpackage('engine')...`，没有成功或失败回调 | 插件 v0.2.1 及更早版本的适配层在开发者工具里覆盖了全局 `alert` 和 `parent`，开发者工具的分包加载完成通知被吞掉 | 升级到 v0.3.0 或更新版本后重新导出 |
@@ -1657,16 +1663,19 @@ pyftsubset NotoSansSC-Regular.otf --text-file=used_chars.txt \
 ### 引擎侧存储
 
 小游戏导出中，Godot 的 `user://` 位于 Emscripten 内存文件系统的 `/userfs` 下。
-默认项目目录为 `/userfs/godot/app_userdata/<项目名>`。Godot 启动前，loader 会从
-宿主的 `USER_DATA_PATH/userfs` 恢复文件及子目录。
+默认项目目录为 `/userfs/godot/app_userdata/<项目名>`。微信、抖音小游戏由纯 JS IDBFS
+兼容层提供 Emscripten 所需的 IndexedDB 子集，文件实际保存到宿主持久化目录中的
+`godot-minigame-idbfs/[数据库]/files/...`。Godot 启动时会自动恢复 `/userfs` 及其子目录。
 
 保存前，请用 `DirAccess.make_dir_recursive_absolute()` 创建 `user://saves` 等子目录。
 `ResourceSaver.save()` 或 `ConfigFile.save()` 返回 `OK` 后，本次运行即可从同一
 `user://` 路径读取文件。保存成功表示文件已写入内存文件系统。
 
-- 微信和抖音每五秒尝试将更改写回宿主存储，`onHide` 也会触发异步写回。写回完成后，重新启动
-  才能恢复本次存档。保存后立即强制退出或重启开发者工具预览，可能丢失尚未写回的更改。
-  如果重启后找不到存档，请查看宿主控制台里的 `[sync:interval]` 或 `[sync:hide]` 错误。
+- 微信和抖音在 `onHide` 时通过引擎注入的 `forcePersistentSync()` 将 IDBFS 写回宿主。
+  应用正常退到后台或退出后，重新启动即可恢复本次存档。保存后立即强制终止进程可能丢失
+  尚未同步的更改；如果重启后找不到存档，请查看宿主控制台里的同步错误。
+- 普通存档与配置永久保留。自动 LRU 只淘汰配置中的缓存目录，容量在对应小游戏导出预设的
+  **Cache → Max MB** 中设置。
 - TikTok 在启动时恢复已有文件。由于文件系统写入可能导致 TikTok Native 46.0.0
   崩溃，宿主写回已禁用。
 
@@ -1674,6 +1683,13 @@ v0.3 没有跨平台手动 flush API。不要用 `JavaScriptBridge.eval()` 绕�
 Native 导出会禁用 JavaScript eval。TikTok 请通过
 `MiniGameSDK.storage_set()` / `storage_get()` / `storage_remove()` 持久化游戏状态；
 这些路径已经通过真机验证，不依赖文件系统写回。
+
+### 资源包缓存
+
+`godot-resource-packs` 在原生平台和小游戏平台统一使用 `user://resource-packs-cache/`，
+不再维护自己的 LRU、访问索引或容量配置。资源包通过普通 Godot 文件接口写入，小游戏平台
+由小游戏模板的 IDBFS 统一负责持久化和容量淘汰。请在小游戏导出预设中设置容量，不要在
+`RuntimeConfig` 中配置资源包缓存上限。
 
 ### 存档迁移
 
@@ -1690,7 +1706,7 @@ Native 导出会禁用 JavaScript eval。TikTok 请通过
   必须验证 `TTWebAssembly`、分包、输入、音频、网络、key-value 持久化与登录；
   公开文件系统写入必须在不触及宿主的前提下报告不支持。仓库自动导出冒烟不等于真机认证。
 - 真机白屏 99% 是两类原因：
-  1. WASM 兼容性 → 用了官方模板。换内置/兼容模板。
+  1. WASM 兼容性 → 用了官方模板。导入兼容模板。
   2. `GameGlobal.canvas` 获取失败 → 基础库 < 3.0。升级微信或指定基础库版本。
 
 ### 开发者工具自动化
@@ -1776,8 +1792,8 @@ EDITOR_COMMITS="$(./scripts/official_editor_commit.sh 4.6.3-stable)" \
 ### Q: 导出时提示「缺少 godot.js」
 
 A: 查看 Dock 上方的 **引擎模板** 状态：
-- 内置缺失：检查 `addons/godot-minigame/editor/engine/` 是否有 `godot.js` 和 `godot.wasm.br`
-- 没有匹配的外部模板：除了两个文件，还必须有匹配的 `template.json`
+- 在项目工具菜单下载匹配的小游戏引擎模板，或选择外部 ZIP。
+- 没有匹配的外部模板：确认模板中的 `version.txt` 与编辑器匹配
 - 模板库为空：已认证的版本点 **下载 X 模板**，其它版本选择 **外部模板** 并打开对应的 ZIP
 - 版本或提交不匹配：为当前精确编辑器构建导入对应模板
 

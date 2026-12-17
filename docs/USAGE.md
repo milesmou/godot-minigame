@@ -26,7 +26,7 @@ This guide walks through every step from install to store submission, and docume
 
 | Tool | Version | Purpose |
 |------|---------|---------|
-| Godot | 4.6.1 (bundled template), 4.6.3, and 4.7.2 certified; exact template required otherwise | Engine |
+| Godot | 4.6.1, 4.6.3, and 4.7.2 certified; exact template required otherwise | Engine |
 | WeChat DevTools | latest stable | Debug + upload WeChat mini games |
 | Douyin DevTools | latest stable | Debug + upload Douyin mini games |
 | TikTok client | 43.4.0+ | Native `TTWebAssembly` runtime |
@@ -133,6 +133,12 @@ Written into `game.json → deviceOrientation`. This is **not** synced from **Pr
 
 The dock scans `export_presets.cfg` and lists every defined preset. Pick the Web preset you made in step 3.
 
+### Persistent cache capacity
+
+In **Project > Export**, set **Cache → Max MB** on each mini-game export preset. The default is `64` MiB and the supported range is `1–4096`. Export generates `js/cache_config.js`; no manual template edit is required.
+
+The budget applies only to LRU-evictable directories configured in IDBFS, including `.godot-minigame-cache` and the resource-pack plugin's `user://resource-packs-cache`. Ordinary `user://` saves, configuration files and `ConfigFile` data are never evicted. The default warning watermark is 85% and the target after eviction is 70%.
+
 ### Output directory
 
 The dock saves the platform, App ID or Client Key, orientation, Web preset,
@@ -182,7 +188,7 @@ does not guess through a crash window.
 
 Choose the template source in the dock's **Engine Template** section.
 
-- **Compatible template** uses a downloaded template from `godot-minigame/upstream_templates/` or a compatible template bundled with the plugin.
+- **Compatible template** uses a downloaded template from `godot-minigame/upstream_templates/`.
 - **External template** prefers a template imported into `godot-minigame/external_templates/` and can also use an existing build in `godot-minigame/templates/`.
 
 The plugin saves downloaded and imported templates by Godot version and editor
@@ -338,7 +344,7 @@ run are required before every release.
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| `WXWebAssembly.compile CompileError` | Using the standard Web template (SIMD / exception tags) | Switch to bundled or imported compatible template |
+| `WXWebAssembly.compile CompileError` | Using the standard Web template (SIMD / exception tags) | Import a compatible template |
 | `GameGlobal.canvas is not defined` | `game.js` wasn't treated as the entry | Don't rename the entry in `game.json` |
 | `loadSubpackage fail` | Subpackage directory missing | Ensure both `engine/` and `subpacks/` contain the placeholder `game.js` |
 | WeChat DevTools stops at 33%; the log ends at `await loadSubpackage('engine')...` with no success or failure callback | In plugin v0.2.1 and earlier, the adapter replaced the global `alert` and `parent` inside DevTools, swallowing the DevTools subpackage completion message | Upgrade to v0.3.0 or later and export again |
@@ -1694,19 +1700,25 @@ pyftsubset NotoSansSC-Regular.otf --text-file=used_chars.txt \
 
 In mini-game exports, Godot's `user://` lives in the in-memory Emscripten file
 system under `/userfs`. The default project directory is
-`/userfs/godot/app_userdata/<project-name>`. The loader restores the host's
-`USER_DATA_PATH/userfs` tree before Godot starts, including nested save folders.
+`/userfs/godot/app_userdata/<project-name>`. On WeChat and Douyin, a pure
+JavaScript IDBFS compatibility layer provides the IndexedDB subset used by
+Emscripten and stores files under `godot-minigame-idbfs/<database>/files/...`
+inside the host's persistent data directory. Godot restores `/userfs` and its
+nested folders when the file system mounts.
 
 Create nested folders such as `user://saves` with
 `DirAccess.make_dir_recursive_absolute()` before saving. After `ResourceSaver.save()`
 or `ConfigFile.save()` returns `OK`, the file is available at the same `user://`
 path in the current session. A successful save confirms an in-memory write.
 
-- WeChat and Douyin attempt writeback every five seconds and start
-  an asynchronous flush on `onHide`. A save survives relaunch once writeback
-  completes. Force-quitting or restarting the DevTools preview immediately after
-  saving can lose pending writes. Check the host console for `[sync:interval]`
-  or `[sync:hide]` errors if a save is missing after relaunch.
+- On `onHide`, WeChat and Douyin flush IDBFS through the engine's injected
+  `forcePersistentSync()`. A save survives relaunch after the app backgrounds
+  or exits normally. Force-killing the process immediately after saving can
+  lose writes that have not been synchronized yet; check the host console for
+  synchronization errors if a save is missing after relaunch.
+- Ordinary saves and configuration files are retained permanently. Automatic
+  LRU applies only to configured cache directories; set its budget under
+  **Cache → Max MB** in the mini-game export preset.
 - TikTok restores existing files at startup. Host writeback is disabled because
   file-system writes can crash TikTok Native 46.0.0.
 
@@ -1715,6 +1727,14 @@ v0.3 does not expose a cross-platform manual flush API. Do not use
 JavaScript evaluation. For TikTok, persist game state through
 `MiniGameSDK.storage_set()` / `storage_get()` / `storage_remove()`; those paths
 are real-device verified and do not depend on file-system writeback.
+
+### Resource-pack cache
+
+`godot-resource-packs` uses the same ordinary `user://resource-packs-cache/`
+path on native and mini-game platforms. The plugin no longer owns an LRU,
+access index or capacity setting. Mini-game IDBFS performs persistence and
+capacity eviction for that directory; configure the capacity in the
+mini-game export preset instead of `RuntimeConfig`.
 
 ### Migrating old saves
 
@@ -1823,8 +1843,8 @@ The repo ships `.github/workflows/build-template.yml`. Trigger it manually from 
 ### Q: Export says "missing godot.js"
 
 A: Check the **Engine Template** status at the top of the dock:
-- Bundled missing: make sure `addons/godot-minigame/editor/engine/` has both `godot.js` and `godot.wasm.br`
-- No matching external template: it must also include a matching `template.json`
+- Download a matching mini-game template or select an external ZIP.
+- No matching external template: verify that `version.txt` matches your editor
 - Template store empty: for a certified version click **Download X template**; otherwise select **External template** and pick the matching ZIP
 - Version or commit mismatch: build/import a bundle for the exact editor build
 

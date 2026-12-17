@@ -1,6 +1,7 @@
 extends SceneTree
 
 const ExportFilter = preload("res://addons/godot-minigame/editor/export_filter.gd")
+const SpineFilter = preload("res://addons/spine-godot-minigame/export_filter.gd")
 
 
 func _init() -> void:
@@ -9,6 +10,17 @@ func _init() -> void:
 	failed = not _test_editor_and_root_excluded() or failed
 	failed = not _test_runtime_cross_platform_included() or failed
 	failed = not _test_platform_subdirs() or failed
+	var extension := "res://bin/spine_godot_extension.gdextension"
+	var library := "res://bin/web/libspine_godot.web.template_release.wasm32.wasm"
+	for platform in ["windows", "linux", "macos", "android", "ios", "web"]:
+		failed = SpineFilter.should_skip(extension, PackedStringArray([platform])) or failed
+		failed = SpineFilter.should_skip(library, PackedStringArray([platform])) or failed
+	for host in ["wechat", "douyin", "tiktok"]:
+		var features := PackedStringArray(["web", "minigame", host])
+		failed = not SpineFilter.should_skip(extension, features) or failed
+		failed = not SpineFilter.should_skip(library, features) or failed
+		failed = SpineFilter.should_skip("res://bin/other.gdextension", features) or failed
+		failed = SpineFilter.should_skip("res://actors/hero.skel", features) or failed
 	failed = not _test_collect_runtime_scripts() or failed
 	if failed:
 		quit(1)
@@ -134,7 +146,7 @@ func _test_collect_runtime_scripts() -> bool:
 		f.close()
 
 	var ok := true
-	var check := func(label: String, features: PackedStringArray, expected_rels: Array[String]) -> bool:
+	var check := func(label: String, features: PackedStringArray, expected_rels: Array) -> bool:
 		var got := ExportFilter.collect_runtime_scripts(features, tmp)
 		var got_rels: Array[String] = []
 		var prefix := tmp + "/"

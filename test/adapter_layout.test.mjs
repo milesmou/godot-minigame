@@ -108,8 +108,13 @@ function installMiniGameGlobals(platform = "wechat", options = {}) {
 
 async function loadAdapter() {
   const runtimeUrl = moduleUrl(fs.readFileSync(runtimePath, "utf8"));
+  const idbfsUrl = moduleUrl(fs.readFileSync(
+    path.join(projectRoot, "addons/godot-minigame/editor/templates/common/js/idbfs_storage.js"),
+    "utf8",
+  ));
   const source = fs.readFileSync(adapterPath, "utf8")
-    .replace('"./js/platform_runtime"', JSON.stringify(runtimeUrl));
+    .replace('"./js/platform_runtime"', JSON.stringify(runtimeUrl))
+    .replace('"./js/idbfs_storage"', JSON.stringify(idbfsUrl));
   await import(moduleUrl(source));
 }
 

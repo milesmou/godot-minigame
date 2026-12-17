@@ -35,7 +35,6 @@ for required in \
     "${TEMP_DIR}/addons/godot-minigame/LICENSE" \
     "${TEMP_DIR}/addons/godot-minigame/GODOT_COPYRIGHT.txt" \
     "${TEMP_DIR}/addons/godot-minigame/THIRD_PARTY_NOTICES.md" \
-    "${TEMP_DIR}/addons/godot-minigame/editor/engine/version.txt" \
     "${TEMP_DIR}/addons/godot-minigame/plugin.cfg"; do
     if [ ! -s "$required" ]; then
         echo "Required package file is missing or empty: $required" >&2
@@ -66,7 +65,7 @@ done
 mkdir -p "$(dirname "$OUTPUT_ZIP")"
 rm -f "$OUTPUT_ZIP" "${OUTPUT_ZIP}.sha256"
 cd "${TEMP_DIR}"
-find addons -type f -print | LC_ALL=C sort | zip -X -9 "$OUTPUT_ZIP" -@
+find addons -type f ! -path '*/editor/engine/*' -print | LC_ALL=C sort | zip -X -9 "$OUTPUT_ZIP" -@
 
 # Record only the archive basename. Downloaded checksum files must not contain
 # a maintainer workstation or GitHub runner absolute path.

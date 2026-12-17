@@ -57,7 +57,7 @@
     </td>
     <td width="50%" valign="top">
       <h3>An engine that runs on devices</h3>
-      <p>Standard Web templates rely on SIMD, WASM exceptions, and threads, which mini-game WebAssembly on real devices does not support. The bundled single-threaded WebGL 2 engine leaves them out and is patched for each host at export time.</p>
+      <p>Standard Web templates rely on SIMD, WASM exceptions, and threads, which mini-game WebAssembly on real devices does not support. The separately downloaded single-threaded WebGL 2 engine leaves them out and is patched for each host at export time.</p>
     </td>
   </tr>
   <tr>
@@ -79,12 +79,12 @@ the export stops at preflight instead of failing at runtime.
 
 | Godot editor | Source commit | Engine template |
 |---|---|---|
-| **`4.7.2.stable`** (latest) | `ed1daf0bf001` | One-click download in the dock ([release](https://github.com/AnranS/godot_for_minigame/releases/tag/template-4.7.2-stable-emsdk-4.0.3-2d-full-release-abi-1-r2)) |
-| `4.6.3.stable` (official editor) | `35e80b3a8822` | One-click download in the dock ([release](https://github.com/AnranS/godot_for_minigame/releases/tag/template-4.6.3-stable-emsdk-4.0.3-2d-full-release-abi-1-r2)) |
-| `4.6.1.stable` | `14d19694e0c8` | Bundled with the plugin |
+| **`4.7.2.stable`** (latest) | `ed1daf0bf001` | One-click download in the dock ([release](https://github.com/milesmou/godot-minigame/releases/tag/templates)) |
+| `4.6.3.stable` (official editor) | `35e80b3a8822` | One-click download in the dock ([release](https://github.com/milesmou/godot-minigame/releases/tag/templates)) |
+| `4.6.1.stable` | `14d19694e0c8` | [Separate download](https://github.com/milesmou/godot-minigame/releases/tag/templates) |
 
 CI exports every certified version to all three platforms. Plugin `v0.3.4` ·
-Emscripten `4.0.3` · build `2d_full` · `release` · revision `1` · Bridge ABI `1` ·
+Emscripten `4.0.11` · build `full` · `release` · revision `4` · Bridge ABI `1` ·
 template schema `1` · output schema `1`. [`support-matrix.json`](support-matrix.json) is the source
 of truth for these values in releases, CI, and the website.
 
@@ -109,13 +109,17 @@ of truth for these values in releases, CI, and the website.
    [latest release](https://github.com/AnranS/godot_for_minigame/releases/latest)
    **Assets** (not GitHub's source archive) and extract it into your project root,
    so you get `addons/godot-minigame/`.
-2. **Enable.** Turn on **godot-minigame** in
-   **Project > Project Settings > Plugins**.
+2. **Enable.** Turn on **godot-minigame** in **Project > Project Settings > Plugins**.
+   The editor automatically downloads and verifies a missing template on activation.
+   To retry, use the button next to **Template → Source** in the mini-game export
+   preset with `default` selected. For Spine 4.3 on Godot 4.7.2, install the [official extension](https://esotericsoftware.com/spine-godot) in `bin/`, enable `spine-godot-minigame` and select the separate Spine template ZIP under `external`.
 3. **Add a Web preset.** In **Project > Export**, add a **Web** preset with any
    name. The standard Web export templates are not needed.
 4. **Export.** In the **Mini Game Export** dock, choose a platform, enter the App
    ID (TikTok: Client Key), an orientation, the Web preset, and a dedicated output
-   folder such as `res://build/wechat`, then click **Export**.
+   folder such as `res://build/wechat`, then click **Export**. Set the persistent
+   cache budget under **Cache → Max MB** in the mini-game export preset (default
+   64 MiB; only cache directories are evicted, never ordinary saves).
 5. **Run.** Open the folder in WeChat or Douyin DevTools. For TikTok, run
    `ttmg setup` and `ttmg login` once, then `ttmg init` in the export folder with
    the same Client Key and `ttmg dev`; skipping `ttmg init` fails with
@@ -221,9 +225,7 @@ author a coffee via WeChat Pay:
 
 ## License
 
-[MIT](LICENSE). The bundled Godot engine keeps its upstream notices; see
-[`GODOT_COPYRIGHT.txt`](addons/godot-minigame/GODOT_COPYRIGHT.txt) and
-[`THIRD_PARTY_NOTICES.md`](addons/godot-minigame/THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). The separately distributed Godot engine keeps its upstream notices; see [`GODOT_COPYRIGHT.txt`](addons/godot-minigame/GODOT_COPYRIGHT.txt) and [`THIRD_PARTY_NOTICES.md`](addons/godot-minigame/THIRD_PARTY_NOTICES.md).
 
 ## Star History
 

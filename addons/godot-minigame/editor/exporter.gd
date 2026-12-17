@@ -9,13 +9,18 @@ const TEMPLATES  := EDITOR_ROOT + "templates/"
 const DEFAULT_GAME_LOGO := TEMPLATES + "common/images/logo.png"
 const MINIGAME_PACK_ARG := "--godot-mini-game-pack"
 const OMIT_BOOT_SPLASH_ARG := "--godot-mini-game-omit-boot-splash"
-const ENGINE_DIR := EDITOR_ROOT + "engine/"
+const SPINE_EXTENSION := "res://bin/spine_godot_extension.gdextension"
+const SPINE_ADAPTER := "res://addons/spine-godot-minigame/plugin.cfg"
+const SPINE_MARKER := "// spine-godot-minigame 4.3"
 const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
 const OutputGuard = preload("res://addons/godot-minigame/editor/output_guard.gd")
 const ProjectBuildStorage = preload("res://addons/godot-minigame/editor/project_build_storage.gd")
 const OUTPUT_MANIFEST: String = OutputGuard.OWNERSHIP_FILE
 const PUBLISH_JOURNAL := "journal.json"
 const PUBLISH_JOURNAL_SCHEMA_VERSION := 1
+const DEFAULT_CACHE_MAX_MB := 64
+const MIN_CACHE_MAX_MB := 1
+const MAX_CACHE_MAX_MB := 4096
 
 const SUPPORTED_PLATFORMS: PackedStringArray = ["wechat", "douyin", "tiktok"]
 const SUPPORTED_ORIENTATIONS: PackedStringArray = ["portrait", "landscape"]
@@ -50,7 +55,9 @@ const COMMON_TEMPLATE_MAPPINGS := {
 	"audio/demo-tone.wav": "audio/demo-tone.wav",
 	"fetch.js": "fetch.js",
 	"js/libs/sdk.js": "js/libs/sdk.js",
+	"js/cache_config.js": "js/cache_config.js",
 	"js/image_loader.js": "js/image_loader.js",
+	"js/idbfs_storage.js": "js/idbfs_storage.js",
 	"js/loader.js": "js/loader.js",
 	"js/platform_runtime.js": "js/platform_runtime.js",
 	"js/worker/position_reporting.js": "js/worker/position_reporting.js",
@@ -70,11 +77,14 @@ var log_callback: Callable
 var template_mode := "auto"
 var game_logo_path := ""
 var show_game_logo := true
+## Maximum size, in MiB, of LRU-evictable files in the mini-game IDBFS cache.
+var cache_max_mb: int = DEFAULT_CACHE_MAX_MB
 ## Upper bound for the separate Godot resource-pack process, in seconds.
 var pack_timeout_seconds: float = 600.0
 var pack_log_directory := "user://godot-mini-game-export-logs"
 var last_pack_log_path := ""
 var _export_in_progress := false
+var _temporary_template_dir := ""
 var _cleanup_lock := ""
 var _cleanup_output := ""
 var _pack_in_progress := false
@@ -173,6 +183,19 @@ static func _legacy_template_store_dirs() -> PackedStringArray:
 	return dirs
 
 
+static func spine_adapter_enabled() -> bool:
+	return ProjectSettings.get_setting("editor_plugins/enabled", PackedStringArray()).has(SPINE_ADAPTER) and FileAccess.file_exists(SPINE_ADAPTER)
+
+
+static func spine_dependency_error() -> String:
+	if spine_adapter_enabled():
+		if not GDExtensionManager.is_extension_loaded(SPINE_EXTENSION) or not ClassDB.class_exists("SpineSprite"):
+			return "请安装与编辑器匹配的官方 spine-godot 4.3 扩展到 res://bin/，重启编辑器后再导出。"
+	elif FileAccess.file_exists(SPINE_EXTENSION):
+		return "检测到官方 spine-godot，请安装并启用 spine-godot-minigame 后再导出小游戏。"
+	return ""
+
+
 static func get_template_status(mode: String = "auto") -> Dictionary:
 	var editor_version := get_godot_version_key()
 	var editor_commit := _editor_commit_string()
@@ -197,6 +220,9 @@ static func get_template_status(mode: String = "auto") -> Dictionary:
 
 	var bundle = _select_template_bundle(
 		_template_candidates(mode), editor_version, editor_commit)
+	if bundle and spine_adapter_enabled() and not FileAccess.get_file_as_string(bundle.javascript_path).contains(SPINE_MARKER):
+		result.error = "请更新 spine-godot-minigame 专用模板。"
+		return result
 	if bundle:
 		result.source = bundle.source
 		result.has_js = true
@@ -225,19 +251,10 @@ static func get_template_status(mode: String = "auto") -> Dictionary:
 
 
 static func _template_candidates(mode: String = "auto") -> Array:
-	var bundled := {"source": "bundled", "root": ENGINE_DIR, "priority": 500000}
-	if mode == "bundled":
-		return [bundled]
+	if spine_adapter_enabled():
+		return [{"source": "external", "root": _editor_template_dir(_external_template_store())}]
 	if mode == "upstream":
-		var upstream := _project_upstream_candidates()
-		upstream.append(bundled)
-		return upstream
-	if mode == "default":
-		var defaults: Array = []
-		defaults.append_array(_project_upstream_candidates())
-		defaults.append_array(_shared_template_candidates())
-		defaults.append(bundled)
-		return defaults
+		return _project_upstream_candidates()
 	var compiled := {
 		"source": "compiled",
 		"root": _compiled_template_dir(),
@@ -250,17 +267,13 @@ static func _template_candidates(mode: String = "auto") -> Array:
 	}
 	if mode == "compiled":
 		return [compiled, legacy_compiled]
-	var addon := {"source": "addon", "root": ADDON_ROOT, "priority": 2000000000}
 	if mode == "external":
 		return [
 			{"source": "external", "root": _editor_template_dir(_external_template_store()), "priority": 2000000003},
 			compiled,
 		]
-	var candidates: Array = [addon]
-	candidates.append_array(_project_upstream_candidates())
+	var candidates := _project_upstream_candidates()
 	candidates.append_array(_shared_template_candidates())
-	if mode == "auto":
-		candidates.append(bundled)
 	return candidates
 
 
@@ -305,7 +318,8 @@ static func _compiled_template_store() -> String:
 
 
 static func _external_template_store() -> String:
-	return ProjectSettings.globalize_path(ProjectBuildStorage.EXTERNAL_TEMPLATE_STORE)
+	var store := ProjectSettings.globalize_path(ProjectBuildStorage.EXTERNAL_TEMPLATE_STORE)
+	return store.path_join("spine") if spine_adapter_enabled() else store
 
 
 static func _upstream_template_store() -> String:
@@ -479,6 +493,11 @@ func _import_template_zip_to_store(
 		return mkdir_err
 
 	var js_data := reader.read_file(found_js)
+	if store_root == _external_template_store() and spine_adapter_enabled() and not js_data.get_string_from_utf8().contains(SPINE_MARKER):
+		reader.close()
+		_rm_rf(staging_dir)
+		_log("[color=red]请使用与 spine-godot-minigame 匹配的 Spine 4.3 模板。[/color]")
+		return ERR_INVALID_DATA
 	var js_path := staging_dir.path_join("godot.js")
 	var write_err := _write_buffer(js_path, js_data)
 	if write_err != OK or js_data.is_empty():
@@ -624,6 +643,11 @@ func _export_mini_game_with_pack_impl(
 	if platform == "tiktok" and appid.strip_edges().is_empty():
 		_log("[color=red]TikTok 导出需要填写 Client Key[/color]")
 		return ERR_INVALID_PARAMETER
+	if cache_max_mb < MIN_CACHE_MAX_MB or cache_max_mb > MAX_CACHE_MAX_MB:
+		_log("[color=red]缓存容量上限必须在 %d 到 %d MiB 之间[/color]" % [
+			MIN_CACHE_MAX_MB, MAX_CACHE_MAX_MB,
+		])
+		return ERR_INVALID_PARAMETER
 
 	var output_check := OutputGuard.inspect(
 		output_dir,
@@ -645,7 +669,6 @@ func _export_mini_game_with_pack_impl(
 			_log("[color=red]无法读取游戏 Logo，请重新选择有效的 PNG 图片：%s[/color]" % game_logo_path)
 			return ERR_INVALID_DATA
 
-	var custom_template_temp_dir := ""
 	var bundle: Variant = null
 	var custom_trimmed := custom_template_path.strip_edges()
 	if not custom_trimmed.is_empty():
@@ -657,14 +680,13 @@ func _export_mini_game_with_pack_impl(
 				_editor_commit_string(),
 			)
 		elif FileAccess.file_exists(resolved_custom):
-			custom_template_temp_dir = _make_sibling_temp_path(output_path, "custom-template")
+			_temporary_template_dir = _make_sibling_temp_path(output_path, "custom-template")
 			var extract_err := _import_template_zip_to_store(
-				resolved_custom, custom_template_temp_dir, true)
+				resolved_custom, _temporary_template_dir, true)
 			if extract_err != OK:
-				_rm_rf(custom_template_temp_dir)
 				return extract_err
 			bundle = _select_template_bundle(
-				[{"source": "custom", "root": _editor_template_dir(custom_template_temp_dir), "priority": 3000000000}],
+				[{"source": "custom", "root": _editor_template_dir(_temporary_template_dir), "priority": 3000000000}],
 				get_godot_version_key(),
 				_editor_commit_string(),
 			)
@@ -676,30 +698,25 @@ func _export_mini_game_with_pack_impl(
 			_template_candidates(template_mode), get_godot_version_key(), _editor_commit_string())
 
 	if not bundle:
-		if not custom_template_temp_dir.is_empty():
-			_rm_rf(custom_template_temp_dir)
 		_log("[color=red]没有与当前 Godot 版本完全匹配的完整引擎模板束[/color]")
 		_log_template_candidate_errors()
 		return ERR_FILE_NOT_FOUND
 
-	var err := _validate_template_sources(platform)
+	var err := _validate_spine_template(bundle.javascript_path)
 	if err != OK:
-		if not custom_template_temp_dir.is_empty():
-			_rm_rf(custom_template_temp_dir)
+		return err
+	err = _validate_template_sources(platform)
+	if err != OK:
 		return err
 	_warn_if_template_lacks_js_bridge(bundle.javascript_path)
 	_log_default_font()
 
 	err = _prepare_output(output_path)
 	if err != OK:
-		if not custom_template_temp_dir.is_empty():
-			_rm_rf(custom_template_temp_dir)
 		return err
 	var staging_dir := _make_sibling_temp_path(output_path, "export-staging")
 	err = DirAccess.make_dir_recursive_absolute(staging_dir)
 	if err != OK:
-		if not custom_template_temp_dir.is_empty():
-			_rm_rf(custom_template_temp_dir)
 		_log("[color=red]无法创建导出暂存目录: %s[/color]" % staging_dir)
 		return err
 
@@ -707,16 +724,12 @@ func _export_mini_game_with_pack_impl(
 		err = _write_text(staging_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE), "\n")
 		if err != OK:
 			_rm_rf(staging_dir)
-			if not custom_template_temp_dir.is_empty():
-				_rm_rf(custom_template_temp_dir)
 			return err
 
 	for sub in ["audio", "engine", "js/libs", "js/worker", "images", "subpacks"]:
 		err = DirAccess.make_dir_recursive_absolute(staging_dir.path_join(sub))
 		if err != OK:
 			_rm_rf(staging_dir)
-			if not custom_template_temp_dir.is_empty():
-				_rm_rf(custom_template_temp_dir)
 			return err
 
 	_log("步骤 1/7: 导出资源包 (.pck) ...")
@@ -726,21 +739,21 @@ func _export_mini_game_with_pack_impl(
 		err = ERR_FILE_CORRUPT
 	if err != OK:
 		_rm_rf(staging_dir)
-		if not custom_template_temp_dir.is_empty():
-			_rm_rf(custom_template_temp_dir)
 		_log("[color=red]导出 PCK 失败: %s[/color]" % error_string(err))
 		return err
 
 	_log("步骤 2/7: 获取已校验的引擎模板束 ...")
 	err = _obtain_engine_files(staging_dir, bundle, platform)
-	if not custom_template_temp_dir.is_empty():
-		_rm_rf(custom_template_temp_dir)
 	if err != OK:
 		_rm_rf(staging_dir)
 		return err
 
 	_log("步骤 3/7: 复制 JS 运行时模板 ...")
 	err = _copy_common_templates(staging_dir)
+	if err != OK:
+		_rm_rf(staging_dir)
+		return err
+	err = _write_cache_config(staging_dir)
 	if err != OK:
 		_rm_rf(staging_dir)
 		return err
@@ -814,6 +827,11 @@ func _export_mini_game_impl(
 	if platform == "tiktok" and appid.strip_edges().is_empty():
 		_log("[color=red]TikTok 导出需要填写 Client Key[/color]")
 		return ERR_INVALID_PARAMETER
+	if cache_max_mb < MIN_CACHE_MAX_MB or cache_max_mb > MAX_CACHE_MAX_MB:
+		_log("[color=red]缓存容量上限必须在 %d 到 %d MiB 之间[/color]" % [
+			MIN_CACHE_MAX_MB, MAX_CACHE_MAX_MB,
+		])
+		return ERR_INVALID_PARAMETER
 	if not is_finite(pack_timeout_seconds) or pack_timeout_seconds <= 0:
 		_log("[color=red]资源导出超时必须是大于 0 的秒数[/color]")
 		return ERR_INVALID_PARAMETER
@@ -849,6 +867,9 @@ func _export_mini_game_impl(
 		_log_template_candidate_errors()
 		return ERR_FILE_NOT_FOUND
 
+	err = _validate_spine_template(bundle.javascript_path)
+	if err != OK:
+		return err
 	err = _validate_template_sources(platform)
 	if err != OK:
 		return err
@@ -889,6 +910,9 @@ func _export_mini_game_impl(
 
 		_log("步骤 3/7: 复制 JS 运行时模板 ...")
 		step_err = _copy_common_templates(staging_dir)
+		if step_err != OK:
+			return step_err
+		step_err = _write_cache_config(staging_dir)
 		if step_err != OK:
 			return step_err
 
@@ -1013,6 +1037,17 @@ func _warn_if_template_lacks_js_bridge(engine_js_path: String) -> bool:
 	return true
 
 
+func _validate_spine_template(js_path: String) -> Error:
+	var problem := spine_dependency_error()
+	if not problem.is_empty():
+		_log("[color=red]%s[/color]" % problem)
+		return ERR_UNCONFIGURED
+	if FileAccess.get_file_as_string(js_path).contains(SPINE_MARKER) != spine_adapter_enabled():
+		_log("[color=red]模板类型不匹配，请根据 spine-godot-minigame 启用状态选择 Spine 4.3 或普通模板。[/color]")
+		return ERR_INVALID_DATA
+	return OK
+
+
 func _validate_template_sources(platform: String) -> Error:
 	var required := PackedStringArray()
 	for src_rel in COMMON_TEMPLATE_MAPPINGS:
@@ -1053,7 +1088,9 @@ static func _required_output_files(platform: String, include_logo: bool = true) 
 		"game.js",
 		"game.json",
 		"images/background.png",
+		"js/cache_config.js",
 		"js/image_loader.js",
+		"js/idbfs_storage.js",
 		"js/libs/godot.js",
 		"js/libs/sdk.js",
 		"js/loader.js",
@@ -1404,6 +1441,9 @@ func _prepare_output(output: String) -> Error:
 
 
 func _finish_cleanup(result: Error) -> Error:
+	if not _temporary_template_dir.is_empty():
+		_rm_rf(_temporary_template_dir)
+		_temporary_template_dir = ""
 	if _cleanup_lock.is_empty():
 		return result
 	var lock := _cleanup_lock
@@ -2077,6 +2117,14 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		content = content + postamble
 		modified = true
 
+	# Godot's post-run GL.getSource override assumes TextDecoder is available.
+	# On WeChat devices use Emscripten's bounded UTF-8 reader when it is absent.
+	var shader_decode := "source+=UTF8Decoder.decode(slice)"
+	if content.contains(shader_decode):
+		content = content.replace(shader_decode,
+			"source+=(UTF8Decoder&&typeof UTF8Decoder.decode==='function'?UTF8Decoder.decode(slice):UTF8ArrayToString(slice,0,slice.length))")
+		modified = true
+
 	# Mini-game canvas parentElement is a non-configurable native getter
 	# returning null. Patch direct accesses to use a safe fallback.
 	var _pe := "GodotConfig.canvas.parentElement.appendChild("
@@ -2258,7 +2306,14 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		+ "if(instantiateOperation&&typeof instantiateOperation.then===\"function\")"
 		+ "instantiateOperation.catch(reject)})}"
 	)
-	if content.find(_emscripten_instantiate_old) != -1:
+	var old_callback := "receiveInstance(mod,inst);resolve(mod.exports)"
+	var direct_callback := "resolve(receiveInstance(mod,inst))"
+	var direct_old := _emscripten_instantiate_plain_old.replace(old_callback, direct_callback)
+	var direct_new := _emscripten_instantiate_plain_new.replace(old_callback, direct_callback)
+	if content.find(direct_old) != -1:
+		content = content.replace(direct_old, direct_new)
+		modified = true
+	elif content.find(_emscripten_instantiate_old) != -1:
 		content = content.replace(_emscripten_instantiate_old, _emscripten_instantiate_new)
 		modified = true
 	elif content.find(_emscripten_instantiate_plain_old) != -1:
@@ -2271,6 +2326,7 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		modified = true
 	elif (
 		content.find(_emscripten_instantiate_new) == -1
+		and content.find(direct_new) == -1
 		and content.find(_emscripten_instantiate_plain_new) == -1
 		and content.find(_emscripten_instantiate_6_new) == -1
 	):
@@ -2306,6 +2362,27 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 			return ERR_FILE_CORRUPT
 		content = content.replace(
 			_module_copy_anchor, _module_copy_anchor + _module_ensure_patch)
+		modified = true
+	var _module_idbfs_marker := "Module[\"forcePersistentSync\"]="
+	var _module_idbfs_patch := (
+		"Module[\"forcePersistentSync\"]=function(){"
+		+ "if(!GodotFS._idbfs)return Promise.resolve(false);"
+		+ "return GodotFS.sync().then(function(error){return !error});};"
+		+ "if(typeof FS.open===\"function\"&&!FS.__mgIDBFSReadTouch){"
+		+ "FS.__mgIDBFSReadTouch=true;var _mgIdbOpen=FS.open;"
+		+ "FS.open=function(p,f){var st=_mgIdbOpen.apply(FS,arguments);"
+		+ "try{var np=st&&typeof st.path===\"string\"?st.path:(typeof p===\"string\"?p:\"\");"
+		+ "if(np){var h=globalThis.__godotMinigameIDBFS||(typeof GameGlobal!==\"undefined\"&&GameGlobal&&GameGlobal.__godotMinigameIDBFS);"
+		+ "if(h&&typeof h.track===\"function\"){var r=h.track(np,true);"
+		+ "if(r&&typeof r.catch===\"function\")r.catch(function(){});}}"
+		+ "}catch(_){}return st;};}"
+	)
+	if content.find(_module_idbfs_marker) == -1:
+		if content.count(_module_copy_anchor) != 1:
+			_log("  [color=red]godot.js 缺少唯一的 IDBFS 补丁锚点[/color]")
+			return ERR_FILE_CORRUPT
+		content = content.replace(
+			_module_copy_anchor, _module_copy_anchor + _module_idbfs_patch)
 		modified = true
 
 	var _engine_copy_marker := "copyFSToAdapter: function (adapter, roots)"
@@ -2351,6 +2428,27 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		content = content.replace(
 			_engine_ensure_anchor, _engine_ensure_method + _engine_ensure_anchor)
 		modified = true
+	var _engine_idbfs_marker := "forcePersistentSync: function ()"
+	if content.find(_engine_idbfs_marker) == -1:
+		var _engine_idbfs_anchor := (
+			"\n\t\t\t/**\n"
+			+ "\t\t\t * Request that the current instance quit."
+		)
+		if content.count(_engine_idbfs_anchor) != 1:
+			_log("  [color=red]godot.js 缺少唯一的 Engine IDBFS 方法补丁锚点[/color]")
+			return ERR_FILE_CORRUPT
+		var _engine_idbfs_method := (
+			"\n\t\t\t/** Flush the mounted IDBFS immediately. */\n"
+			+ "\t\t\tforcePersistentSync: function () {\n"
+			+ "\t\t\t\tif (this.rtenv == null) {\n"
+			+ "\t\t\t\t\treturn Promise.reject(new Error('Engine must be inited before syncing files'));\n"
+			+ "\t\t\t\t}\n"
+			+ "\t\t\t\treturn this.rtenv['forcePersistentSync']();\n"
+			+ "\t\t\t},\n"
+		)
+		content = content.replace(
+			_engine_idbfs_anchor, _engine_idbfs_method + _engine_idbfs_anchor)
+		modified = true
 
 	var _prototype_copy_anchor := (
 		"\t\tEngine.prototype['copyToFS'] = Engine.prototype.copyToFS;")
@@ -2376,6 +2474,17 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		content = content.replace(
 			_prototype_copy_anchor,
 			_prototype_copy_anchor + "\n" + _prototype_ensure_patch,
+		)
+		modified = true
+	var _prototype_idbfs_patch := (
+		"\t\tEngine.prototype['forcePersistentSync'] = Engine.prototype.forcePersistentSync;")
+	if content.find(_prototype_idbfs_patch) == -1:
+		if content.count(_prototype_copy_anchor) != 1:
+			_log("  [color=red]godot.js 缺少唯一的 Engine.prototype IDBFS 补丁锚点[/color]")
+			return ERR_FILE_CORRUPT
+		content = content.replace(
+			_prototype_copy_anchor,
+			_prototype_copy_anchor + "\n" + _prototype_idbfs_patch,
 		)
 		modified = true
 
@@ -2464,6 +2573,18 @@ func _copy_common_templates(output_dir: String) -> Error:
 			"sha256": str(copy_result.sha256),
 		}
 	return OK
+
+
+func _write_cache_config(output_dir: String) -> Error:
+	var template_path := TEMPLATES + "common/js/cache_config.js"
+	var text := FileAccess.get_file_as_string(template_path)
+	if text.is_empty():
+		return ERR_FILE_CANT_READ
+	var marker := "cacheMaxMb: %d," % DEFAULT_CACHE_MAX_MB
+	if not text.contains(marker):
+		return ERR_INVALID_DATA
+	text = text.replace(marker, "cacheMaxMb: %d," % cache_max_mb)
+	return _write_text_recorded(output_dir, "js/cache_config.js", text)
 
 
 # ─── Step 4: Platform-specific templates ──────────────────────────

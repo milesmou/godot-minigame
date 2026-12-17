@@ -3,7 +3,7 @@ import { releaseData } from "../site-data.generated";
 import { sitePath } from "../site-path";
 import { Callout, Code, DocsShell, GUIDE_ZH, RELEASE, Section, Shot, VERSION, certifiedTemplates, styles } from "../docs-shell";
 
-const { bundled } = releaseData;
+const { reference } = releaseData;
 const tiktok = releaseData.platformContracts.tiktok;
 const PACKAGE = `godot_mini_game_v${VERSION}.zip`;
 
@@ -25,7 +25,7 @@ const exportLog = `平台: wechat | AppID: <你的 AppID> | 方向: portrait
 步骤 1/7: 导出资源包 (.pck) ...
   PCK 已导出 → engine/godot.zip (耗时 2.1s)
 步骤 2/7: 获取已校验的引擎模板束 ...
-  已使用 bundled 模板束 (${bundled.godotVersion})
+  已使用 store 模板束 (${reference.godotVersion})
   已注入 mini-game 兼容补丁到 godot.js
 步骤 3/7: 复制 JS 运行时模板 ...
 步骤 4/7: 生成平台配置 (wechat) ...
@@ -95,10 +95,10 @@ export default function QuickStartPage() {
                   {certifiedTemplates.map((template, index) => (
                     <span key={template.version}>
                       {index > 0 ? "、" : ""}<code>{template.version}</code>
-                      {template.bundled ? "（内置）" : <>（<a href={template.releaseUrl} target="_blank" rel="noreferrer">模板 Release</a>）</>}
+                      {<>（<a href={template.releaseUrl} target="_blank" rel="noreferrer">模板 Release</a>）</>}
                     </span>
                   ))}
-                  。使用非内置的已认证版本时，导出面板会出现“下载模板”按钮，点一下即可下载、校验并导入。其它版本需要构建版本完全一致的模板，见<a href={sitePath("/guide/#engine")}>接入指引</a>。不支持 .NET（C#）版本。
+                  。使用已认证版本时，导出面板会出现“下载模板”按钮，点一下即可下载、校验并导入。其它版本需要构建版本完全一致的模板，见<a href={sitePath("/guide/#engine")}>接入指引</a>。不支持 .NET（C#）版本。
                 </td>
               </tr>
               <tr>
@@ -136,7 +136,6 @@ export default function QuickStartPage() {
         ├── plugin.cfg
         ├── runtime/MiniGameSDK.gd
         └── editor/
-            ├── engine/        # 内置的小游戏 WASM 引擎
             └── templates/     # 微信、抖音、TikTok 运行时模板`}</Code>
       </Section>
 
@@ -246,7 +245,7 @@ export default function QuickStartPage() {
             <p>判断启动成功的依据：</p>
             <ul>
               <li><code>OpenGL API OpenGL ES 3.0 (WebGL 2.0 …) – Compatibility</code>：WebGL 2.0 上下文创建成功；</li>
-              <li><code>Build configuration: Emscripten {bundled.emscriptenVersion}, single-threaded, no GDExtension support</code>：运行的是插件内置的引擎；</li>
+              <li><code>Build configuration: Emscripten {reference.emscriptenVersion}, single-threaded, no GDExtension support</code>：运行的是单独下载的引擎；</li>
               <li><code>[Loader] ✓ 加载完成，游戏已启动</code>：引擎分包加载、存档恢复和引擎启动都已完成。</li>
             </ul>
           </div>
@@ -295,7 +294,7 @@ export default function QuickStartPage() {
               <tr><td>输出目录预检失败</td><td>选择了项目根目录或其他受保护路径</td><td>选择专用输出目录，例如 <code>res://build/wechat</code>。</td></tr>
               <tr><td>模拟器停在 33%</td><td>v0.3.0 之前的插件版本的适配层问题</td><td>升级到 v0.3.0 或更新版本后重新导出。</td></tr>
               <tr><td><code>module not found</code>，存储目录是 <code>touristappid</code></td><td>项目在游客模式下运行</td><td>换成当前账号有开发权限的 AppID。</td></tr>
-              <tr><td><code>WXWebAssembly.compile CompileError</code></td><td>用了 Godot 官方 Web 模板</td><td>使用插件内置或导入的兼容模板。</td></tr>
+              <tr><td><code>WXWebAssembly.compile CompileError</code></td><td>用了 Godot 官方 Web 模板</td><td>导入兼容模板。</td></tr>
               <tr><td>白屏，日志有 <code>GL.createContext failed</code></td><td>画布被重复获取上下文</td><td>基础库升级到 3.2 及以上，或重启开发者工具。</td></tr>
               <tr><td><code>Missing clientKey</code></td><td>跳过了 <code>ttmg init</code></td><td>在导出目录里用同一个 Client Key 运行 <code>ttmg init</code>。</td></tr>
             </tbody>

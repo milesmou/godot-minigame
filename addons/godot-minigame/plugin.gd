@@ -16,7 +16,7 @@ const ExportFilter = preload("res://addons/godot-minigame/editor/export_filter.g
 var _export_platforms: Array[EditorExportPlatformExtension] = []
 var _export_filter: EditorExportPlugin
 var _splash_export: EditorExportPlugin
-var _downloading_template := false
+var _template_inspector := preload("editor/template_inspector.gd").new()
 
 func _enter_tree() -> void:
 	_export_filter = ExportFilter.new()
@@ -31,6 +31,10 @@ func _enter_tree() -> void:
 		exporter.migrate_upstream_template()
 		exporter.migrate_compiled_template()
 		add_tool_menu_item(TOOL_MENU_DOWNLOAD_DEFAULT, _on_download_default_template)
+		_template_inspector.download_requested.connect(_on_download_default_template)
+		add_inspector_plugin(_template_inspector)
+		if DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has(Exporter.MINIGAME_PACK_ARG):
+			_ensure_template.call_deferred()
 
 	for platform_id in Exporter.SUPPORTED_PLATFORMS:
 		var platform := MiniGameExportPlatform.new(platform_id)
@@ -54,6 +58,8 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	if Engine.is_editor_hint():
+		remove_inspector_plugin(_template_inspector)
+		_template_inspector.download_requested.disconnect(_on_download_default_template)
 		remove_tool_menu_item(TOOL_MENU_DOWNLOAD_DEFAULT)
 	for platform in _export_platforms:
 		remove_export_platform(platform)
@@ -71,58 +77,74 @@ func _exit_tree() -> void:
 		remove_autoload_singleton(SDK_AUTOLOAD)
 
 
+func _ensure_template() -> void:
+	if not is_inside_tree() or Exporter.get_template_status("default").ready:
+		return
+	_download_template(true)
+
+
 func _on_download_default_template() -> void:
-	if _downloading_template:
-		_show_notice("Minigame 默认模板", "正在下载默认模板，请稍候完成。")
-		return
-	_downloading_template = true
-	var editor_version := Exporter.get_godot_version_key()
-	var editor_commit := Exporter._editor_commit_string()
-	print("[godot-minigame] 正在从 %s 获取默认模板清单..." % TemplateDownload.remote_catalog_url())
+	_download_template(false)
 
+
+func _download_template(automatic: bool) -> void:
+	if _template_inspector.downloading:
+		return
+	var version := Exporter.get_godot_version_key()
+	var commit := Exporter._editor_commit_string()
+	var problem := Exporter.spine_dependency_error()
+	if not problem.is_empty():
+		_finish_download(automatic, false, problem)
+		return
+	var spine := Exporter.spine_adapter_enabled()
+	var label := version + (" Spine" if spine else "")
+	_template_inspector.set_state(true, false, "正在获取 Godot %s 模板" % label)
+	print("[godot-minigame] 正在获取 Godot %s 引擎模板…" % label)
 	var downloader := TemplateDownload.new()
-	var catalog := await downloader.fetch_remote_catalog(self)
-	if catalog.is_empty():
-		_downloading_template = false
-		_show_notice(
-			"下载 Minigame 默认模板失败",
-			"%s\n\n也可以先用 godot-compile-config 生成编译参数并自建模板，然后在导出预设中将 template/source 切换为 external 并选择 ZIP。" % downloader.last_error,
-		)
-		return
-
-	var entry := TemplateDownload.find_for_editor(catalog, editor_version, editor_commit)
+	var entry := TemplateDownload.find_for_editor(TemplateDownload.load_catalog(), version, commit, spine)
+	if entry.is_empty() or not automatic:
+		var catalog := await downloader.fetch_remote_catalog(self)
+		if not is_inside_tree():
+			return
+		var remote := TemplateDownload.find_for_editor(catalog, version, commit, spine)
+		if not remote.is_empty():
+			entry = remote
 	if entry.is_empty():
-		_downloading_template = false
-		_show_notice(
-			"未找到匹配的默认模板",
-			"默认模板源中暂无与当前编辑器 (%s / %s) 匹配的全模块模板。\n\n你可以使用 godot-compile-config 生成该版本的编译参数并自建模板，并在导出预设中将 template/source 切换为 external。" % [
-				editor_version,
-				editor_commit.left(12),
-			],
-		)
+		var reason := downloader.last_error
+		if reason.is_empty():
+			reason = "没有匹配 Godot %s (%s) 的模板，请选择 external 并指定匹配的 ZIP。" % [label, commit.left(12)]
+		_finish_download(automatic, false, reason)
 		return
 
-	var zip_path := TemplateDownload.download_path(entry)
-	print("[godot-minigame] 正在下载 %s ..." % TemplateDownload.download_url(entry))
-	var download_err := await downloader.download(self, entry, zip_path)
-	if download_err != OK:
-		_downloading_template = false
-		_show_notice("下载 Minigame 默认模板失败", downloader.last_error)
+	var zip_path := TemplateDownload.download_path(entry) + ".%d-%d.zip" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var err := await downloader.download(self, entry, zip_path)
+	if not is_inside_tree():
 		return
-
+	if err != OK:
+		_finish_download(automatic, false, downloader.last_error)
+		return
 	var exporter := Exporter.new()
-	var import_err := exporter.import_template_zip(zip_path)
-	if FileAccess.file_exists(zip_path):
-		DirAccess.remove_absolute(zip_path)
-	_downloading_template = false
-	if import_err != OK:
-		_show_notice("安装 Minigame 默认模板失败", "导入模板失败：%s" % error_string(import_err))
+	if spine != Exporter.spine_adapter_enabled():
+		err = ERR_SKIP
+	elif spine:
+		err = exporter.import_external_template(zip_path)
+	else:
+		err = exporter.import_upstream_template(zip_path)
+	DirAccess.remove_absolute(zip_path)
+	if err != OK:
+		_finish_download(automatic, false, "模板安装失败：%s" % error_string(err))
 		return
+	_finish_download(automatic, true, "Godot %s 模板已就绪。" % label)
 
-	_show_notice(
-		"Minigame 默认模板已就绪",
-		"已成功下载并安装 Godot %s 默认全模块模板。\n现在可以直接在「项目 → 导出」中使用默认模板 (default) 导出。" % editor_version,
-	)
+
+func _finish_download(automatic: bool, success: bool, message: String) -> void:
+	_template_inspector.set_state(false, not success, message)
+	if not automatic:
+		_show_notice("Minigame 引擎模板", message)
+	elif success:
+		print("[godot-minigame] " + message)
+	else:
+		push_warning("[godot-minigame] %s 可在小游戏导出预设的「Template → 来源」点击「重新下载」。" % message)
 
 
 func _show_notice(title: String, message: String) -> void:

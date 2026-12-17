@@ -190,6 +190,12 @@ def download_godot_source(commit: str, dest_dir: Path) -> Path:
     return extracted
 
 
+def write_template(stage: Path, asset_path: Path) -> None:
+    with zipfile.ZipFile(asset_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for member in ("godot.js", "godot.wasm.br", "version.txt"):
+            archive.write(stage / member, arcname=member)
+
+
 def cmd_build(args: argparse.Namespace) -> None:
     profile = load_profile()
     version = args.version
@@ -198,6 +204,11 @@ def cmd_build(args: argparse.Namespace) -> None:
     spec = profile["versions"][version]
     sdk = emscripten_version(version)
     emsdk = Path(args.emsdk).resolve()
+    if args.spine:
+        import spine_plugin
+
+        spine_source = Path(args.spine)
+        spine_plugin.validate_inputs(spine_source)
     out_dir = Path(args.output).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -214,6 +225,9 @@ def cmd_build(args: argparse.Namespace) -> None:
         patch_longjmp(source_dir)
 
         scons_cmd = ["scons", f"-j{args.jobs}", *scons_build_flags(profile)]
+        if args.spine:
+            spine_plugin.prepare_module(source_dir, spine_source)
+            scons_cmd.append("custom_modules=../spine_godot")
 
         print("Running:", " ".join(scons_cmd))
         subprocess.run(scons_cmd, cwd=source_dir, env=env, check=True)
@@ -238,16 +252,27 @@ def cmd_build(args: argparse.Namespace) -> None:
         subprocess.run(["node", str(PACK_SCRIPT), str(stage)], check=True)
 
         m_version = manifest_version(version)
+        if args.spine:
+            with (stage / "godot.js").open("ab") as glue:
+                glue.write(b"\n// spine-godot-minigame 4.3\n")
         bundle_sha = sha256_bundle(stage / "godot.js", stage / "godot.wasm.br")
         (stage / "version.txt").write_text(
             f"{m_version} {spec['commit']} {bundle_sha}\n", encoding="utf-8"
         )
 
-        asset_name = asset_filename(version, sdk)
+        if args.spine:
+            if b"SpineSprite" not in (stage / "godot.wasm").read_bytes():
+                raise RuntimeError("SpineSprite missing from WebAssembly")
+            spine_plugin.package_plugin(out_dir, spine_source)
+            asset_name = f"godot_minigame_template_{godot_tag(version)}_spine-4.3_release.zip"
+        else:
+            asset_name = asset_filename(version, sdk)
         asset_path = out_dir / asset_name
-        with zipfile.ZipFile(asset_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for member in ("godot.js", "godot.wasm.br", "version.txt"):
-                zf.write(stage / member, arcname=member)
+        write_template(stage, asset_path)
+
+        if args.spine:
+            print(f"Built {asset_path} (sha256={sha256_file(asset_path)})")
+            return
 
         entry = {
             "godotVersion": m_version,
@@ -346,6 +371,7 @@ def main() -> None:
     p_build.add_argument("--version", required=True)
     p_build.add_argument("--emsdk", required=True)
     p_build.add_argument("--output", required=True)
+    p_build.add_argument("--spine", help="Pinned spine-runtimes checkout for the mini-game engine module")
     p_build.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     p_build.set_defaults(func=cmd_build)
 
@@ -363,6 +389,8 @@ def main() -> None:
     p_reused.set_defaults(func=cmd_reused)
 
     args = parser.parse_args()
+    if args.cmd == "build" and args.spine and args.version != "4.7.2.stable":
+        parser.error("Spine builds require --version 4.7.2.stable")
     args.func(args)
 
 

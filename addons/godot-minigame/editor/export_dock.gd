@@ -366,8 +366,6 @@ func _refresh_template_status() -> void:
 			template_status.append_text("[color=green]✓ 外部模板就绪[/color] (%s)" % version_note)
 		"compiled":
 			template_status.append_text("[color=green]✓ 已有编译模板就绪[/color] (%s)" % version_note)
-		"bundled":
-			template_status.append_text("[color=green]✓ 兼容模板就绪[/color] (内置, %s)" % version_note)
 		"store":
 			template_status.append_text("[color=green]✓ 兼容模板就绪[/color] (模板库, %s)" % version_note)
 			_offer_newer_revision(status, template_revision)
@@ -375,6 +373,9 @@ func _refresh_template_status() -> void:
 			template_status.append_text("[color=green]✓ 兼容模板就绪[/color] (旧模板库, %s)" % version_note)
 			_offer_newer_revision(status, template_revision)
 		_:
+			if Exporter.spine_adapter_enabled():
+				template_status.append_text("请选择外部模板并导入匹配的 Spine 小游戏模板 ZIP。")
+				return
 			if uses_external:
 				template_status.append_text("暂无匹配当前编辑器的外部模板。")
 				return

@@ -2,7 +2,7 @@ import { releaseData } from "../site-data.generated";
 import { sitePath } from "../site-path";
 import { Callout, DocsShell, GUIDE_ZH, REPO, Section, VERSION, certifiedTemplates, styles } from "../docs-shell";
 
-const { bundled, platformContracts } = releaseData;
+const { reference, platformContracts } = releaseData;
 const tiktok = platformContracts.tiktok;
 const MB = 1024 * 1024;
 
@@ -22,7 +22,7 @@ const toc = [
 
 type Cell = [string, "yes" | "no" | "part" | ""];
 
-// Statuses reflect the bundled engine and runtime in this release. "part"
+// Statuses reflect the downloaded engine and runtime in this release. "part"
 // marks partial support or behaviour that has not been verified on devices.
 const compatibility: { item: string; wechat: Cell; douyin: Cell; tiktok: Cell; note: string }[] = [
   { item: "图形 API", wechat: ["WebGL 2.0", "yes"], douyin: ["WebGL 2.0", "yes"], tiktok: ["WebGL 2.0", "yes"], note: "加载器拿不到 WebGL 2.0 上下文时会直接报错退出。" },
@@ -31,7 +31,7 @@ const compatibility: { item: string; wechat: Cell; douyin: Cell; tiktok: Cell; n
   { item: "C# / .NET", wechat: ["不支持", "no"], douyin: ["不支持", "no"], tiktok: ["不支持", "no"], note: "请使用标准版 Godot 编辑器。" },
   { item: "GDExtension", wechat: ["不支持", "no"], douyin: ["不支持", "no"], tiktok: ["不支持", "no"], note: "引擎构建时关闭了动态链接。" },
   { item: "多线程（Thread）", wechat: ["不支持", "no"], douyin: ["不支持", "no"], tiktok: ["不支持", "no"], note: "引擎是单线程构建。微信可用 SDK 的 create_worker() 创建一个 JS Worker。" },
-  { item: "3D", wechat: ["未验证", "part"], douyin: ["未验证", "part"], tiktok: ["未验证", "part"], note: "内置引擎包含 3D 模块，但目前只验证了 2D 场景。" },
+  { item: "3D", wechat: ["未验证", "part"], douyin: ["未验证", "part"], tiktok: ["未验证", "part"], note: "小游戏引擎包含 3D 模块，但目前只验证了 2D 场景。" },
   { item: "触摸输入", wechat: ["支持", "yes"], douyin: ["支持", "yes"], tiktok: ["支持", "yes"], note: "转换为 Godot 触摸事件；没有触摸监听时转为鼠标和指针事件。" },
   { item: "键盘与文本输入", wechat: ["部分", "part"], douyin: ["部分", "part"], tiktok: ["部分", "part"], note: "没有物理键盘事件，LineEdit 无法弹出输入法。文本输入请用 MiniGameSDK.show_keyboard()，抖音和 TikTok 尚未验证。" },
   { item: "音频播放", wechat: ["支持", "yes"], douyin: ["支持", "part"], tiktok: ["支持", "part"], note: "Godot 的 Web Audio 映射到平台音频上下文。AudioWorklet 不可用，播放位置不精确。抖音和 TikTok 尚未在真机验证。" },
@@ -44,7 +44,7 @@ const compatibility: { item: string; wechat: Cell; douyin: Cell; tiktok: Cell; n
   { item: "TCP / UDP", wechat: ["不支持", "no"], douyin: ["不支持", "no"], tiktok: ["不支持", "no"], note: "" },
   { item: "WebRTC", wechat: ["不支持", "no"], douyin: ["不支持", "no"], tiktok: ["不支持", "no"], note: "" },
   { item: "JavaScriptBridge.eval", wechat: ["不建议", "part"], douyin: ["不建议", "part"], tiktok: ["已禁用", "no"], note: "TikTok 的包扫描禁止 eval，导出时会被替换。其它平台也不要依赖动态执行代码。" },
-  { item: "远程调试器", wechat: ["不支持", "no"], douyin: ["不支持", "no"], tiktok: ["不支持", "no"], note: "内置引擎是 release 构建。请用开发者工具控制台查看 print 输出。" },
+  { item: "远程调试器", wechat: ["不支持", "no"], douyin: ["不支持", "no"], tiktok: ["不支持", "no"], note: "小游戏引擎是 release 构建。请用开发者工具控制台查看 print 输出。" },
   { item: "屏幕像素比", wechat: ["1×", "part"], douyin: ["1×", "part"], tiktok: ["设备像素比", "yes"], note: "微信和抖音目前按逻辑像素渲染，高分屏上会略显模糊。" },
   { item: "屏幕方向", wechat: ["竖屏 / 横屏", "yes"], douyin: ["竖屏 / 横屏", "yes"], tiktok: ["竖屏 / 横屏", "part"], note: "在导出面板选择，写入 game.json。TikTok 横屏尚未验证。" },
   { item: "主包大小", wechat: ["≤ 4 MB", "yes"], douyin: ["≤ 4 MB", "yes"], tiktok: ["≤ 4 MB", "yes"], note: `插件导出的主包约 0.6 MB，引擎和资源在 engine 分包。TikTok 总包上限 ${tiktok.packageLimitsBytes.total / MB} MB。` },
@@ -76,7 +76,7 @@ export default function GuidePage() {
       current="guide"
       title="接入指引：Godot 游戏接入微信、抖音与 TikTok 小游戏"
       lead="小游戏运行环境和浏览器不同：没有 DOM、只有单线程和 WebGL 2.0，网络和文件都要经过平台接口。这份指引按“准备 → 适配 → 接入 → 测试 → 发布”的顺序，说明用本插件接入时每一步要做什么、哪些能力可用。"
-      meta={[`插件 v${VERSION}`, `Godot ${bundled.godotVersion}`, `Emscripten ${bundled.emscriptenVersion}`]}
+      meta={[`插件 v${VERSION}`, `Godot ${reference.godotVersion}`, `Emscripten ${reference.emscriptenVersion}`]}
       toc={toc}
     >
       <Section id="overview" title="接入流程概览">
@@ -128,13 +128,13 @@ export default function GuidePage() {
                 <tr key={template.version}>
                   <td><code>{template.version}</code></td>
                   <td><code>{template.commit}</code></td>
-                  <td>{template.bundled ? "随插件内置" : <><a href={template.releaseUrl} target="_blank" rel="noreferrer">模板 Release</a>，在导出面板导入</>}</td>
+                  <td>{<><a href={template.releaseUrl} target="_blank" rel="noreferrer">模板 Release</a>，在导出面板导入</>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p>所有已认证模板都使用 Emscripten <code>{bundled.emscriptenVersion}</code>、<code>{bundled.target}</code> 构建，单线程，不含 SIMD、WASM 异常和动态链接，Bridge ABI 为 <code>{releaseData.bridgeAbi}</code>。官方编辑器报告的提交号与 tag 不同时（例如 4.6.3），模板会记录官方编辑器的提交号，导出时一并接受。</p>
+        <p>所有已认证模板都使用 Emscripten <code>{reference.emscriptenVersion}</code>、<code>{reference.target}</code> 构建，单线程，不含 SIMD、WASM 异常和动态链接，Bridge ABI 为 <code>{releaseData.bridgeAbi}</code>。官方编辑器报告的提交号与 tag 不同时（例如 4.6.3），模板会记录官方编辑器的提交号，导出时一并接受。</p>
         <p>需要自行构建时，在导出面板切换到“自定义模板”，点“选择模块”，勾选需要的模块后点“编译”。插件会为当前编辑器版本构建并安装模板。</p>
         <Callout title="不能用 Godot 官方 Web 导出模板" warn>
           <p>官方 Web 模板会用到 SIMD、WASM 异常等特性，小游戏真机的 WebAssembly 实现不支持，通常会在编译阶段失败。插件不会回退到官方模板。</p>

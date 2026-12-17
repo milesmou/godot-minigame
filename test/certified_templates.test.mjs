@@ -17,17 +17,12 @@ const catalog = JSON.parse(read("addons/godot-minigame/editor/certified_template
 const releaseRows = matrix.certified.filter((row) => row.template.source === "release");
 
 assert.equal(catalog.schema, 1);
-assert.equal(catalog.repository, "AnranS/godot_for_minigame");
+assert.equal(catalog.repository, "milesmou/godot-minigame");
 assert.equal(catalog.templates.length, releaseRows.length, "every release row is downloadable");
 for (const row of releaseRows) {
   assert.match(row.template.sha256, /^[0-9a-f]{64}$/, `${row.godotVersion} pins its ZIP`);
 }
-const bundled = matrix.certified.find((row) => row.template.source === "bundled");
-assert.ok(bundled, "one certified row ships with the plugin");
-assert.ok(
-  !catalog.templates.some((entry) => entry.godotVersion === bundled.godotVersion),
-  "the bundled template is never downloaded",
-);
+assert.equal(releaseRows.length, matrix.certified.length);
 
 const smoke = read(".github/workflows/smoke-test-export.yml");
 assert.ok(smoke.includes("TEMPLATE_SHA256"), "CI must pass the pinned hash to the template download");

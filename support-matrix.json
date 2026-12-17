@@ -52,12 +52,15 @@
       "godotVersion": "4.6.1.stable",
       "godotTag": "4.6.1-stable",
       "godotCommit": "14d19694e0c88a3f9e82d899a0400f27a24c176e",
-      "emscriptenVersion": "4.0.3",
-      "profile": "2d_full",
+      "emscriptenVersion": "4.0.11",
+      "profile": "full",
       "target": "release",
-      "templateRevision": 1,
+      "templateRevision": 4,
       "template": {
-        "source": "bundled"
+        "source": "release",
+        "releaseTag": "templates",
+        "asset": "godot_minigame_template_4.6.1-stable_full_release.zip",
+        "sha256": "5adc818ad4cd7ea9ca37a3c152a93961bbbfc1eb530002dab5ebe565fb3a44ae"
       },
       "platforms": {
         "wechat": "automated",
@@ -72,15 +75,15 @@
       "godotEditorCommits": [
         "7d41c59c457bd5a245092b4e7eb2d833e3b3f8c3"
       ],
-      "emscriptenVersion": "4.0.3",
-      "profile": "2d_full",
+      "emscriptenVersion": "4.0.11",
+      "profile": "full",
       "target": "release",
-      "templateRevision": 2,
+      "templateRevision": 4,
       "template": {
         "source": "release",
-        "releaseTag": "template-4.6.3-stable-emsdk-4.0.3-2d-full-release-abi-1-r2",
-        "asset": "godot_minigame_template_4.6.3-stable_emsdk-4.0.3_2d-full_release_abi-1_r2.zip",
-        "sha256": "f2517248261e6bc5c8e82a81a351b80907699e1aad393ead3b00cf68b96c7a2a"
+        "releaseTag": "templates",
+        "asset": "godot_minigame_template_4.6.3-stable_full_release.zip",
+        "sha256": "9fc651ce91f2c0e9ee4a11dac784a3a880e8a884922575242209e385aab9be45"
       },
       "platforms": {
         "wechat": "automated",
@@ -92,15 +95,15 @@
       "godotVersion": "4.7.2.stable",
       "godotTag": "4.7.2-stable",
       "godotCommit": "ed1daf0bf001b61586d9930840f2f1394092c079",
-      "emscriptenVersion": "4.0.3",
-      "profile": "2d_full",
+      "emscriptenVersion": "4.0.11",
+      "profile": "full",
       "target": "release",
-      "templateRevision": 2,
+      "templateRevision": 4,
       "template": {
         "source": "release",
-        "releaseTag": "template-4.7.2-stable-emsdk-4.0.3-2d-full-release-abi-1-r2",
-        "asset": "godot_minigame_template_4.7.2-stable_emsdk-4.0.3_2d-full_release_abi-1_r2.zip",
-        "sha256": "19e4c1471f2b6001699b91194e1f4ed97a01fc1f74908250e9648bbaffcdf0d4"
+        "releaseTag": "templates",
+        "asset": "godot_minigame_template_4.7.2-stable_full_release.zip",
+        "sha256": "a3127f2486ee75ffe01c8c3d484eb6186dc2a367874f524346d3cbe05da7529f"
       },
       "platforms": {
         "wechat": "automated",

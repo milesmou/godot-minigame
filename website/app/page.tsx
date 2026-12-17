@@ -12,7 +12,7 @@ const RELEASE = `${REPO}/releases/latest`;
 const PROMO_RELEASE = `${REPO}/releases/tag/promo-video-1`;
 const VERSION = releaseData.pluginVersion;
 const BRIDGE_ABI = releaseData.bridgeAbi;
-const EMSCRIPTEN_VERSION = releaseData.bundled.emscriptenVersion;
+const EMSCRIPTEN_VERSION = releaseData.reference.emscriptenVersion;
 const PACKAGE_FILENAME = "godot_mini_game_vX.Y.Z.zip";
 const METHODS = apiCounts.methods;
 const SIGNALS = apiCounts.signals;
@@ -23,12 +23,10 @@ const shortVersion = (version: string) => version.replace(/\.stable$/, "");
 const CERTIFIED = [...releaseData.certified].reverse().map((row) => ({
   version: shortVersion(row.godotVersion),
   commit: row.godotCommit.slice(0, 9),
-  bundled: row.template.source === "bundled",
-  releaseUrl: "releaseTag" in row.template ? `${REPO}/releases/tag/${row.template.releaseTag}` : RELEASE,
+  releaseUrl: "releaseTag" in row.template ? `https://github.com/milesmou/godot-minigame/releases/tag/${row.template.releaseTag}` : RELEASE,
 }));
 const LATEST = CERTIFIED[0].version;
 const VERSION_LIST = releaseData.certified.map((row) => shortVersion(row.godotVersion)).join(" · ");
-const BUNDLED_VERSION = shortVersion(releaseData.bundled.godotVersion);
 
 const platformIcons = [
   ["/wechat.svg", "WeChat"],
@@ -47,7 +45,7 @@ const copy = {
     heroA: "把 Godot 游戏，",
     heroB: "发布到微信、|抖音与 TikTok",
     heroBody:
-      "在 Godot 编辑器里**一键导出**小游戏工程。引擎、适配层与 SDK 全部内置，**不用装 Node.js、Emscripten，也不用下载 Web 导出模板**。",
+      "在 Godot 编辑器里**一键导出**小游戏工程。小游戏引擎单独下载，适配层与 SDK 随插件提供，**不用装 Node.js、Emscripten，也不用下载 Web 导出模板**。",
     download: `下载 v${VERSION}`,
     quickStart: "快速开始教程",
     watchVideo: "观看 71 秒介绍视频",
@@ -81,7 +79,7 @@ const copy = {
     exportShotAlt: "导出完成后的小游戏导出面板，日志显示导出成功",
     engineTitle: "真机能跑的引擎",
     engineBody:
-      "官方 Web 模板依赖 SIMD、WASM 异常和多线程，小游戏真机的 WebAssembly 不支持这些特性，通常在编译阶段就会失败。内置引擎把它们全部关闭，并在导出时注入宿主兼容补丁。",
+      "官方 Web 模板依赖 SIMD、WASM 异常和多线程，小游戏真机的 WebAssembly 不支持这些特性，通常在编译阶段就会失败。小游戏引擎把它们全部关闭，并在导出时注入宿主兼容补丁。",
     enginePoints: ["wasm_simd=no", "threads=no", "无 WASM 异常", "Brotli ≈ 6 MB"],
     sdkCardTitle: "一套 SDK，三个宿主",
     sdkCardBody: "MiniGameSDK 自动注册为 Autoload。同名能力先检测宿主再调用，在编辑器里调用也不会报错。",
@@ -97,11 +95,10 @@ const copy = {
     versionsTitle: "按 Godot 版本|精确匹配引擎",
     versionsBody:
       "每份引擎模板只对应一个 Godot 版本。版本号、源码提交或工具链任意一项对不上，导出会在预检阶段停下，避免引擎和编辑器不一致导致的运行时错误。",
-    versionsNote: `所有模板都使用 Emscripten ${EMSCRIPTEN_VERSION}、release 构建，单线程、不含 SIMD，Bridge ABI ${BRIDGE_ABI}。非内置的已认证版本，导出面板会提示一键下载并自动校验。`,
+    versionsNote: `所有模板都使用 Emscripten ${EMSCRIPTEN_VERSION}、release 构建，单线程、不含 SIMD，Bridge ABI ${BRIDGE_ABI}。已认证版本，导出面板会提示一键下载并自动校验。`,
     versionsCustom: "其它版本：编译自定义模板",
     versionsGuide: "引擎版本说明",
     versionLatest: "最新",
-    versionBundled: "随插件内置",
     versionRelease: "下载模板",
     versionTested: "三平台导出测试",
     flowKicker: "从项目到开发者工具",
@@ -144,7 +141,7 @@ const copy = {
     apiReference: "查看完整 API 参考",
     faqTitle: "常见问题",
     faqs: [
-      ["支持哪些 Godot 版本？", `目前认证 ${VERSION_LIST}。${BUNDLED_VERSION} 的模板随插件内置；其它已认证版本在导出面板点“下载模板”即可。不在列表里的版本，可以按使用文档编译一份完全匹配的模板。`],
+      ["支持哪些 Godot 版本？", `目前认证 ${VERSION_LIST}。已认证版本在导出面板点“下载模板”即可。不在列表里的版本，可以按使用文档编译一份完全匹配的模板。`],
       ["需要自己安装 Emscripten 吗？", "日常使用不需要。Release 已带预编译引擎；只有构建自定义 Godot 版本模板时才需要完整编译环境。"],
       ["为什么不能直接使用 Godot 官方 Web 模板？", "小游戏真机的 WXWebAssembly 对 SIMD、异常处理 Tag 与线程支持有限，官方模板可能在真机编译阶段失败。"],
       ["导出后还需要做什么？", "用对应平台工具完成应用标识、域名、隐私、审核与真机验证配置。"],
@@ -174,7 +171,7 @@ const copy = {
     heroA: "Ship your Godot game",
     heroB: "to WeChat, Douyin & TikTok",
     heroBody:
-      "Export a mini-game project **in one click** from the Godot editor. The engine, adapters, and SDK are bundled, so there is **no Node.js, Emscripten, or Web export template to install**.",
+      "Export a mini-game project **in one click** from the Godot editor. Download the matching mini-game engine separately. There is **no Node.js, Emscripten, or Web export template to install**.",
     download: `Download v${VERSION}`,
     quickStart: "Quick start guide",
     watchVideo: "Watch the 71-second intro",
@@ -208,7 +205,7 @@ const copy = {
     exportShotAlt: "The Mini Game Export dock after an export, with the log reporting success",
     engineTitle: "An engine that runs on devices",
     engineBody:
-      "Standard Web templates rely on SIMD, WASM exceptions, and threads. Mini-game WebAssembly on real devices supports none of them, so those builds usually fail to compile. The bundled engine turns them all off and receives host compatibility patches at export time.",
+      "Standard Web templates rely on SIMD, WASM exceptions, and threads. Mini-game WebAssembly on real devices supports none of them, so those builds usually fail to compile. The mini-game engine turns them all off and receives host compatibility patches at export time.",
     enginePoints: ["wasm_simd=no", "threads=no", "no WASM exceptions", "Brotli ≈ 6 MB"],
     sdkCardTitle: "One SDK, three hosts",
     sdkCardBody: "MiniGameSDK is registered as an Autoload. Shared names are checked against the host before they run, and calls stay safe inside the editor.",
@@ -224,11 +221,10 @@ const copy = {
     versionsTitle: "Engine templates matched to your exact Godot version",
     versionsBody:
       "Each engine template belongs to exactly one Godot version. If the version, source commit, or toolchain differs, the export stops at preflight instead of failing at runtime.",
-    versionsNote: `Every template uses Emscripten ${EMSCRIPTEN_VERSION} and a release build: single-threaded, no SIMD, Bridge ABI ${BRIDGE_ABI}. For certified versions that are not bundled, the dock offers a one-click, checksum-verified download.`,
+    versionsNote: `Every template uses Emscripten ${EMSCRIPTEN_VERSION} and a release build: single-threaded, no SIMD, Bridge ABI ${BRIDGE_ABI}. For certified versions, the dock offers a one-click, checksum-verified download.`,
     versionsCustom: "Other versions: build a custom template",
     versionsGuide: "Engine version notes",
     versionLatest: "Latest",
-    versionBundled: "Bundled",
     versionRelease: "Get template",
     versionTested: "3-platform export tests",
     flowKicker: "Project to DevTools",
@@ -271,7 +267,7 @@ const copy = {
     apiReference: "Open the full API reference",
     faqTitle: "Frequently asked questions",
     faqs: [
-      ["Which Godot versions are supported?", `${VERSION_LIST} are certified. The ${BUNDLED_VERSION} template ships with the plugin; for the other certified versions, click the download button in the dock. For any other version, build an exactly matching template with the usage guide.`],
+      ["Which Godot versions are supported?", `${VERSION_LIST} are certified. To get the matching template, click the download button in the dock. For any other version, build an exactly matching template with the usage guide.`],
       ["Do I need to install Emscripten?", "Not for normal use. Releases include a prebuilt engine. A compiler toolchain is only required when building a custom Godot template."],
       ["Why not use the standard Godot Web template?", "WXWebAssembly on real devices has limited support for SIMD, exception tags, and threads, so a standard template can fail during compilation."],
       ["What happens after export?", "Complete the platform ID, domain, privacy, review, and real-device validation settings in the matching tool."],
@@ -574,9 +570,7 @@ export default function Home() {
                     </span>
                   </div>
                 </div>
-                {row.bundled
-                  ? <span className="version-source is-bundled">{t.versionBundled}</span>
-                  : <a className="version-source" href={row.releaseUrl} target="_blank" rel="noreferrer">{t.versionRelease}<span>↗</span></a>}
+                <a className="version-source" href={row.releaseUrl} target="_blank" rel="noreferrer">{t.versionRelease}<span>↗</span></a>
               </li>
             ))}
           </ul>

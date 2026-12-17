@@ -136,6 +136,14 @@ func _get_export_options() -> Array[Dictionary]:
 			"default_value": "",
 			"update_visibility": false,
 		},
+		{
+			"name": "cache/max_mb",
+			"type": TYPE_INT,
+			"hint": PROPERTY_HINT_RANGE,
+			"hint_string": "%d,%d,1" % [Exporter.MIN_CACHE_MAX_MB, Exporter.MAX_CACHE_MAX_MB],
+			"default_value": Exporter.DEFAULT_CACHE_MAX_MB,
+			"update_visibility": false,
+		},
 	]
 	return options
 
@@ -168,6 +176,12 @@ func _get_export_option_warning(preset: EditorExportPreset, option: StringName) 
 				var resolved := ProjectSettings.globalize_path(custom_path)
 				if not FileAccess.file_exists(resolved) and not DirAccess.dir_exists_absolute(resolved):
 					return "外部模板路径不存在。"
+	elif opt_name == "cache/max_mb":
+		var cache_max_mb := int(preset.get(opt_name))
+		if cache_max_mb < Exporter.MIN_CACHE_MAX_MB or cache_max_mb > Exporter.MAX_CACHE_MAX_MB:
+			return "缓存容量上限必须在 %d 到 %d MiB 之间。" % [
+				Exporter.MIN_CACHE_MAX_MB, Exporter.MAX_CACHE_MAX_MB,
+			]
 	elif opt_name == "splash/game_logo" and bool(preset.get("splash/show_game_logo")):
 		var resolved_logo := Exporter.resolve_game_logo_path(str(preset.get(opt_name)))
 		if not resolved_logo.is_empty():
@@ -200,7 +214,15 @@ func _has_valid_export_configuration(preset: EditorExportPreset, _debug: bool) -
 		if not resolved_logo.is_empty():
 			if not FileAccess.file_exists(resolved_logo):
 				errors.append("游戏 Logo 文件不存在：%s" % logo_path)
+	var cache_max_mb := int(preset.get("cache/max_mb"))
+	if cache_max_mb < Exporter.MIN_CACHE_MAX_MB or cache_max_mb > Exporter.MAX_CACHE_MAX_MB:
+		errors.append("缓存容量上限必须在 %d 到 %d MiB 之间，当前为 %d MiB。" % [
+			Exporter.MIN_CACHE_MAX_MB, Exporter.MAX_CACHE_MAX_MB, cache_max_mb,
+		])
 
+	var dependency_error := Exporter.spine_dependency_error()
+	if not dependency_error.is_empty():
+		errors.append(dependency_error)
 	var source_mode := _resolve_template_mode(str(preset.get("template/source")))
 	var custom_template := ""
 	if source_mode == "external":
@@ -215,9 +237,11 @@ func _has_valid_export_configuration(preset: EditorExportPreset, _debug: bool) -
 		var status := Exporter.get_template_status(source_mode)
 		if not bool(status.get("ready", false)):
 			missing_templates = true
-			if source_mode == "default":
+			if Exporter.spine_adapter_enabled():
+				errors.append("请将 template/source 设为 external，在 custom_template/release 选择与编辑器匹配的 Spine 小游戏模板 ZIP。")
+			elif source_mode == "default":
 				errors.append(
-					"未安装当前编辑器 (%s) 的默认全模块模板。请在「项目 → 工具 → 下载当前版本 Minigame 默认模板」从 godot-minigame Release 获取，或将 template/source 切换为 external 使用自建模板。"
+					"未安装当前编辑器 (%s) 的默认模板。可在「Template → 来源」旁下载模板，或切换为 external 选择 ZIP。"
 					% Exporter.get_godot_version_key()
 				)
 			else:
@@ -281,11 +305,13 @@ func _export_project(
 	var custom_template := ""
 	if template_source == "external":
 		custom_template = str(preset.get("custom_template/release")).strip_edges()
+	var cache_max_mb := int(preset.get("cache/max_mb"))
 
 	var exporter := Exporter.new()
 	exporter.template_mode = template_source
 	exporter.show_game_logo = show_logo
 	exporter.game_logo_path = logo_path
+	exporter.cache_max_mb = cache_max_mb
 	exporter.log_callback = func(msg: String) -> void:
 		_forward_exporter_log(msg)
 

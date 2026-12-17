@@ -143,15 +143,26 @@ func _init() -> void:
 		"TikTok must fail closed on camel-case subPackages",
 	)
 
-	var engine_source := "res://addons/godot-minigame/editor/engine/godot.js"
+	var engine_source := OS.get_environment("GODOT_MINIGAME_TEST_JS")
+	if engine_source.is_empty():
+		engine_source = str(Exporter.get_template_status().get("template_directory", "")).path_join("godot.js")
 	var engine_js := _read(engine_source)
+	var import_key := RegEx.new()
+	import_key.compile("[A-Za-z0-9_$]+:_godot_js_(eval|wrapper_interface_get|wrapper_create_cb)(?=[,}])")
+	var imports := {}
+	for entry in import_key.search_all(engine_js):
+		imports[entry.get_string(1)] = entry.get_string().get_slice(":", 0)
+	if imports.size() != 3:
+		push_error("A matching mini-game template with JavaScriptBridge is required")
+		quit(1)
+		return
 	var bridge_free_engine := _root.path_join("bridge-free-engine.js")
 	_write(bridge_free_engine, engine_js.replace("GodotJSWrapper", "MissingBridge"))
 	var messages: Array[String] = []
 	exporter.log_callback = func(message: String) -> void: messages.append(message)
 	_assert_true(
 		not exporter._warn_if_template_lacks_js_bridge(engine_source),
-		"the bundled template has JavaScriptBridge and must not warn",
+		"the installed template has JavaScriptBridge and must not warn",
 	)
 	_assert_true(messages.is_empty(), "a template with JavaScriptBridge must log nothing")
 	_assert_true(
@@ -189,10 +200,10 @@ func _init() -> void:
 		"Engine.prototype['ensureFSDirectory']",
 		"var instantiateOperation=Module[\"instantiateWasm\"]",
 		"return operation;",
-		"godot_js_eval:_godot_js_disabled",
+		str(imports.eval) + ":_godot_js_disabled",
 		"GodotJSWrapper",
-		"godot_js_wrapper_interface_get:_godot_js_wrapper_interface_get",
-		"godot_js_wrapper_create_cb:_godot_js_wrapper_create_cb",
+		str(imports.wrapper_interface_get) + ":_godot_js_wrapper_interface_get",
+		str(imports.wrapper_create_cb) + ":_godot_js_wrapper_create_cb",
 		eval_neighbor,
 	]:
 		_assert_true(patched.contains(marker), "patched engine missing: %s" % marker)
@@ -217,7 +228,7 @@ func _init() -> void:
 	# Godot 4.7+ minifies wasm import keys; the eval import must still be found.
 	var minified_engine := _root.path_join("patched-tiktok-minified.js")
 	_write(minified_engine, engine_js.replace(
-		"godot_js_eval:_godot_js_eval", "Zq:_godot_js_eval"))
+		str(imports.eval) + ":_godot_js_eval", "Zq:_godot_js_eval"))
 	_assert_true(
 		exporter._patch_godot_js(minified_engine, "tiktok") == OK,
 		"TikTok patching must accept minified wasm import keys",
@@ -250,7 +261,9 @@ func _init() -> void:
 	# instantiateWasm path has no try/catch. Rewrite the certified engine into
 	# that shape and require the exporter to forward rejections there too.
 	var assertion_free_engine := _root.path_join("assertion-free-engine.js")
-	var assertion_free := _read(engine_source).replace(
+	var assertion_free := engine_js.replace(
+		"resolve(receiveInstance(mod,inst))", "receiveInstance(mod,inst);resolve(mod.exports)"
+	).replace(
 		"return new Promise((resolve,reject)=>{try{Module[\"instantiateWasm\"](info,(mod,inst)=>{receiveInstance(mod,inst);resolve(mod.exports)})}catch(e){err(`Module.instantiateWasm callback failed with error: ${e}`);reject(e)}})}",
 		"return new Promise((resolve,reject)=>{Module[\"instantiateWasm\"](info,(mod,inst)=>{receiveInstance(mod,inst);resolve(mod.exports)})})}",
 	)

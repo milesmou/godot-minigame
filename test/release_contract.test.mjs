@@ -8,11 +8,9 @@ const read = (relativePath) => fs.readFileSync(path.join(projectRoot, relativePa
 
 const pluginConfig = read("addons/godot-minigame/plugin.cfg");
 const supportMatrix = JSON.parse(read("support-matrix.json"));
-const engineVersionLine = read("addons/godot-minigame/editor/engine/version.txt").trim();
-const [bundledVersion, bundledCommit, bundledSha] = engineVersionLine.split(" ");
-assert.match(bundledVersion, /^\d+\.\d+\.\d+\.[A-Za-z0-9]+$/, "bundled engine/version.txt must start with exact 4-part version");
-assert.match(bundledCommit, /^[0-9a-f]{40}$/, "bundled engine/version.txt must include 40-char lowercase commit");
-assert.match(bundledSha, /^[0-9a-f]{64}$/, "bundled engine/version.txt must include 64-char lowercase sha256");
+for (const addon of ["godot-minigame", "spine-godot-minigame"]) {
+  assert.ok(!fs.existsSync(path.join(projectRoot, "addons", addon, "editor/engine/godot.wasm.br")));
+}
 const pluginVersion = pluginConfig.match(/^version="([^"]+)"$/m)?.[1];
 
 assert.ok(pluginVersion, "plugin.cfg must declare a version");
@@ -55,14 +53,14 @@ for (const target of supportMatrix.certified) {
   assert.match(target.godotVersion, /^\d+\.\d+\.\d+\.[A-Za-z0-9]+$/);
   assert.match(target.godotCommit, /^[0-9a-f]{40}$/i);
   assert.match(target.emscriptenVersion, /^\d+\.\d+\.\d+$/);
-  assert.equal(target.profile, "2d_full");
+  assert.equal(target.profile, "full");
   assert.equal(target.target, "release");
   assert.deepEqual(
     Object.keys(target.platforms || {}).sort(),
     expectedPlatforms,
     "every certification row must classify all exported platforms",
   );
-  assert.ok(target.template && ["bundled", "release"].includes(target.template.source));
+  assert.equal(target.template.source, "release");
   if (target.template.source === "release") {
     assert.match(target.template.releaseTag, /^[0-9A-Za-z._-]+$/);
     assert.match(target.template.asset, /^[0-9A-Za-z._-]+\.zip$/);
@@ -72,17 +70,6 @@ for (const target of supportMatrix.certified) {
     assert.notEqual(editorCommit, target.godotCommit, "editor commits list only commits that differ from the source");
   }
 }
-assert.equal(
-  supportMatrix.certified.filter((target) => target.template.source === "bundled").length,
-  1,
-  "exactly one certified template must be bundled with the plugin",
-);
-const bundledCertification = supportMatrix.certified.find(
-  (target) => target.template.source === "bundled"
-    && target.godotVersion === bundledVersion
-    && target.godotCommit === bundledCommit,
-);
-assert.ok(bundledCertification, "bundled engine identity must be certified");
 
 const runtimeSource = read("addons/godot-minigame/editor/templates/common/js/platform_runtime.js");
 const sdkSource = read("addons/godot-minigame/editor/templates/common/js/libs/sdk.js");

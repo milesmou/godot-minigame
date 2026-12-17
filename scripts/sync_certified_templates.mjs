@@ -9,7 +9,7 @@
 //   node scripts/sync_certified_templates.mjs --check  # verify it is current
 import { readFile, writeFile } from "node:fs/promises";
 
-const REPOSITORY = "AnranS/godot_for_minigame";
+const REPOSITORY = "milesmou/godot-minigame";
 const root = new URL("../", import.meta.url);
 const outputUrl = new URL("addons/godot-minigame/editor/certified_templates.json", root);
 const matrix = JSON.parse(await readFile(new URL("support-matrix.json", root), "utf8"));

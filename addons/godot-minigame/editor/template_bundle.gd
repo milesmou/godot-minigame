@@ -98,6 +98,22 @@ static func commits_match(template_commit: String, editor_commit: String) -> boo
 	return template_key.begins_with(editor_key)
 
 
+static func matches_certified_editor(version: String, commit: String, editor_commit: String) -> bool:
+	if commits_match(commit, editor_commit):
+		return true
+	var catalog := JSON.new()
+	if catalog.parse(_read_text("res://addons/godot-minigame/editor/certified_templates.json")) != OK:
+		return false
+	if not catalog.data is Dictionary:
+		return false
+	for entry in catalog.data.get("templates", []):
+		if entry.get("godotVersion") == version and entry.get("godotCommit") == commit:
+			for alias in entry.get("editorCommits", []):
+				if commits_match(alias, editor_commit):
+					return true
+	return false
+
+
 static func compare_emscripten_versions(left: String, right: String) -> int:
 	var left_value := normalize_emscripten_version(left)
 	var right_value := normalize_emscripten_version(right)
@@ -327,7 +343,7 @@ func _validate(editor_version: String, editor_commit: String, verify_hashes: boo
 		return
 
 	var expected_commit := normalize_commit(editor_commit)
-	if not commits_match(godot_commit, expected_commit):
+	if not matches_certified_editor(godot_version, godot_commit, expected_commit):
 		error = "Template Godot commit %s does not match editor %s" % [godot_commit, expected_commit]
 		return
 	commit_verified = true

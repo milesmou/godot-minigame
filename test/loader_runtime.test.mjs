@@ -87,6 +87,9 @@ function makeWebGl(width = 390, height = 844) {
 
 function make2dContext() {
   return {
+    beginPath() {},
+    arc() {},
+    fill() {},
     scale() {},
     fillRect() {},
     drawImage() {},
@@ -95,7 +98,7 @@ function make2dContext() {
   };
 }
 
-async function loadLoaderFixture(platform = "wechat", renderDpr = 3) {
+async function loadLoaderFixture(platform = "wechat", renderDpr = 3, options = {}) {
   delete globalThis.wx;
   delete globalThis.tt;
   delete globalThis.TTMinis;
@@ -149,6 +152,7 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3) {
     start: 0,
     quit: 0,
     sync: 0,
+    forceSync: 0,
     order: [],
     copied: [],
     ensured: [],
@@ -164,7 +168,12 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3) {
     }
     async init(executable) {
       this.executable = executable;
-      this.rtenv = {};
+      this.rtenv = {
+        forcePersistentSync: () => {
+          engineCalls.forceSync += 1;
+          return Promise.resolve(true);
+        },
+      };
       engineCalls.init += 1;
       engineCalls.order.push("init");
     }
@@ -186,6 +195,9 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3) {
       engineCalls.loadingCleanedBeforeStart = gl.deleteTextureCalls() > 0;
       engineCalls.start += 1;
       engineCalls.order.push("start");
+      const bridge = globalThis.godotSdk.firstFrameBridge;
+      bridge.arm();
+      if (!engineCalls.deferFirstFrame) bridge.drawn();
     }
     requestQuit() { engineCalls.quit += 1; }
   }
@@ -197,6 +209,16 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3) {
     crypto: hostCrypto,
     Engine: FakeEngine,
   };
+  const idbfsCalls = { configure: 0, config: null };
+  if (options.withIdbfs) {
+    globalThis.GameGlobal.__godotMinigameIDBFS = {
+      async configure(config) {
+        idbfsCalls.configure += 1;
+        idbfsCalls.config = config;
+        return { removedFiles: 0, freedBytes: 0, evictedCount: 0 };
+      },
+    };
+  }
   const hostApi = {
     env: { USER_DATA_PATH: "/tmp" },
     createCanvas() { return loadingCanvas; },
@@ -244,10 +266,14 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3) {
   const imageLoaderStubUrl = moduleUrl(
     "export function waitForImage() { return Promise.resolve(); }",
   );
+  const cacheConfigStubUrl = moduleUrl(
+    "export default Object.freeze({ cacheMaxMb: 64, cacheWarningPercent: 0.85, cacheTargetPercent: 0.7, cacheDirectories: ['.godot-minigame-cache', 'resource-packs-cache'] });",
+  );
   let loaderSource = read("js/loader.js");
   loaderSource = replaceSpecifier(loaderSource, "./libs/godot", godotStubUrl);
   loaderSource = replaceSpecifier(loaderSource, "./libs/sdk", sdkUrl);
   loaderSource = replaceSpecifier(loaderSource, "./image_loader", imageLoaderStubUrl);
+  loaderSource = replaceSpecifier(loaderSource, "./cache_config", cacheConfigStubUrl);
   loaderSource = replaceSpecifier(loaderSource, "./platform_runtime", runtimeUrl);
   const loaderModule = await import(moduleUrl(loaderSource));
 
@@ -256,6 +282,7 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3) {
     adapterWindow,
     clearedTimers,
     engineCalls,
+    idbfsCalls,
     hostCrypto,
     loadingCanvas,
     mainCanvas,
@@ -504,6 +531,25 @@ async function testDouyinRestoreAndWritebackRemainEnabled() {
   loader.dispose();
 }
 
+async function testIdbfsUsesEnginePersistenceAndForceSync() {
+  const fixture = await loadLoaderFixture("wechat", 3, { withIdbfs: true });
+  const loader = new fixture.Loader();
+  const engine = await loader.load();
+
+  assert.equal(fixture.idbfsCalls.configure, 1, "the template cache policy must be applied before Engine.init");
+  assert.equal(fixture.idbfsCalls.config.cacheMaxMb, 64);
+  assert.deepEqual(engine.config.persistentPaths, ["/userfs"], "Godot must mount /userfs through IDBFS");
+  assert.equal(fixture.engineCalls.copied.length, 0, "IDBFS must not preload host storage into MEMFS");
+  assert.deepEqual(fixture.engineCalls.ensured, []);
+  assert.equal(fixture.timerCount(), 0, "IDBFS must not run the legacy five-second full sync");
+
+  fixture.triggerHide();
+  await loader._syncPromise;
+  assert.equal(fixture.engineCalls.forceSync, 1, "app hide must call the engine IDBFS sync hook");
+  assert.equal(fixture.engineCalls.sync, 0);
+  loader.dispose();
+}
+
 async function testTikTokKeepsReadOnlyRestoreAndSkipsWriteback() {
   const fixture = await loadLoaderFixture("tiktok");
   const loader = new fixture.Loader();
@@ -536,6 +582,198 @@ async function testTikTokKeepsReadOnlyRestoreAndSkipsWriteback() {
   assert.deepEqual(fixture.clearedTimers, []);
 }
 
+async function testReportedDownloadAndPreparationProgress() {
+  const fixture = await loadLoaderFixture();
+  let finish, report, removed;
+  fixture.hostApi.loadSubpackage = (options) => {
+    finish = options.success;
+    return {
+      onProgressUpdate(fn) { report = fn; },
+      offProgressUpdate(fn) { removed = fn; },
+    };
+  };
+  const loader = new fixture.Loader();
+  const text = [];
+  loader.loadingCtx.fillText = (value) => text.push(value);
+  const pending = loader.load();
+  assert.equal(text.at(-1), "…");
+  report({ totalBytesWritten: 1, totalBytesExpectedToWrite: 4, progress: 30 });
+  assert.equal(text.at(-1), "8%");
+  report({ progress: 61 });
+  report({ progress: 43 });
+  report({ progress: 101 });
+  assert.equal(text.at(-1), "20%");
+  finish();
+  await pending;
+  assert.equal(removed, report);
+  assert.deepEqual(text.filter(t => t.startsWith("正在")), [
+    ...Array(3).fill("正在加载游戏分包"), "正在初始化引擎", ...Array(2).fill("正在加载游戏资源"),
+  ]);
+  assert.deepEqual(text.filter(t => t.endsWith("%")), ["8%", "20%", "33%", "66%", "100%"]);
+  report({ progress: 100 });
+  assert.equal(loader.downloadPercent, 61);
+  loader.dispose();
+}
+
+
+async function testIndependentTaskProgress() {
+  const fixture = await loadLoaderFixture();
+  let frame = null, now = 0;
+  fixture.adapterWindow.requestAnimationFrame = fn => {
+    assert.equal(frame, null);
+    frame = fn;
+    return 1;
+  };
+  fixture.adapterWindow.cancelAnimationFrame = () => { frame = null; };
+  const loader = new fixture.Loader();
+  loader._taskProgress = [null, null];
+  loader._showCompletedProgress();
+  const finish = [];
+  const start = index => loader._trackTask(index, () => new Promise(resolve => { finish[index] = resolve; }));
+  function tick() {
+    const fn = frame;
+    frame = null;
+    fn(now += 40);
+  }
+  const first = start(0);
+  tick();
+  const second = start(1);
+  tick();
+  assert.ok(loader._taskProgress[0] > loader._taskProgress[1] && loader._taskProgress[1] > 0);
+  const before = loader._shownProgress;
+  finish[0]();
+  await first;
+  assert.ok(loader._shownProgress > before);
+  assert.equal(loader._taskProgress[0], 1);
+  for (let i = 0; frame && i < 60; i++) tick();
+  assert.deepEqual(loader._taskProgress, [1, 0.9]);
+  assert.ok(loader._shownProgress > 0.9 && loader._shownProgress < 1);
+  finish[1]();
+  await second;
+  assert.equal(loader._shownProgress, 1);
+  assert.equal(frame, null);
+  loader.dispose();
+}
+
+async function testSmoothHandoff(disposeEarly) {
+  const fixture = await loadLoaderFixture();
+  const gl = fixture.gl;
+  const bindings = { read: "gameRead", draw: "gameDraw" };
+  let scissor = true, blits = 0, deleted = 0;
+  const buffer = {};
+  Object.assign(gl, {
+    READ_FRAMEBUFFER: "read", DRAW_FRAMEBUFFER: "draw",
+    READ_FRAMEBUFFER_BINDING: "read", DRAW_FRAMEBUFFER_BINDING: "draw",
+    FRAMEBUFFER_COMPLETE: 1,
+    createFramebuffer: () => buffer,
+    getParameter: key => bindings[key],
+    isEnabled: () => scissor,
+    enable() { scissor = true; },
+    disable() { scissor = false; },
+    bindFramebuffer(key, value) { bindings[key] = value; },
+    framebufferTexture2D() {},
+    checkFramebufferStatus: () => 1,
+    blitFramebuffer() {
+      assert.equal(bindings.read, buffer);
+      assert.equal(bindings.draw, null);
+      assert.equal(scissor, false);
+      blits++;
+    },
+    deleteFramebuffer() { deleted++; },
+  });
+  fixture.engineCalls.deferFirstFrame = true;
+  let frame = null;
+  fixture.adapterWindow.requestAnimationFrame = (fn) => {
+    assert.equal(frame, null);
+    frame = fn;
+    return 1;
+  };
+  fixture.adapterWindow.cancelAnimationFrame = () => { frame = null; };
+  let finishDownload;
+  fixture.hostApi.loadSubpackage = ({ success }) => {
+    finishDownload = success;
+    return { onProgressUpdate(report) { report({ progress: 95 }); } };
+  };
+  const loader = new fixture.Loader();
+  const values = [];
+  loader.loadingCtx.fillText = (value) => {
+    if (value.endsWith("%")) values.push(parseInt(value));
+  };
+  const pending = loader.load();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fixture.engineCalls.start, 0);
+  function tick(time) {
+    const fn = frame;
+    frame = null;
+    fn(time);
+  }
+  tick(0);
+  tick(1000);
+  assert.ok(values[0] > 0 && values[0] < values[1] && values[1] < 19);
+  finishDownload();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(values.slice(2), [33, 66, 100]);
+  assert.equal(fixture.engineCalls.start, 0);
+  tick(1016);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(values.at(-1), 100);
+  assert.equal(fixture.engineCalls.start, 0, "100% must have a refresh to itself");
+  tick(1032);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fixture.engineCalls.start, 1);
+  assert.equal(blits, 1);
+  tick(1048);
+  assert.equal(blits, 2);
+  assert.deepEqual(bindings, { read: "gameRead", draw: "gameDraw" });
+  assert.equal(scissor, true);
+  assert.equal(gl.deleteTextureCalls(), 0);
+  assert.equal(loader.state, "loading");
+  if (disposeEarly) {
+    loader.dispose();
+    const originalConsoleError = console.error;
+    try {
+      console.error = () => {};
+      await assert.rejects(pending, /disposed/);
+    } finally {
+      console.error = originalConsoleError;
+    }
+  } else {
+    const bridge = globalThis.godotSdk.firstFrameBridge;
+    bridge.drawn();
+    tick(1064);
+    assert.equal(blits, 2, "a queued splash repaint must not overwrite the first game frame");
+    await pending;
+    assert.equal(loader.state, "running");
+  }
+  assert.equal(globalThis.godotSdk.firstFrameBridge, null);
+  assert.equal(frame, null);
+  assert.equal(gl.deleteTextureCalls(), 1);
+  assert.equal(deleted, 1);
+  loader.dispose();
+}
+
+async function testMissingFirstFrameRegistration() {
+  const fixture = await loadLoaderFixture();
+  globalThis.GameGlobal.Engine.prototype.start = async () => {};
+  const loader = new fixture.Loader();
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await assert.rejects(loader.load(), /did not register frame_post_draw/);
+    assert.equal(loader.state, "failed");
+    assert.equal(globalThis.godotSdk.firstFrameBridge, null);
+    assertLoadingSurfaceReleased(loader, fixture);
+  } finally {
+    console.error = original;
+    loader.dispose();
+  }
+}
+
+await testMissingFirstFrameRegistration();
+await testIndependentTaskProgress();
+await testSmoothHandoff(false);
+await testSmoothHandoff(true);
+await testReportedDownloadAndPreparationProgress();
 await testWeChatCanvasSingleLoadAndDispose();
 await testLoadingBlitTracksDrawingBufferResize();
 await testLoadFailureIsObservableAndStable();
@@ -544,6 +782,7 @@ await testDisposedLoaderIgnoresLateSubpackageSuccess();
 await testHideQueuesLatestSaveBehindInflightWrite();
 await testEmptyPersistentDirectoryExistsBeforeMain();
 await testDouyinRestoreAndWritebackRemainEnabled();
+await testIdbfsUsesEnginePersistenceAndForceSync();
 await testTikTokKeepsReadOnlyRestoreAndSkipsWriteback();
 
 console.log("loader_runtime.test.mjs: ok");

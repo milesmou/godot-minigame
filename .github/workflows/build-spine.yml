@@ -1,0 +1,43 @@
+name: Build Spine Godot Minigame
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: EsotericSoftware/spine-runtimes
+          ref: 1ca7201c3649668686c5a091423cdf6d726fc49d
+          path: spine-runtimes
+          sparse-checkout: |
+            spine-cpp
+            spine-godot/spine_godot
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python3 -m pip install scons zstandard
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install 4.0.11
+          ~/emsdk/emsdk activate 4.0.11
+          python3 scripts/build_minigame_release.py build --version 4.7.2.stable --emsdk ~/emsdk --output dist --spine spine-runtimes
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spine-godot-minigame
+          path: dist/spine-godot-minigame.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minigame-spine-template
+          path: dist/godot_minigame_template_4.7.2-stable_spine-4.3_release.zip
+          if-no-files-found: error
