@@ -452,9 +452,72 @@ async function testTiktokWebAssemblyShimCoversRuntimeRealms() {
   }
 }
 
+async function testDlinkInstantiateRoutesByHeaderAndPath() {
+  const standardWebAssembly = globalThis.WebAssembly;
+  const instantiateCalls = [];
+  installMiniGameGlobals("wechat");
+  const mainHeader = [0, 97, 115, 109, 1, 0, 0, 0, 0, 9, 8];
+  const sideHeader = [...mainHeader, 1, 2];
+  globalThis.GameGlobal.__godotDlink = {
+    schema: 1,
+    modules: [
+      { request: "engine/godot.wasm", path: "engine/godot.wasm.br", header: mainHeader },
+      { request: "engine/godot.side.wasm", path: "engine/godot.side.wasm.br", header: sideHeader },
+    ],
+  };
+  globalThis.WXWebAssembly = {
+    instantiate(source, imports) {
+      instantiateCalls.push({ source, imports });
+      return Promise.resolve({
+        instance: { loaded: String(source) },
+        module: { native: true },
+      });
+    },
+  };
+
+  try {
+    await loadAdapter();
+    const shim = globalThis.WebAssembly;
+    assert.notEqual(shim, standardWebAssembly);
+    const imports = { env: {} };
+
+    const sideResult = await shim.instantiate(
+      new Uint8Array([...sideHeader, 200, 201, 202]),
+      imports,
+    );
+    assert.equal(instantiateCalls[0].source, "engine/godot.side.wasm.br");
+    assert.ok(sideResult.module instanceof Uint8Array);
+    assert.deepEqual([...sideResult.module], sideHeader);
+    assert.equal(sideResult.instance.loaded, "engine/godot.side.wasm.br");
+
+    const mainResult = await shim.instantiate(
+      new Uint8Array([...mainHeader, 7]),
+      imports,
+    );
+    assert.equal(instantiateCalls[1].source, "engine/godot.wasm.br");
+    assert.deepEqual([...mainResult.module], mainHeader);
+
+    const directResult = await shim.instantiate("engine/godot.side.wasm", imports);
+    assert.equal(instantiateCalls[2].source, "engine/godot.side.wasm");
+    assert.deepEqual([...directResult.module], sideHeader);
+
+    await shim.instantiate(new Uint8Array([1, 2, 3]), imports);
+    assert.equal(
+      instantiateCalls[3].source,
+      "engine/godot.wasm.br",
+      "unknown bytes must keep the legacy main-module fallback",
+    );
+  } finally {
+    globalThis.WebAssembly = standardWebAssembly;
+    delete globalThis.WXWebAssembly;
+    delete globalThis.GameGlobal.__godotDlink;
+  }
+}
+
 await testMainCanvasUsesGodotWebGLDefaults();
 await testBridgedCanvasUsesGodotWebGLDefaults();
 await testCreatedCanvasForwardsContextAttributes();
+await testDlinkInstantiateRoutesByHeaderAndPath();
 
 for (const platform of ["wechat", "douyin", "tiktok"]) {
   await testCanvasSeparatesLogicalMetricsFromPhysicalBacking(platform);

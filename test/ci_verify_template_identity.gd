@@ -6,6 +6,9 @@ const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bund
 
 func _init() -> void:
 	var status: Dictionary = Exporter.get_template_status()
+	var expected_dynamic_linking := (
+		OS.get_environment("EXPECTED_DYNAMIC_LINKING") == "true"
+	)
 	var valid: bool = (
 		bool(status.get("ready", false))
 		and str(status.get("source", "")) == "store"
@@ -19,6 +22,14 @@ func _init() -> void:
 			== int(OS.get_environment("EXPECTED_BRIDGE_ABI"))
 		and TemplateBundle.SCHEMA_VERSION
 			== int(OS.get_environment("EXPECTED_TEMPLATE_SCHEMA"))
+		and bool(status.get("dynamic_linking", false))
+			== expected_dynamic_linking
+		and bool(status.get("has_side_wasm", false))
+			== expected_dynamic_linking
+		and FileAccess.file_exists(
+			str(status.template_directory).path_join(
+				TemplateBundle.DYNAMIC_LINKING_FILE)
+		) == expected_dynamic_linking
 	)
 	print(JSON.stringify(status))
 	if not valid:

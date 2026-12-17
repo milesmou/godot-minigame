@@ -12,6 +12,8 @@ const OMIT_BOOT_SPLASH_ARG := "--godot-mini-game-omit-boot-splash"
 const SPINE_EXTENSION := "res://bin/spine_godot_extension.gdextension"
 const SPINE_ADAPTER := "res://addons/spine-godot-minigame/plugin.cfg"
 const SPINE_MARKER := "// spine-godot-minigame 4.3"
+const DLINK_CALLBACKS_FILE := "engine/godot.dlink.callbacks.wasm"
+const DLINK_METADATA_MARKER := "/* godot-minigame-dlink-meta "
 const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
 const OutputGuard = preload("res://addons/godot-minigame/editor/output_guard.gd")
 const ProjectBuildStorage = preload("res://addons/godot-minigame/editor/project_build_storage.gd")
@@ -203,6 +205,8 @@ static func get_template_status(mode: String = "auto") -> Dictionary:
 		"source": "none",
 		"has_js": false,
 		"has_wasm": false,
+		"has_side_wasm": false,
+		"dynamic_linking": false,
 		"ready": false,
 		"editor_version": editor_version,
 		"editor_commit": editor_commit,
@@ -227,6 +231,8 @@ static func get_template_status(mode: String = "auto") -> Dictionary:
 		result.source = bundle.source
 		result.has_js = true
 		result.has_wasm = true
+		result.has_side_wasm = bundle.dynamic_linking
+		result.dynamic_linking = bundle.dynamic_linking
 		result.ready = true
 		result.template_version = bundle.godot_version
 		result.template_directory = bundle.root_dir
@@ -403,7 +409,17 @@ func _migrate_project_template(legacy: String, store: String) -> Error:
 		var staging := _make_sibling_temp_path(target, "template-migration")
 		err = DirAccess.make_dir_recursive_absolute(staging)
 		if err == OK:
-			for filename in ["godot.js", "godot.wasm.br", TemplateBundle.VERSION_FILE]:
+			var template_files := [
+				"godot.js",
+				"godot.wasm.br",
+				TemplateBundle.DYNAMIC_LINKING_FILE,
+				TemplateBundle.VERSION_FILE,
+			]
+			if not FileAccess.file_exists(
+				legacy.path_join(TemplateBundle.DYNAMIC_LINKING_FILE)
+			):
+				template_files.erase(TemplateBundle.DYNAMIC_LINKING_FILE)
+			for filename in template_files:
 				err = DirAccess.copy_absolute(legacy.path_join(filename), staging.path_join(filename))
 				if err != OK:
 					break
@@ -458,10 +474,15 @@ func _import_template_zip_to_store(
 	archive_root = "" if archive_root == "." else archive_root
 	var found_js := "godot.js" if archive_root.is_empty() else archive_root.path_join("godot.js")
 	var found_wasm_br := "godot.wasm.br" if archive_root.is_empty() else archive_root.path_join("godot.wasm.br")
+	var found_side_wasm_br := "" if archive_root.is_empty() else archive_root.path_join(TemplateBundle.DYNAMIC_LINKING_FILE)
+	if archive_root.is_empty():
+		found_side_wasm_br = TemplateBundle.DYNAMIC_LINKING_FILE
 	if not archive_files.has(found_js) or not archive_files.has(found_wasm_br):
 		reader.close()
 		_log("[color=red]version.txt 同目录缺少 godot.js 或 godot.wasm.br[/color]")
 		return ERR_FILE_NOT_FOUND
+	if not archive_files.has(found_side_wasm_br):
+		found_side_wasm_br = ""
 
 	var version_key := _version_key_from_string(zip_version)
 	var editor_key := get_godot_version_key()
@@ -515,6 +536,19 @@ func _import_template_zip_to_store(
 		_log("[color=red]无法提取有效的 godot.wasm.br[/color]")
 		return ERR_CANT_CREATE if write_err == OK else write_err
 	_log("  提取 godot.wasm.br (%.1f MB)" % [br_data.size() / 1048576.0])
+
+	if not found_side_wasm_br.is_empty():
+		var side_data := reader.read_file(found_side_wasm_br)
+		write_err = _write_buffer(
+			staging_dir.path_join(TemplateBundle.DYNAMIC_LINKING_FILE), side_data)
+		if write_err != OK or side_data.is_empty():
+			reader.close()
+			_rm_rf(staging_dir)
+			_log("[color=red]无法提取有效的 godot.side.wasm.br[/color]")
+			return ERR_CANT_CREATE if write_err == OK else write_err
+		_log("  提取 godot.side.wasm.br (%.1f MB)" % [
+			side_data.size() / 1048576.0,
+		])
 
 	reader.close()
 
@@ -1077,12 +1111,18 @@ func _log_template_candidate_errors() -> void:
 		_log("  %s: %s" % [candidate_bundle.source, candidate_bundle.error])
 
 
-static func _required_output_files(platform: String, include_logo: bool = true) -> PackedStringArray:
+static func _required_output_files(
+	platform: String,
+	include_logo: bool = true,
+	include_dynamic_linking: bool = false,
+) -> PackedStringArray:
 	var required: PackedStringArray = [
 		"adapter.js",
 		"audio/demo-tone.wav",
 		"engine/game.js",
 		"engine/godot.wasm.br",
+		"engine/godot.side.wasm.br",
+		DLINK_CALLBACKS_FILE,
 		"engine/godot.bin",
 		"fetch.js",
 		"game.js",
@@ -1100,6 +1140,9 @@ static func _required_output_files(platform: String, include_logo: bool = true) 
 		"subpacks/game.js",
 		OUTPUT_MANIFEST,
 	]
+	if not include_dynamic_linking:
+		required.erase("engine/godot.side.wasm.br")
+		required.erase(DLINK_CALLBACKS_FILE)
 	if include_logo:
 		required.append("images/logo.png")
 	if (
@@ -1117,7 +1160,9 @@ func _write_output_manifest(
 	bundle,
 ) -> Error:
 	var required_files: Array = []
-	for path in _required_output_files(platform, show_game_logo):
+	for path in _required_output_files(
+		platform, show_game_logo, bool(bundle.dynamic_linking)
+	):
 		required_files.append(path)
 	if FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE)):
 		required_files.append(OutputGuard.PROJECT_IGNORE_FILE)
@@ -1148,6 +1193,15 @@ func _write_output_manifest(
 		"godot.js": {"sha256": source_js_sha},
 		"godot.wasm.br": {"sha256": source_wasm_sha},
 	}
+	if bundle.dynamic_linking:
+		var source_side_sha := FileAccess.get_sha256(bundle.side_wasm_path).to_lower()
+		if (
+			source_side_sha.length() != 64
+			or source_side_sha
+			!= str(output_artifacts["engine/godot.side.wasm.br"].get("sha256", "")).to_lower()
+		):
+			return ERR_FILE_CORRUPT
+		source_artifacts["godot.side.wasm.br"] = {"sha256": source_side_sha}
 	var value := {
 		"schema_version": OutputGuard.SCHEMA_VERSION,
 		"tool": "godot_mini_game",
@@ -1172,6 +1226,7 @@ func _write_output_manifest(
 			"bridge_abi": TemplateBundle.BRIDGE_ABI,
 			"profile": TemplateBundle.PROFILE,
 			"target": TemplateBundle.TARGET,
+			"dynamic_linking": bundle.dynamic_linking,
 			"source_artifacts": source_artifacts,
 		},
 	}
@@ -1221,6 +1276,11 @@ func _validate_output_manifest(
 		_log("  [color=red]所有权清单缺少模板身份[/color]")
 		return ERR_INVALID_DATA
 	var template: Dictionary = template_value
+	var dynamic_linking_value: Variant = template.get("dynamic_linking", false)
+	if not dynamic_linking_value is bool:
+		_log("  [color=red]所有权清单的 dynamic_linking 字段无效[/color]")
+		return ERR_INVALID_DATA
+	var dynamic_linking: bool = dynamic_linking_value
 	if (
 		TemplateBundle.normalize_version(str(template.get("godot_version", ""))).is_empty()
 		or TemplateBundle.normalize_commit(
@@ -1249,7 +1309,7 @@ func _validate_output_manifest(
 	var include_logo: Variant = manifest_value.get("show_game_logo", true)
 	if not include_logo is bool:
 		return ERR_INVALID_DATA
-	var required := _required_output_files(platform, include_logo)
+	var required := _required_output_files(platform, include_logo, dynamic_linking)
 	if (
 		listed.has(OutputGuard.PROJECT_IGNORE_FILE)
 		or FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE))
@@ -2072,13 +2132,25 @@ func _obtain_engine_files(
 		return ERR_INVALID_DATA
 	var js_dst := output_dir.path_join("js/libs/godot.js")
 	var wasm_dst := output_dir.path_join("engine/godot.wasm.br")
+	var side_wasm_dst := output_dir.path_join("engine/godot.side.wasm.br")
 	var js_copy := _copy_file_with_sha256(bundle.javascript_path, js_dst)
 	var err: Error = int(js_copy.get("error", ERR_CANT_CREATE))
 	var wasm_copy := {}
+	var side_wasm_copy := {}
 	if err == OK:
 		wasm_copy = _copy_file_with_sha256(bundle.wasm_path, wasm_dst)
 		err = int(wasm_copy.get("error", ERR_CANT_CREATE))
-	if err == OK and TemplateBundle.compute_bundle_sha256(js_dst, wasm_dst) != bundle.bundle_sha256:
+	if err == OK and bundle.dynamic_linking:
+		side_wasm_copy = _copy_file_with_sha256(bundle.side_wasm_path, side_wasm_dst)
+		err = int(side_wasm_copy.get("error", ERR_CANT_CREATE))
+	if (
+		err == OK
+		and TemplateBundle.compute_bundle_sha256(
+			js_dst,
+			wasm_dst,
+			side_wasm_dst if bundle.dynamic_linking else "",
+		) != bundle.bundle_sha256
+	):
 		err = ERR_FILE_CORRUPT
 	if err != OK:
 		_log("[color=red]复制引擎模板束失败: %s[/color]" % error_string(err))
@@ -2087,8 +2159,16 @@ func _obtain_engine_files(
 		"size": int(wasm_copy.size),
 		"sha256": str(wasm_copy.sha256),
 	}
+	if bundle.dynamic_linking:
+		_staged_artifacts["engine/godot.side.wasm.br"] = {
+			"size": int(side_wasm_copy.size),
+			"sha256": str(side_wasm_copy.sha256),
+		}
 	_log("  已使用 %s 模板束 (%s)" % [bundle.source, bundle.godot_version])
-	return _patch_godot_js(js_dst, platform)
+	err = _patch_godot_js(js_dst, platform)
+	if err != OK or not bundle.dynamic_linking:
+		return err
+	return _prepare_dlink_runtime(output_dir, js_dst)
 
 
 func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
@@ -2495,7 +2575,6 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 			var eval_start := content.find("function _godot_js_eval(")
 			var eval_tail := "break}return 0}"
 			var eval_tail_start := content.find(eval_tail, eval_start)
-			var bridge_start := content.find("var IDHandler", eval_start)
 			# Godot 4.7+ minifies wasm import keys (e.g. "Ab:_godot_js_eval"),
 			# so match the import entry by its value, not by its key.
 			if _eval_import_regex == null:
@@ -2505,7 +2584,10 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 			if (
 				eval_start < 0
 				or eval_tail_start <= eval_start
-				or eval_tail_start >= bridge_start
+				or eval_tail_start - eval_start > 4096
+				or not content.substr(
+					eval_start, eval_tail_start - eval_start
+				).contains("switch(typeof eval_ret)")
 				or eval_imports.size() != 1
 			):
 				_log("  [color=red]godot.js 的 JavaScript eval 实现不符合已认证结构[/color]")
@@ -2530,6 +2612,13 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 				+ disabled_eval
 				+ content.substr(eval_tail_start + eval_tail.length())
 			)
+			# Dynamic-link glue carries Emscripten .sig metadata for library
+			# functions; keep it attached to the replacement function.
+			content = content.replace(
+				"_godot_js_eval.sig=", "_godot_js_disabled.sig=")
+			# The full dynamic-link runtime also includes Emscripten's generic
+			# eval helpers, which Godot does not use. Remove their eval() tokens.
+			content = _strip_emscripten_eval_helpers(content)
 			modified = true
 		if content.contains("eval("):
 			_log("  [color=red]TikTok godot.js 仍包含禁止的 eval()[/color]")
@@ -2554,6 +2643,403 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 			}
 		_log("  已注入 mini-game 兼容补丁到 godot.js")
 	return OK
+
+
+static func _strip_emscripten_eval_helpers(content: String) -> String:
+	var replacements := [
+		[
+			"ASM_CONSTS\\[start\\]\\s*=\\s*eval\\(func\\)",
+			"ASM_CONSTS[start]=(function(){return function(){return 0}})()",
+		],
+		[
+			"moduleExports\\[name\\]\\s*=\\s*eval\\(func\\)",
+			"moduleExports[name]=(function(){return function(){return 0}})()",
+		],
+		[
+			"var\\s+_emscripten_run_script_int\\s*=\\s*ptr\\s*=>\\s*eval\\(UTF8ToString\\(ptr\\)\\)\\s*\\|\\s*0\\s*;?",
+			"var _emscripten_run_script_int=ptr=>0;",
+		],
+		[
+			"(?s)var\\s+_emscripten_run_script_string\\s*=\\s*ptr\\s*=>\\s*\\{.*?return me\\.buffer\\s*;?\\s*\\}\\s*;?",
+			"var _emscripten_run_script_string=ptr=>0;",
+		],
+		[
+			"var\\s+_emscripten_run_script\\s*=\\s*ptr\\s*=>\\s*\\{\\s*eval\\(UTF8ToString\\(ptr\\)\\)\\s*;?\\s*\\}\\s*;?",
+			"var _emscripten_run_script=ptr=>{};",
+		],
+	]
+	for entry in replacements:
+		var regex := RegEx.new()
+		if regex.compile(str(entry[0])) != OK:
+			return ""
+		content = regex.sub(content, str(entry[1]), true)
+	return content
+
+
+func _prepare_dlink_runtime(output_dir: String, js_path: String) -> Error:
+	var content := _read_text(js_path)
+	if content.is_empty():
+		return ERR_FILE_CORRUPT
+	var metadata := _extract_dlink_metadata(content)
+	if not _is_valid_dlink_metadata(metadata):
+		_log("[color=red]四文件 dlink 模板缺少有效的运行时模块元数据，请使用当前模板构建脚本重新生成[/color]")
+		return ERR_FILE_CORRUPT
+	var counts := _collect_dlink_callback_counts(content)
+	if counts.is_empty():
+		_log("[color=red]dlink 模板中没有可用的 Emscripten 回调签名[/color]")
+		return ERR_FILE_CORRUPT
+	var callback_bytes := _build_dlink_callbacks_wasm(counts)
+	if callback_bytes.is_empty():
+		return ERR_CANT_CREATE
+	var callback_path := output_dir.path_join(DLINK_CALLBACKS_FILE)
+	var mkdir_err := DirAccess.make_dir_recursive_absolute(callback_path.get_base_dir())
+	if mkdir_err != OK:
+		return mkdir_err
+	var callback_err := _write_buffer(callback_path, callback_bytes)
+	if callback_err != OK:
+		return callback_err
+	_staged_artifacts[DLINK_CALLBACKS_FILE] = {
+		"size": callback_bytes.size(),
+		"sha256": _sha256_bytes(callback_bytes),
+	}
+	var patched := _patch_dlink_glue(content, counts)
+	if patched.is_empty():
+		return ERR_FILE_CORRUPT
+	var utf8_bytes := patched.to_utf8_buffer()
+	var out := FileAccess.open(js_path, FileAccess.WRITE)
+	if not out:
+		return FileAccess.get_open_error()
+	out.store_buffer(utf8_bytes)
+	var write_error := out.get_error()
+	out.close()
+	if write_error != OK:
+		return write_error
+	if _file_size(js_path) != utf8_bytes.size():
+		return ERR_FILE_CORRUPT
+	_staged_artifacts["js/libs/godot.js"] = {
+		"size": utf8_bytes.size(),
+		"sha256": _sha256_bytes(utf8_bytes),
+	}
+	_log("  已注入 dlink 运行时兼容补丁和回调表")
+	return OK
+
+
+static func _extract_dlink_metadata(content: String) -> Dictionary:
+	var marker_start := content.find(DLINK_METADATA_MARKER)
+	if marker_start < 0:
+		return {}
+	var json_start := marker_start + DLINK_METADATA_MARKER.length()
+	var json_end := content.find(" */", json_start)
+	if json_end < 0:
+		return {}
+	var parsed: Variant = JSON.parse_string(
+		content.substr(json_start, json_end - json_start))
+	if not parsed is Dictionary:
+		return {}
+	var metadata: Dictionary = parsed
+	return metadata if int(metadata.get("schema", 0)) == 1 else {}
+
+
+static func _is_valid_dlink_metadata(metadata: Dictionary) -> bool:
+	var modules_value: Variant = metadata.get("modules", null)
+	if not modules_value is Array:
+		return false
+	var required := {
+		"engine/godot.wasm.br": false,
+		"engine/godot.side.wasm.br": false,
+	}
+	var seen_paths := {}
+	var seen_headers := {}
+	for module_value in modules_value:
+		if not module_value is Dictionary:
+			return false
+		var module: Dictionary = module_value
+		var request := str(module.get("request", ""))
+		var path := str(module.get("path", ""))
+		var header_value: Variant = module.get("header", null)
+		if request.is_empty() or path.is_empty():
+			return false
+		if not header_value is Array:
+			return false
+		var header: Array = header_value
+		if header.size() < 9 or seen_paths.has(path):
+			return false
+		var normalized := PackedByteArray()
+		for byte_value in header:
+			if (
+				not byte_value is int
+				and not byte_value is float
+			):
+				return false
+			var byte_number := float(byte_value)
+			if byte_number < 0.0 or byte_number > 255.0 or byte_number != floor(byte_number):
+				return false
+			normalized.append(int(byte_number))
+		if normalized.slice(0, 8) != PackedByteArray([0, 97, 115, 109, 1, 0, 0, 0]):
+			return false
+		if normalized[8] != 0:
+			return false
+		var header_key := normalized.hex_encode()
+		if seen_headers.has(header_key):
+			return false
+		seen_headers[header_key] = true
+		seen_paths[path] = true
+		if required.has(path) and not str(module.get("request", "")).is_empty():
+			required[path] = true
+	for path in required:
+		if not bool(required[path]):
+			return false
+	return true
+
+
+static func _collect_dlink_callback_counts(content: String) -> Dictionary:
+	var signature_regex := RegEx.new()
+	if signature_regex.compile("\\.sig=\"([ipjfdve]+)\"") != OK:
+		return {}
+	var counts := {}
+	for matched in signature_regex.search_all(content):
+		var signature := matched.get_string(1).replace("p", "i")
+		counts[signature] = int(counts.get(signature, 0)) + 4
+	return counts
+
+
+static func _build_dlink_callbacks_wasm(counts: Dictionary) -> PackedByteArray:
+	if counts.is_empty():
+		return PackedByteArray()
+	var signatures: Array = counts.keys()
+	signatures.sort()
+	var type_payload := _wasm_uleb(signatures.size())
+	for signature_value in signatures:
+		var signature := str(signature_value)
+		var parameters := PackedByteArray()
+		for index in range(1, signature.length()):
+			parameters.append(_wasm_valtype(signature.substr(index, 1)))
+		var results := PackedByteArray()
+		if signature.substr(0, 1) != "v":
+			results.append(_wasm_valtype(signature.substr(0, 1)))
+		var type_entry := PackedByteArray([0x60])
+		type_entry.append_array(_wasm_sized(parameters))
+		type_entry.append_array(_wasm_sized(results))
+		type_payload.append_array(type_entry)
+
+	var total_functions := 0
+	for signature_value in signatures:
+		total_functions += int(counts[signature_value])
+	var import_payload := _wasm_uleb(total_functions)
+	var function_payload := _wasm_uleb(total_functions)
+	var export_payload := _wasm_uleb(total_functions)
+	var code_payload := _wasm_uleb(total_functions)
+	var import_index := 0
+	for type_index in range(signatures.size()):
+		var signature := str(signatures[type_index])
+		var argument_count := signature.length() - 1
+		for slot in range(int(counts[signature])):
+			var name := "%s_%d" % [signature, slot]
+			var import_entry := _wasm_sized("e".to_utf8_buffer())
+			import_entry.append_array(_wasm_sized(name.to_utf8_buffer()))
+			import_entry.append(0x00)
+			import_entry.append_array(_wasm_uleb(type_index))
+			import_payload.append_array(import_entry)
+
+			function_payload.append_array(_wasm_uleb(type_index))
+			var export_entry := _wasm_sized(name.to_utf8_buffer())
+			export_entry.append(0x00)
+			export_entry.append_array(_wasm_uleb(total_functions + import_index))
+			export_payload.append_array(export_entry)
+
+			var body := PackedByteArray([0x00])
+			for argument_index in range(argument_count):
+				body.append(0x20)
+				body.append_array(_wasm_uleb(argument_index))
+			body.append(0x10)
+			body.append_array(_wasm_uleb(import_index))
+			body.append(0x0b)
+			code_payload.append_array(_wasm_sized(body))
+			import_index += 1
+
+	var result := PackedByteArray([0, 97, 115, 109, 1, 0, 0, 0])
+	result.append_array(_wasm_section(1, type_payload))
+	result.append_array(_wasm_section(2, import_payload))
+	result.append_array(_wasm_section(3, function_payload))
+	result.append_array(_wasm_section(7, export_payload))
+	result.append_array(_wasm_section(10, code_payload))
+	return result
+
+
+static func _wasm_valtype(code: String) -> int:
+	match code:
+		"i", "p":
+			return 0x7f
+		"j":
+			return 0x7e
+		"f":
+			return 0x7d
+		"d":
+			return 0x7c
+		"e":
+			return 0x6f
+		_:
+			return -1
+
+
+static func _wasm_uleb(value: int) -> PackedByteArray:
+	var result := PackedByteArray()
+	var remaining := maxi(0, value)
+	while remaining >= 128:
+		result.append((remaining & 0x7f) | 0x80)
+		remaining >>= 7
+	result.append(remaining & 0x7f)
+	return result
+
+
+static func _wasm_sized(data: PackedByteArray) -> PackedByteArray:
+	var result := _wasm_uleb(data.size())
+	result.append_array(data)
+	return result
+
+
+static func _wasm_section(section_id: int, payload: PackedByteArray) -> PackedByteArray:
+	var result := PackedByteArray([section_id])
+	result.append_array(_wasm_sized(payload))
+	return result
+
+
+func _patch_dlink_glue(content: String, counts: Dictionary) -> String:
+	if content.contains("__mgDlinkCallbackExports"):
+		return content
+	var module_anchor := "var Module=moduleArg;"
+	if content.count(module_anchor) != 1:
+		_log("[color=red]dlink godot.js 缺少唯一的 Module 初始化锚点[/color]")
+		return ""
+	var ordered_counts := {}
+	var signatures: Array = counts.keys()
+	signatures.sort()
+	for signature in signatures:
+		ordered_counts[signature] = int(counts[signature])
+	var bootstrap := (
+		"var __mgDlinkCallbackCounts=" + JSON.stringify(ordered_counts) + ";"
+		+ "var __mgDlinkCallbacks=Object.create(null),__mgDlinkCallbackImports=Object.create(null),__mgDlinkUsed=Object.create(null);"
+		+ "var __mgDlinkTableSize=-1;"
+		+ "function __mgDlinkSyncTableSize(){"
+		+ "if(__mgDlinkTableSize<0)__mgDlinkTableSize=wasmTable.length;"
+		+ "return __mgDlinkTableSize;"
+		+ "}"
+		+ "function __mgDlinkReserveTableSlots(count){"
+		+ "var base=__mgDlinkSyncTableSize();"
+		+ "var old=wasmTable.grow(count);"
+		+ "var end=base+count;"
+		+ "var actual=wasmTable.length;"
+		+ "if(old===-1||(Number.isInteger(actual)&&actual!==end)){"
+		+ "throw Error('DLINK_TABLE_SIZE expected='+end+' actual='+actual+' grow='+old);"
+		+ "}"
+		+ "__mgDlinkTableSize=end;"
+		+ "return base;"
+		+ "}"
+		+ "var __mgDlinkSignatures=Object.keys(__mgDlinkCallbackCounts);"
+		+ "for(var __mgDlinkSigIndex=0;__mgDlinkSigIndex<__mgDlinkSignatures.length;__mgDlinkSigIndex++){"
+		+ "var __mgDlinkSig=__mgDlinkSignatures[__mgDlinkSigIndex];"
+		+ "__mgDlinkUsed[__mgDlinkSig]=0;"
+		+ "for(var __mgDlinkSlot=0;__mgDlinkSlot<__mgDlinkCallbackCounts[__mgDlinkSig];__mgDlinkSlot++){"
+		+ "var __mgDlinkKey=__mgDlinkSig+'_'+__mgDlinkSlot;"
+		+ "__mgDlinkCallbackImports[__mgDlinkKey]=(function(__mgDlinkBoundKey){return function(){"
+		+ "var __mgDlinkFn=__mgDlinkCallbacks[__mgDlinkBoundKey];"
+		+ "if(typeof __mgDlinkFn!=='function')throw Error('Missing WASM callback '+__mgDlinkBoundKey);"
+		+ "return __mgDlinkFn.apply(null,arguments);};})(__mgDlinkKey);"
+		+ "}}"
+		+ "var __mgDlinkCallbackResult=await WebAssembly.instantiate('engine/godot.dlink.callbacks.wasm',{e:__mgDlinkCallbackImports});"
+		+ "var __mgDlinkCallbackExports=(__mgDlinkCallbackResult.instance||__mgDlinkCallbackResult).exports;"
+	)
+	content = content.replace(module_anchor, module_anchor + bootstrap)
+
+	var convert_regex := RegEx.new()
+	if convert_regex.compile(
+		"var\\s+convertJsFunctionToWasm\\s*=\\s*\\(\\s*func\\s*,\\s*sig\\s*\\)\\s*=>\\s*\\{"
+	) != OK:
+		return ""
+	var convert_match := convert_regex.search(content)
+	if convert_match == null:
+		_log("[color=red]dlink godot.js 缺少 convertJsFunctionToWasm 锚点[/color]")
+		return ""
+	var convert_end_regex := RegEx.new()
+	if convert_end_regex.compile("return\\s+wrappedFunc\\s*;?\\s*\\};") != OK:
+		return ""
+	var convert_end := convert_end_regex.search(
+		content, convert_match.get_start())
+	if convert_end == null:
+		_log("[color=red]dlink godot.js 的 convertJsFunctionToWasm 结构无法识别[/color]")
+		return ""
+	var converted := (
+		"var convertJsFunctionToWasm=(func,sig)=>{"
+		+ "var type=sig.replace(/p/g,'i');"
+		+ "var key=type+'_'+__mgDlinkUsed[type]++;"
+		+ "var target=__mgDlinkCallbackExports[key];"
+		+ "if(typeof target!=='function')throw Error('Missing WASM callback slot '+key);"
+		+ "__mgDlinkCallbacks[key]=func;"
+		+ "return target;"
+		+ "};"
+	)
+	content = (
+		content.substr(0, convert_match.get_start())
+		+ converted
+		+ content.substr(convert_end.get_end())
+	)
+
+	var realm_error_old := (
+		"if(!(err instanceof TypeError)){throw err}"
+		+ "var wrapped=convertJsFunctionToWasm(func,sig);"
+	)
+	var realm_error_new := (
+		"if(!(err instanceof TypeError)&&err.name!=='TypeError'){throw err}"
+		+ "var wrapped=convertJsFunctionToWasm(func,sig);"
+	)
+	if content.contains(realm_error_old):
+		content = content.replace(realm_error_old, realm_error_new)
+
+	var grew_slot := false
+	for old_grow in [
+		"return wasmTable[\"grow\"](1)",
+		"return wasmTable['grow'](1)",
+		"return wasmTable.grow(1)",
+	]:
+		if content.contains(old_grow):
+			content = content.replace(old_grow, "return __mgDlinkReserveTableSlots(1)")
+			grew_slot = true
+	if not grew_slot and not content.contains("return __mgDlinkReserveTableSlots(1)"):
+		_log("[color=red]dlink godot.js 缺少函数表扩容锚点[/color]")
+		return ""
+
+	var table_map_old := "updateTableMap(0,wasmTable.length)"
+	if content.contains(table_map_old):
+		content = content.replace(
+			table_map_old, "updateTableMap(0,__mgDlinkSyncTableSize())")
+	elif not content.contains("updateTableMap(0,__mgDlinkSyncTableSize())"):
+		_log("[color=red]dlink godot.js 缺少函数表映射锚点[/color]")
+		return ""
+
+	var table_base_old := "metadata.tableSize?wasmTable.length:0"
+	if content.contains(table_base_old):
+		content = content.replace(
+			table_base_old, "metadata.tableSize?__mgDlinkSyncTableSize():0")
+	elif not content.contains("metadata.tableSize?__mgDlinkSyncTableSize():0"):
+		_log("[color=red]dlink godot.js 缺少 side 模块函数表基址锚点[/color]")
+		return ""
+
+	var dylink_grow := false
+	for old_grow in [
+		"wasmTable.grow(metadata.tableSize)",
+		"wasmTable[\"grow\"](metadata.tableSize)",
+		"wasmTable['grow'](metadata.tableSize)",
+	]:
+		if content.contains(old_grow):
+			content = content.replace(
+				old_grow, "__mgDlinkReserveTableSlots(metadata.tableSize)")
+			dylink_grow = true
+	if not dylink_grow and not content.contains(
+		"__mgDlinkReserveTableSlots(metadata.tableSize)"
+	):
+		_log("[color=red]dlink godot.js 缺少 side 模块函数表扩容锚点[/color]")
+		return ""
+	return content
 
 
 # ─── Step 3: Copy common JS templates ─────────────────────────────

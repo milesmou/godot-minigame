@@ -217,12 +217,50 @@ function _readLocalFile(url) {
   });
 }
 
+function _dlinkHeader(url) {
+  let dlink = _global && _global.__godotDlink;
+  if (!dlink) {
+    try { dlink = globalThis && globalThis.__godotDlink; } catch (_) {}
+  }
+  if (!dlink || !Array.isArray(dlink.modules)) return null;
+  function normalize(value) {
+    let path = String(value || "").split("#")[0].split("?")[0].replace(/\\/g, "/");
+    while (path.startsWith("./")) path = path.slice(2);
+    return path;
+  }
+  const wanted = normalize(url);
+  const wantedName = wanted.split("/").pop();
+  let basenameMatch = null;
+  let basenameCount = 0;
+  for (const module of dlink.modules) {
+    const request = normalize(module.request);
+    const modulePath = normalize(module.path);
+    if (wanted === request || wanted === modulePath) {
+      return Array.isArray(module.header) ? Uint8Array.from(module.header).buffer : null;
+    }
+    if (request.split("/").pop() === wantedName) {
+      basenameMatch = module;
+      basenameCount += 1;
+    }
+  }
+  if (basenameCount === 1 && Array.isArray(basenameMatch.header)) {
+    return Uint8Array.from(basenameMatch.header).buffer;
+  }
+  return null;
+}
+
 function Fetch(url, options = {}) {
   // .wasm files are loaded directly by WXWebAssembly.instantiate (by path),
   // not through fetch. Return a stub response so Emscripten's glue code
   // proceeds to instantiateStreaming/instantiate where our shim takes over.
-  if (typeof url === "string" && url.endsWith(".wasm")) {
-    return Promise.resolve(new Response(new ArrayBuffer(0), { status: 200, statusText: "OK", url }));
+  if (typeof url === "string") {
+    const header = _dlinkHeader(url);
+    if (header) {
+      return Promise.resolve(new Response(header, { status: 200, statusText: "OK", url }));
+    }
+    if (url.endsWith(".wasm")) {
+      return Promise.resolve(new Response(new ArrayBuffer(0), { status: 200, statusText: "OK", url }));
+    }
   }
 
   if (_isLocalPath(url)) {

@@ -205,7 +205,7 @@ example 4.6.3 or 4.7.2), the dock shows a **Download X template** button. It:
 
 1. downloads the ZIP from this project's template release
 2. checks it against the SHA-256 pinned inside the plugin, deleting it on mismatch
-3. validates the version, source commit, build settings, and file integrity before installing it in the project
+3. validates the exact version, source commit, file set, and bundle SHA-256 before installing it in the project
 
 The pinned list is `addons/godot-minigame/editor/certified_templates.json`,
 generated from `support-matrix.json`; it only offers a template whose version and
@@ -217,11 +217,16 @@ The Godot 4.6.3 r1 and 4.7.2 r1 release templates were built with
 MiniGameSDK needs to call platform APIs: exports with them log a red warning
 and `MiniGameSDK.is_mini_game` stays `false`. Plugin v0.3.2 pins the repaired
 r2 templates; click **Download** in the dock again to replace an imported r1.
+Current full-module release templates are revision 5 and built with
+`dlink_enabled=yes`; they contain `godot.side.wasm.br` in addition to
+`godot.js`, `godot.wasm.br`, and `version.txt`.
 
 ### Select an external template
 
 In the **Engine Template** dropdown, select **External template** (外部模板) and choose a mini-game template ZIP containing
-`template.json`. The plugin verifies the version, commit, build settings, and file integrity.
+`version.txt` together with `godot.js` and `godot.wasm.br` (dlink bundles also
+contain `godot.side.wasm.br`). The plugin verifies the version, commit, file
+set, and combined SHA-256.
 A successful import selects **External template**. Select it again to replace the ZIP. Use a ZIP from this project's template releases or
 [build a custom engine template](#12-building-a-custom-engine-template).
 
@@ -258,7 +263,9 @@ If a file has already been patched, the patch is skipped.
 ├── audio/
 │   └── demo-tone.wav      # runtime audio probe asset
 ├── engine/                # engine subpackage
-│   ├── godot.wasm.br      # Brotli-compressed WASM
+│   ├── godot.wasm.br      # Brotli-compressed main WASM
+│   ├── godot.side.wasm.br # Brotli-compressed side WASM (dlink templates)
+│   ├── godot.dlink.callbacks.wasm  # Emscripten callback table (dlink templates)
 │   ├── godot.zip          # game resources (Godot exports a ZIP pack for .zip)
 │   └── game.js            # placeholder (subpackages need a game.js)
 ├── subpacks/              # reserved empty subpackage
@@ -1792,7 +1799,7 @@ and passes the generated platform smoke matrix. TikTok
 additionally remains behind the required `ttmg` and real-device release gates.
 
 ```bash
-# Default: Godot 4.6.1-stable + Emscripten 4.0.3, revision 2
+# Default: Godot 4.6.1-stable + Emscripten 4.0.3, revision 5
 ./scripts/build_wasm_template.sh
 
 # Specific Godot version
@@ -1809,9 +1816,9 @@ Steps the script performs:
 
 1. Clones the exact Godot tag and verifies the cached source tree's tag and working tree.
 2. Installs and activates the exact emsdk release using `build_wasm/emsdk` or the cache selected with `GODOT_MINIGAME_BUILD_DIR`.
-3. Temporarily enforces Emscripten longjmp mode, then builds the Web release template with `wasm_simd=no`, `threads=no`, `javascript_eval=yes`, dynamic linking disabled, and the WebRTC/XR modules disabled. `javascript_eval=yes` supplies JavaScriptBridge. TikTok export stubs `_godot_js_eval` and keeps the bridge interface. The source patch is restored on exit.
-4. Takes `godot.js` and `godot.wasm` from the web template archive Godot packages itself. Since 4.6 `bin/` also holds the raw Emscripten module and other JS files that cannot be shipped directly.
-5. Validates JavaScript syntax, the Engine and JavaScriptBridge wrappers, the required JavaScriptBridge WASM imports, Brotli/WASM structure, disabled features, provenance, and hashes with the shared verifier.
+3. Temporarily enforces Emscripten longjmp mode, then builds the Web release template with `wasm_simd=no`, `threads=no`, `dlink_enabled=yes`, `javascript_eval=yes`, and the WebRTC/XR modules disabled. `javascript_eval=yes` supplies JavaScriptBridge. TikTok export stubs `_godot_js_eval` and keeps the bridge interface. The source patch is restored on exit.
+4. Takes `godot.js`, `godot.wasm`, and `godot.side.wasm` from the web template archive Godot packages itself (since 4.6 `bin/` also holds the raw Emscripten module and other JS files that cannot be shipped directly), then runs `scripts/package_minigame.cjs` to record both `dylink.0` headers in `godot.js` and produce `godot.wasm.br` and `godot.side.wasm.br`.
+5. Validates JavaScript syntax, the Engine and JavaScriptBridge wrappers, the required JavaScriptBridge WASM imports across the main and side modules, Brotli/WASM structure, disabled features, provenance, and the four-file bundle hash with the shared verifier.
 6. Produces `build_wasm/output/{tag}/emsdk-{version}/2d_full/release/abi-{abi}/r{revision}/godot_minigame_template_{tag}_emsdk-{version}_2d-full_release_abi-{abi}_r{revision}.zip`.
 7. Back in the editor, select **External template** in the dock and pick that ZIP.
 
@@ -1831,8 +1838,10 @@ EDITOR_COMMITS="$(./scripts/official_editor_commit.sh 4.6.3-stable)" \
 
 `official_editor_commit.sh` downloads the official editor of the tag, verifies it
 against the release `SHA512-SUMS.txt`, runs it, and prints the commit it reports.
-Skip it when that commit equals the tag commit. The GitHub Actions build does this
-automatically; editor commits outside the list are still rejected.
+For a certified release, record that commit in `support-matrix.json`
+(`godotEditorCommits`) and run `node scripts/sync_certified_templates.mjs`
+so the plugin's certifier accepts the official editor. Skip it when that commit
+equals the tag commit. Editor commits outside the recorded list are still rejected.
 
 ### GitHub Actions
 
@@ -1864,9 +1873,11 @@ validated exact bundle, or build one with `./scripts/build_wasm_template.sh`.
 
 ### Q: Why is an older template ZIP rejected?
 
-A: Since version 0.2, a complete `template.json` is required and the exporter does not synthesize one
-from unknown binaries. Rebuild the template with the current script or download
-a validated bundle from Releases.
+A: A bundle must contain `version.txt`, `godot.js`, and `godot.wasm.br` (plus
+`godot.side.wasm.br` for dlink bundles); the exporter does not synthesize a
+bundle from unknown binaries. `version.txt` records the exact version, commit,
+and combined SHA-256 of the bundle files. Rebuild the template with the current
+script or download a validated bundle from Releases.
 
 ### Q: Can I just use the standard Web export?
 

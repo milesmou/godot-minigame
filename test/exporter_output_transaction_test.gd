@@ -68,16 +68,32 @@ func _project_config() -> String:
 	}) + "\n"
 
 
-func _ownership_manifest(root: String, platform: String) -> String:
+func _ownership_manifest(
+	root: String,
+	platform: String,
+	dynamic_linking: bool = false,
+) -> String:
 	var required: Array = []
 	var artifacts := {}
-	for relative_path in Exporter._required_output_files(platform):
+	for relative_path in Exporter._required_output_files(
+		platform, true, dynamic_linking
+	):
 		required.append(relative_path)
 		if relative_path != Exporter.OUTPUT_MANIFEST:
 			artifacts[relative_path] = Exporter._file_metadata(
 				root.path_join(relative_path))
 	var source_js: Dictionary = artifacts.get("js/libs/godot.js", {})
 	var source_wasm: Dictionary = artifacts.get("engine/godot.wasm.br", {})
+	var source_side: Dictionary = artifacts.get(
+		"engine/godot.side.wasm.br", {})
+	var source_artifacts: Dictionary = {
+		"godot.js": {"sha256": source_js.get("sha256", "")},
+		"godot.wasm.br": {"sha256": source_wasm.get("sha256", "")},
+	}
+	if dynamic_linking:
+		source_artifacts["godot.side.wasm.br"] = {
+			"sha256": source_side.get("sha256", ""),
+		}
 	return JSON.stringify({
 		"schema_version": OutputGuard.SCHEMA_VERSION,
 		"tool": "godot_mini_game",
@@ -91,22 +107,27 @@ func _ownership_manifest(root: String, platform: String) -> String:
 			"godot_version": "4.6.1.stable",
 			"godot_commit": "abcdef1234567890abcdef1234567890abcdef12",
 			"emscripten_version": "4.0.3",
+			"sha256": "c".repeat(64),
 			"bridge_abi": TemplateBundle.BRIDGE_ABI,
 			"revision": 1,
 			"profile": TemplateBundle.PROFILE,
 			"target": TemplateBundle.TARGET,
-			"source_artifacts": {
-				"godot.js": {"sha256": source_js.get("sha256", "")},
-				"godot.wasm.br": {"sha256": source_wasm.get("sha256", "")},
-			},
+			"dynamic_linking": dynamic_linking,
+			"source_artifacts": source_artifacts,
 		},
 		"required_files": required,
 		"output_artifacts": artifacts,
 	}) + "\n"
 
 
-func _make_valid_stage(path: String, platform: String) -> void:
-	for relative_path in Exporter._required_output_files(platform):
+func _make_valid_stage(
+	path: String,
+	platform: String,
+	dynamic_linking: bool = false,
+) -> void:
+	for relative_path in Exporter._required_output_files(
+		platform, true, dynamic_linking
+	):
 		if relative_path == Exporter.OUTPUT_MANIFEST:
 			continue
 		var content := "new\n"
@@ -122,7 +143,10 @@ func _make_valid_stage(path: String, platform: String) -> void:
 		elif relative_path.ends_with(".json"):
 			content = "{\"fixture\":true}\n"
 		_write(path.path_join(relative_path), content)
-	_write(path.path_join(Exporter.OUTPUT_MANIFEST), _ownership_manifest(path, platform))
+	_write(
+		path.path_join(Exporter.OUTPUT_MANIFEST),
+		_ownership_manifest(path, platform, dynamic_linking),
+	)
 
 
 func _init() -> void:
@@ -146,6 +170,41 @@ func _init() -> void:
 			exporter._validate_output_manifest(contract_output, platform) == OK,
 			"%s output manifest should satisfy its platform schema" % platform,
 		)
+
+	var dlink_output := _root.path_join("contract-dlink-douyin")
+	_make_valid_stage(dlink_output, "douyin", true)
+	var dlink_check := OutputGuard.inspect(
+		dlink_output,
+		project_root,
+		Exporter.MANAGED_FILES,
+		Exporter.MANAGED_DIRS,
+	)
+	_assert_true(
+		bool(dlink_check.ok),
+		"dlink output should establish valid managed ownership",
+	)
+	_assert_true(
+		exporter._validate_output_manifest(dlink_output, "douyin") == OK,
+		"dlink output manifest should require the side WASM and callback table",
+	)
+	var dlink_manifest: Dictionary = JSON.parse_string(
+		_read(dlink_output.path_join(Exporter.OUTPUT_MANIFEST)))
+	var dlink_template: Dictionary = dlink_manifest.template
+	_assert_true(
+		dlink_template.get("dynamic_linking", false) == true,
+		"output manifest must record dynamic_linking=true",
+	)
+	var dlink_required: Array = dlink_manifest.required_files
+	_assert_true(
+		dlink_required.has("engine/godot.side.wasm.br")
+		and dlink_required.has("engine/godot.dlink.callbacks.wasm"),
+		"dlink manifest must require the side module and callbacks",
+	)
+	_write(dlink_output.path_join("engine/godot.side.wasm.br"), "tampered\n")
+	_assert_true(
+		exporter._validate_output_manifest(dlink_output, "douyin") != OK,
+		"tampered side WASM must invalidate the dlink output",
+	)
 
 	for legacy_platform in ["wechat", "douyin"]:
 		var legacy_output := _root.path_join("legacy-" + legacy_platform)

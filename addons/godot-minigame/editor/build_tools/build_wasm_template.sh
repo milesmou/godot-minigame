@@ -10,7 +10,7 @@ set -euo pipefail
 #
 # Optional environment variables:
 #   GODOT_MINIGAME_BUILD_DIR  Persistent compiler/source cache.
-#   TEMPLATE_REVISION         Bundle revision (default: 2).
+#   TEMPLATE_REVISION         Bundle revision (default: 5).
 #   DISABLE_3D                Set to 1 for a 2D-only release-profile build.
 #   EDITOR_COMMITS            Space-separated commits reported by the official
 #                             editor builds of this tag when they differ from
@@ -21,7 +21,7 @@ export TZ=UTC
 
 GODOT_TAG="${1:-4.6.1-stable}"
 EMSDK_VERSION="${2:-4.0.3}"
-TEMPLATE_REVISION="${TEMPLATE_REVISION:-2}"
+TEMPLATE_REVISION="${TEMPLATE_REVISION:-5}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONTRACT="${GODOT_MINIGAME_TEMPLATE_CONTRACT:-${SCRIPT_DIR}/../../../support-matrix.json}"
 BUILD_ROOT="${GODOT_MINIGAME_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/godot-mini-game}"
@@ -181,7 +181,7 @@ echo "Compiling the mini-game Web template..."
         optimize=size \
         wasm_simd=no \
         threads=no \
-        dlink_enabled=no \
+        dlink_enabled=yes \
         javascript_eval=yes \
         module_webrtc_enabled=no \
         module_webxr_enabled=no \
@@ -204,7 +204,7 @@ if [ "${#ARCHIVE_CANDIDATES[@]}" -ne 1 ]; then
     exit 1
 fi
 TEMPLATE_ARCHIVE="${ARCHIVE_CANDIDATES[0]}"
-for member in godot.js godot.wasm; do
+for member in godot.js godot.wasm godot.side.wasm; do
     if ! unzip -l "$TEMPLATE_ARCHIVE" "$member" >/dev/null 2>&1; then
         echo "Packaged web template is missing ${member}: $TEMPLATE_ARCHIVE" >&2
         exit 1
@@ -214,18 +214,27 @@ done
 PACKAGE_DIR="$(mktemp -d "${BUILD_ROOT}/template-package.XXXXXX")"
 unzip -p "$TEMPLATE_ARCHIVE" godot.js > "${PACKAGE_DIR}/godot.js"
 unzip -p "$TEMPLATE_ARCHIVE" godot.wasm > "${PACKAGE_DIR}/godot.wasm"
-if [ ! -s "${PACKAGE_DIR}/godot.js" ] || [ ! -s "${PACKAGE_DIR}/godot.wasm" ]; then
+unzip -p "$TEMPLATE_ARCHIVE" godot.side.wasm > "${PACKAGE_DIR}/godot.side.wasm"
+if [ ! -s "${PACKAGE_DIR}/godot.js" ] \
+    || [ ! -s "${PACKAGE_DIR}/godot.wasm" ] \
+    || [ ! -s "${PACKAGE_DIR}/godot.side.wasm" ]; then
     echo "Packaged web template contains empty engine files" >&2
     exit 1
 fi
-brotli --quality=11 --force --output="${PACKAGE_DIR}/godot.wasm.br" "${PACKAGE_DIR}/godot.wasm"
-rm -f "${PACKAGE_DIR}/godot.wasm"
+REPO_ROOT="$(cd "$(dirname "$CONTRACT")" && pwd)"
+PACKAGE_SCRIPT="${REPO_ROOT}/scripts/package_minigame.cjs"
+if [ ! -s "$PACKAGE_SCRIPT" ]; then
+    echo "Missing shared package script: $PACKAGE_SCRIPT" >&2
+    exit 1
+fi
+node "$PACKAGE_SCRIPT" "$PACKAGE_DIR"
+rm -f "${PACKAGE_DIR}/godot.wasm" "${PACKAGE_DIR}/godot.side.wasm"
 
 sha256_bundle() {
     if command -v shasum >/dev/null 2>&1; then
-        cat "$1" "$2" | shasum -a 256 | cut -d' ' -f1
+        cat "$1" "$2" "$3" | shasum -a 256 | cut -d' ' -f1
     else
-        cat "$1" "$2" | sha256sum | cut -d' ' -f1
+        cat "$1" "$2" "$3" | sha256sum | cut -d' ' -f1
     fi
 }
 
@@ -243,7 +252,10 @@ write_sha256() {
     ) > "${file_path}.sha256"
 }
 
-BUNDLE_SHA="$(sha256_bundle "${PACKAGE_DIR}/godot.js" "${PACKAGE_DIR}/godot.wasm.br")"
+BUNDLE_SHA="$(sha256_bundle \
+    "${PACKAGE_DIR}/godot.js" \
+    "${PACKAGE_DIR}/godot.wasm.br" \
+    "${PACKAGE_DIR}/godot.side.wasm.br")"
 printf '%s %s %s\n' "$CANONICAL_VERSION" "$GODOT_COMMIT" "$BUNDLE_SHA" > "${PACKAGE_DIR}/version.txt"
 
 # Normalize ZIP entry timestamps and keep the member order fixed so rebuilds
@@ -255,7 +267,7 @@ BUNDLE_PATH="${OUTPUT_DIR}/${BUNDLE_NAME}"
 rm -f "$BUNDLE_PATH" "${BUNDLE_PATH}.sha256"
 (
     cd "$PACKAGE_DIR"
-    zip -X -9 "$BUNDLE_PATH" godot.js godot.wasm.br version.txt
+    zip -X -9 "$BUNDLE_PATH" godot.js godot.wasm.br godot.side.wasm.br version.txt
 )
 
 write_sha256 "$BUNDLE_PATH"

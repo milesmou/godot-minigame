@@ -118,7 +118,10 @@ const projectConfig = read("project.godot");
 const exportPresets = read("test/fixtures/web_export_presets.cfg");
 assert.ok(projectConfig.includes('window/stretch/mode="canvas_items"'));
 assert.ok(projectConfig.includes('window/stretch/aspect="keep_width"'));
-assert.ok(projectConfig.includes("window/dpi/allow_hidpi=true"));
+assert.ok(
+  !projectConfig.includes("window/dpi/allow_hidpi=false"),
+  "the project must keep Godot's high-DPI default enabled",
+);
 assert.ok(exportPresets.includes("html/canvas_resize_policy=2"));
 for (const [platform, expected] of [
   ["wechat", "wechat"],
@@ -136,10 +139,12 @@ const buildWorkflow = read(".github/workflows/build-template.yml");
 const templateBuildScript = read("addons/godot-minigame/editor/build_tools/build_wasm_template.sh");
 const verifier = read("addons/godot-minigame/editor/build_tools/verify_wasm_template.sh");
 const bridgeVerifier = read("addons/godot-minigame/editor/build_tools/verify_wasm_bridge.cjs");
+const templateReleaseScript = read("scripts/build_minigame_release.py");
+const packageMinigameScript = read("scripts/package_minigame.cjs");
 for (const requiredFlag of [
   "wasm_simd=no",
   "threads=no",
-  "dlink_enabled=no",
+  "dlink_enabled=yes",
 ]) {
   assert.ok(buildWorkflow.includes(requiredFlag), `template build must include ${requiredFlag}`);
 }
@@ -166,10 +171,67 @@ assert.ok(
   "immutable release tags must cover every independent build input",
 );
 assert.ok(buildWorkflow.includes("git ls-remote --tags origin"));
-assert.ok(buildWorkflow.includes("GODOT_COPYRIGHT.txt"));
 assert.ok(buildWorkflow.includes("touch -t 198001010000"));
 assert.ok(buildWorkflow.includes("pip install scons==4.9.1"));
 assert.ok(!buildWorkflow.includes("head -1"), "CI must reject ambiguous stale build artifacts");
+for (const requiredDlinkFile of [
+  "godot.js",
+  "godot.wasm.br",
+  "godot.side.wasm.br",
+  "version.txt",
+]) {
+  assert.ok(
+    buildWorkflow.includes(requiredDlinkFile),
+    `built template bundle must include ${requiredDlinkFile}`,
+  );
+  assert.ok(
+    verifier.includes(requiredDlinkFile),
+    `shared template verifier must require ${requiredDlinkFile}`,
+  );
+}
+assert.ok(
+  buildWorkflow.includes("godot.side.wasm"),
+  "CI must extract the dynamic-link side module from Godot's web template",
+);
+assert.ok(
+  buildWorkflow.includes("scripts/package_minigame.cjs"),
+  "CI template builds must use the shared dlink packager",
+);
+assert.ok(
+  !buildWorkflow.includes("template.json") && !buildWorkflow.includes("GODOT_COPYRIGHT.txt"),
+  "the four-file dlink bundle carries identity in version.txt only",
+);
+for (const requiredDlinkContract of [
+  'REVISION = 5',
+  '"dlink_enabled=yes"',
+  '"bundleFormat": "version_txt_4files"',
+  '"godot.side.wasm.br"',
+  '"godot.side.wasm"',
+]) {
+  assert.ok(
+    templateReleaseScript.includes(requiredDlinkContract),
+    `release builder must enforce ${requiredDlinkContract}`,
+  );
+}
+for (const requiredPackagerContract of [
+  "dylink.0",
+  "godot.wasm.br",
+  "godot.side.wasm.br",
+  "__godotDlink",
+]) {
+  assert.ok(
+    packageMinigameScript.includes(requiredPackagerContract),
+    `dlink packager must enforce ${requiredPackagerContract}`,
+  );
+}
+assert.ok(
+  templateBundleSource.includes("DYNAMIC_LINKING_FILE"),
+  "template bundles must resolve the optional side WASM artifact",
+);
+assert.ok(
+  outputGuardSource.includes("dynamic_linking"),
+  "output ownership must record dynamic-linking provenance",
+);
 for (const source of [buildWorkflow, templateBuildScript]) {
   assert.ok(
     source.includes("javascript_eval=yes") && !source.includes("javascript_eval=no"),
@@ -198,8 +260,8 @@ assert.ok(
 );
 assert.match(
   buildWorkflow,
-  /template_revision:[\s\S]*?default: "2"/,
-  "CI must default to revision 2 so repaired templates have new immutable tags",
+  /template_revision:[\s\S]*?default: "5"/,
+  "CI must default to revision 5 so dlink templates have new immutable tags",
 );
 
 const smokeWorkflow = read(".github/workflows/smoke-test-export.yml");
@@ -208,6 +270,10 @@ assert.ok(!smokeWorkflow.includes("engine/godot.js"));
 assert.ok(smokeWorkflow.includes("test/*.test.mjs"), "CI must execute every JavaScript test file");
 assert.ok(smokeWorkflow.includes("test/*_test.gd"), "CI must execute every GDScript test file");
 assert.ok(smokeWorkflow.includes("wasm-validate --disable-simd"));
+assert.ok(smokeWorkflow.includes("engine/godot.side.wasm.br"));
+assert.ok(smokeWorkflow.includes("engine/godot.dlink.callbacks.wasm"));
+assert.ok(smokeWorkflow.includes("EXPECTED_DYNAMIC_LINKING"));
+assert.ok(smokeWorkflow.includes(".template.dynamic_linking == true"));
 assert.ok(smokeWorkflow.includes("fromJSON(needs.matrix.outputs.export_matrix)"));
 assert.ok(smokeWorkflow.includes(".certified[] as $target"));
 assert.ok(smokeWorkflow.includes("Install certified release template"));
@@ -263,10 +329,10 @@ assert.ok(releaseScript.includes("git ls-remote --tags origin"));
 assert.ok(releaseScript.includes(".pluginVersion"), "release script must validate support-matrix.json before tagging");
 
 assert.ok(
-  templateBuildScript.includes('TEMPLATE_REVISION="${TEMPLATE_REVISION:-2}"'),
-  "local builds must default to revision 2 for the repaired templates",
+  templateBuildScript.includes('TEMPLATE_REVISION="${TEMPLATE_REVISION:-5}"'),
+  "local builds must default to revision 5 for the dlink templates",
 );
-assert.ok(templateBuildScript.includes("Bundle revision (default: 2)"));
+assert.ok(templateBuildScript.includes("Bundle revision (default: 5)"));
 
 const releaseWorkflow = read(".github/workflows/release-plugin.yml");
 assert.ok(releaseWorkflow.includes("GODOT_COPYRIGHT.txt"));
@@ -292,6 +358,7 @@ assert.ok(!templateBuildScript.includes("head -1"), "local builds must reject st
 for (const requiredContract of [
   "version.txt",
   "sha256_bundle",
+  "godot.side.wasm.br",
   "GodotJSWrapper",
   "WebAssembly.Module.imports",
   "godot_js_wrapper_interface_get",
@@ -304,10 +371,8 @@ const identityVerifier = read("test/ci_verify_template_identity.gd");
 for (const requiredIdentity of [
   "EXPECTED_GODOT_VERSION",
   "EXPECTED_GODOT_COMMIT",
-  "EXPECTED_EMSCRIPTEN_VERSION",
-  "EXPECTED_PROFILE",
-  "EXPECTED_TARGET",
-  "EXPECTED_REVISION",
+  "EXPECTED_BUNDLE_SHA",
+  "EXPECTED_DYNAMIC_LINKING",
   "EXPECTED_BRIDGE_ABI",
   "EXPECTED_TEMPLATE_SCHEMA",
 ]) {

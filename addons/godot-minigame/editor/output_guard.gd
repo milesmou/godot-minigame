@@ -255,6 +255,19 @@ static func _validate_ownership_manifest(
 		!= str(output_wasm.get("sha256", "")).to_lower()
 	):
 		return _ownership_result(false, "template and output WASM identities disagree")
+	var dynamic_linking := bool(template.get("dynamic_linking", false))
+	if dynamic_linking:
+		var source_side: Dictionary = source_artifacts.get(
+			"godot.side.wasm.br", {})
+		var output_side: Dictionary = output_artifacts.get(
+			"engine/godot.side.wasm.br", {})
+		if (
+			not _is_sha256(str(source_side.get("sha256", "")))
+			or str(source_side.get("sha256", "")).to_lower()
+			!= str(output_side.get("sha256", "")).to_lower()
+		):
+			return _ownership_result(
+				false, "template and output side WASM identities disagree")
 
 	var manifest_sha_after := FileAccess.get_sha256(manifest_path).to_lower()
 	if manifest_sha_before.is_empty() or manifest_sha_before != manifest_sha_after:
@@ -316,13 +329,22 @@ static func _has_valid_metadata(manifest: Dictionary) -> bool:
 	):
 		return false
 	var source_artifacts: Dictionary = source_artifacts_value
-	for artifact_name in ["godot.js", "godot.wasm.br"]:
+	var dynamic_linking_value: Variant = template.get("dynamic_linking", false)
+	if not dynamic_linking_value is bool:
+		return false
+	var dynamic_linking: bool = dynamic_linking_value
+	var source_names: Array = ["godot.js", "godot.wasm.br"]
+	if dynamic_linking:
+		source_names.append("godot.side.wasm.br")
+	for artifact_name in source_names:
 		var entry_value: Variant = source_artifacts.get(artifact_name, {})
 		if not entry_value is Dictionary:
 			return false
 		var entry: Dictionary = entry_value
 		if not _is_sha256(str(entry.get("sha256", ""))):
 			return false
+	if not dynamic_linking and source_artifacts.has("godot.side.wasm.br"):
+		return false
 	return true
 
 

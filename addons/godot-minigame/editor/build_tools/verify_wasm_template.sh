@@ -31,13 +31,13 @@ if [ -n "$(find "$PACKAGE_DIR" -type l -print -quit)" ]; then
     exit 1
 fi
 EXPECTED_FILES="$(printf '%s\n' \
-    godot.js godot.wasm.br version.txt | LC_ALL=C sort)"
+    godot.js godot.wasm.br godot.side.wasm.br version.txt | LC_ALL=C sort)"
 ACTUAL_FILES="$(
     cd "$PACKAGE_DIR"
     find . -type f -print | sed 's#^\./##' | LC_ALL=C sort
 )"
 if [ "$ACTUAL_FILES" != "$EXPECTED_FILES" ]; then
-    echo "Template bundle must contain exactly the three contract files: godot.js, godot.wasm.br, version.txt" >&2
+    echo "Template bundle must contain exactly the four dlink contract files: godot.js, godot.wasm.br, godot.side.wasm.br, version.txt" >&2
     echo "Expected:" >&2
     printf '%s\n' "$EXPECTED_FILES" >&2
     echo "Actual:" >&2
@@ -45,7 +45,7 @@ if [ "$ACTUAL_FILES" != "$EXPECTED_FILES" ]; then
     exit 1
 fi
 
-for required in version.txt godot.js godot.wasm.br; do
+for required in version.txt godot.js godot.wasm.br godot.side.wasm.br; do
     if [ ! -s "${PACKAGE_DIR}/${required}" ]; then
         echo "Template bundle is missing or has an empty $required" >&2
         exit 1
@@ -63,28 +63,40 @@ fi
 
 sha256_bundle() {
     if command -v shasum >/dev/null 2>&1; then
-        cat "$1" "$2" | shasum -a 256 | cut -d' ' -f1
+        cat "$1" "$2" "$3" | shasum -a 256 | cut -d' ' -f1
     else
-        cat "$1" "$2" | sha256sum | cut -d' ' -f1
+        cat "$1" "$2" "$3" | sha256sum | cut -d' ' -f1
     fi
 }
 
-ACTUAL_SHA="$(sha256_bundle "${PACKAGE_DIR}/godot.js" "${PACKAGE_DIR}/godot.wasm.br")"
+ACTUAL_SHA="$(sha256_bundle \
+    "${PACKAGE_DIR}/godot.js" \
+    "${PACKAGE_DIR}/godot.wasm.br" \
+    "${PACKAGE_DIR}/godot.side.wasm.br")"
 if [ "$FILE_SHA" != "$ACTUAL_SHA" ]; then
-    echo "Checksum mismatch for godot.js + godot.wasm.br: expected $FILE_SHA, got $ACTUAL_SHA" >&2
+    echo "Checksum mismatch for godot.js + godot.wasm.br + godot.side.wasm.br: expected $FILE_SHA, got $ACTUAL_SHA" >&2
     exit 1
 fi
 
 node --check "${PACKAGE_DIR}/godot.js"
 brotli --decompress --force --output="${TEMP_DIR}/godot.wasm" "${PACKAGE_DIR}/godot.wasm.br"
+brotli --decompress --force --output="${TEMP_DIR}/godot.side.wasm" "${PACKAGE_DIR}/godot.side.wasm.br"
 if [ "$(xxd -p -l 4 "${TEMP_DIR}/godot.wasm")" != "0061736d" ]; then
-    echo "Decompressed artifact is not a WebAssembly module" >&2
+    echo "Decompressed main artifact is not a WebAssembly module" >&2
+    exit 1
+fi
+if [ "$(xxd -p -l 4 "${TEMP_DIR}/godot.side.wasm")" != "0061736d" ]; then
+    echo "Decompressed side artifact is not a WebAssembly module" >&2
     exit 1
 fi
 # WABT disables threads and exception handling by default. Explicitly disable
 # SIMD so the complete mini-game feature contract is enforced.
 wasm-validate --disable-simd "${TEMP_DIR}/godot.wasm"
+wasm-validate --disable-simd "${TEMP_DIR}/godot.side.wasm"
 
-node "${SCRIPT_DIR}/verify_wasm_bridge.cjs" "${TEMP_DIR}/godot.wasm" "${PACKAGE_DIR}/godot.js"
+node "${SCRIPT_DIR}/verify_wasm_bridge.cjs" \
+    "${TEMP_DIR}/godot.wasm" \
+    "${PACKAGE_DIR}/godot.js" \
+    "${TEMP_DIR}/godot.side.wasm"
 
 echo "Template bundle is valid: Godot $FILE_VERSION ($FILE_COMMIT)"

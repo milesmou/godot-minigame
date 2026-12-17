@@ -189,7 +189,7 @@ backup，并拒绝继续发布。此时先关闭 Godot 与平台工具，完整�
 
 1. 从本项目对应的模板 Release 下载 ZIP
 2. 用插件内置的 SHA-256 校验值核对下载文件，不一致就删除并报错
-3. 验证模板的版本、提交、构建参数和文件完整性，再安装到工程模板目录
+3. 验证精确版本、源码提交、文件集合与模板束 SHA-256，再安装到工程模板目录
 
 内置清单是 `addons/godot-minigame/editor/certified_templates.json`，由
 `support-matrix.json` 生成，只收录版本号和源码提交都与编辑器一致的模板。无法访问 GitHub
@@ -199,11 +199,14 @@ Godot 4.6.3 r1 和 4.7.2 r1 的发行模板使用 `javascript_eval=no` 构建，
 MiniGameSDK 调用平台 API 所需的 JavaScriptBridge 接口：用它们导出时日志会给出红色警告，
 `MiniGameSDK.is_mini_game` 始终为 `false`。插件 v0.3.2 固定了修复后的 r2 模板，
 已导入 r1 的项目请在导出面板里重新点一次 **下载** 替换。
+当前 full 发行模板为 revision 5，开启 `dlink_enabled=yes`，ZIP 除
+`godot.js`、`godot.wasm.br`、`version.txt` 外还包含 `godot.side.wasm.br`。
 
 ### 选择外部模板
 
-在 **引擎模板** 下拉菜单选择 **外部模板**，再选择包含 `template.json` 的小游戏模板 ZIP。
-插件验证版本、提交、构建参数和文件完整性，导入成功后会切换到 **外部模板**。再次选择该项可更换 ZIP。
+在 **引擎模板** 下拉菜单选择 **外部模板**，再选择包含 `version.txt`、`godot.js`、
+`godot.wasm.br` 的小游戏模板 ZIP（dlink 模板还包含 `godot.side.wasm.br`）。
+插件验证版本、提交、文件集合与联合 SHA-256，导入成功后会切换到 **外部模板**。再次选择该项可更换 ZIP。
 可使用本项目模板 Release 提供的 ZIP，或按[自定义引擎模板构建说明](#12-编译自定义引擎模板)生成 ZIP。
 
 ### 刷新
@@ -239,7 +242,9 @@ MiniGameSDK 调用平台 API 所需的 JavaScriptBridge 接口：用它们导出
 ├── audio/
 │   └── demo-tone.wav      # 运行时音频探测资源
 ├── engine/                # 引擎子包
-│   ├── godot.wasm.br      # Brotli 压缩的 WASM
+│   ├── godot.wasm.br      # Brotli 压缩的主 WASM
+│   ├── godot.side.wasm.br # Brotli 压缩的 side WASM（dlink 模板）
+│   ├── godot.dlink.callbacks.wasm  # Emscripten 回调转接表（dlink 模板）
 │   ├── godot.zip          # 游戏资源包（扩展名为 .zip 时 Godot 导出 ZIP 格式）
 │   └── game.js            # 占位（子包必须有 game.js）
 ├── subpacks/              # 预留的额外子包目录
@@ -1742,7 +1747,7 @@ Native 导出会禁用 JavaScript eval。TikTok 请通过
 TikTok 还要通过必需的 `ttmg` 与真机发布门禁。
 
 ```bash
-# 默认 Godot 4.6.1-stable + Emscripten 4.0.3，修订版 r2
+# 默认 Godot 4.6.1-stable + Emscripten 4.0.3，修订版 r5
 ./scripts/build_wasm_template.sh
 
 # 指定 Godot 版本
@@ -1759,9 +1764,9 @@ TikTok 还要通过必需的 `ttmg` 与真机发布门禁。
 
 1. 克隆精确 Godot tag，确认缓存源码的 tag 和工作区状态。
 2. 安装并激活精确的 emsdk 版本，脚本默认使用 `build_wasm/emsdk` 缓存，也可通过 `GODOT_MINIGAME_BUILD_DIR` 指定。
-3. 临时强制 Emscripten longjmp 模式，并用 `wasm_simd=no`、`threads=no`、`javascript_eval=yes`、禁用动态链接及 WebRTC/XR 模块等参数编译 Web release 模板。`javascript_eval=yes` 提供 JavaScriptBridge 接口。TikTok 导出时用禁用版桩函数替换 `_godot_js_eval`，同时保留桥接接口。退出时自动恢复源码补丁。
-4. 从 Godot 自己打包的 Web 模板压缩包中取出 `godot.js` 与 `godot.wasm`（4.6 起 `bin/` 里还有原始 Emscripten 模块等多个 JS 文件，它们不能直接使用）。
-5. 使用共享校验器检查 JavaScript 语法、Engine 和 JavaScriptBridge 包装层、WASM 必需的 JavaScriptBridge 导入、Brotli/WASM 结构、禁用特性、来源身份与哈希。
+3. 临时强制 Emscripten longjmp 模式，并用 `wasm_simd=no`、`threads=no`、`dlink_enabled=yes`、`javascript_eval=yes` 及关闭 WebRTC/XR 模块等参数编译 Web release 模板。`javascript_eval=yes` 提供 JavaScriptBridge 接口。TikTok 导出时用禁用版桩函数替换 `_godot_js_eval`，同时保留桥接接口。退出时自动恢复源码补丁。
+4. 从 Godot 自己打包的 Web 模板压缩包中取出 `godot.js`、`godot.wasm` 与 `godot.side.wasm`（4.6 起 `bin/` 里还有原始 Emscripten 模块等多个 JS 文件，它们不能直接使用），再用 `scripts/package_minigame.cjs` 在 `godot.js` 中登记两个模块的 `dylink.0` 头并生成 `godot.wasm.br` 与 `godot.side.wasm.br`。
+5. 使用共享校验器检查 JavaScript 语法、Engine 和 JavaScriptBridge 包装层、主模块与 side 模块必需的 JavaScriptBridge 导入、Brotli/WASM 结构、禁用特性、来源身份与四文件模板束哈希。
 6. 产物位于 `build_wasm/output/{tag}/emsdk-{version}/2d_full/release/abi-{abi}/r{revision}/godot_minigame_template_{tag}_emsdk-{version}_2d-full_release_abi-{abi}_r{revision}.zip`。
 7. 回到编辑器，在 Dock 的 **引擎模板** 下拉菜单选择 **外部模板**，再选择该 ZIP。
 
@@ -1770,17 +1775,11 @@ TikTok 还要通过必需的 `ttmg` 与真机发布门禁。
 ### 官方编辑器的提交号
 
 官方发行的编辑器不一定从公开 tag 的提交构建，例如 `4.6.3-stable` 的 tag 提交是
-`35e80b3a`，官方编辑器报告的是 `7d41c59c`。插件要求模板提交与编辑器报告的提交一致，
-因此给官方编辑器构建模板时，要把它报告的提交写进 `template.json`：
-
-```bash
-EDITOR_COMMITS="$(./scripts/official_editor_commit.sh 4.6.3-stable)" \
-  ./scripts/build_wasm_template.sh 4.6.3-stable
-```
-
+`35e80b3a`，官方编辑器报告的是 `7d41c59c`。插件要求模板提交与编辑器报告的提交一致。
 `official_editor_commit.sh` 会下载该 tag 的官方编辑器，按发行版的
-`SHA512-SUMS.txt` 校验后运行并读取提交号。与 tag 提交相同时不需要写入。GitHub Actions
-构建会自动完成这一步；不在列表里的编辑器提交仍会被拒绝。
+`SHA512-SUMS.txt` 校验后运行并读取提交号；把该提交写入 `support-matrix.json` 的
+`godotEditorCommits`，再运行 `node scripts/sync_certified_templates.mjs` 更新认证模板清单。
+与 tag 提交相同时不需要写入。不在列表里的编辑器提交仍会被拒绝。
 
 ### 通过 GitHub Actions 构建
 
@@ -1811,8 +1810,10 @@ Web 模板；请用精确匹配、验证通过的模板重新导出，或运行
 
 ### Q: 为什么旧版模板 ZIP 被拒绝？
 
-A: 从 0.2 起强制要求完整 `template.json`，不会根据来源未知的二进制文件自动生成
-manifest。请用当前脚本重新构建，或从 Releases 下载经过验证的模板包。
+A: 模板必须包含 `version.txt`、`godot.js`、`godot.wasm.br`（dlink 模板还含
+`godot.side.wasm.br`），导出器不会根据来源未知的二进制文件自动生成模板。
+`version.txt` 记录精确版本、提交和模板束文件的联合 SHA-256。请用当前脚本重新构建，
+或从 Releases 下载经过验证的模板包。
 
 ### Q: 我能直接用标准 Web 导出吗？
 

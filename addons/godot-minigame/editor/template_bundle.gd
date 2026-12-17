@@ -2,15 +2,18 @@
 extends RefCounted
 ## A validated, indivisible Godot JavaScript/WASM engine template.
 ##
-## A template bundle directory contains exactly three files:
+## A template bundle directory contains either three files or the dynamic-link
+## four-file form:
 ## - godot.js
 ## - godot.wasm.br
+## - godot.side.wasm.br (optional)
 ## - version.txt  ("<godot_version> <godot_commit> <sha256>\n")
 ##
 ## The sha256 is the lowercase 64-char SHA-256 of the concatenated bytes of
-## godot.js followed by godot.wasm.br.
+## godot.js, godot.wasm.br, and godot.side.wasm.br when present.
 
 const VERSION_FILE := "version.txt"
+const DYNAMIC_LINKING_FILE := "godot.side.wasm.br"
 const SCHEMA_VERSION := 1
 const BRIDGE_ABI := 1
 const PROFILE := "2d_full"
@@ -29,7 +32,9 @@ var bundle_sha256: String = ""
 var emscripten_version: String = ""
 var javascript_path: String = ""
 var wasm_path: String = ""
+var side_wasm_path: String = ""
 var wasm_encoding: String = ""
+var dynamic_linking := false
 var commit_verified := false
 var valid := false
 var error: String = ""
@@ -144,14 +149,21 @@ static func compare_emscripten_versions(left: String, right: String) -> int:
 	return 1 if left_suffix > right_suffix else -1
 
 
-## Computes the combined SHA-256 of godot.js bytes followed by godot.wasm.br bytes.
-static func compute_bundle_sha256(js_path: String, wasm_path: String) -> String:
+## Computes the combined SHA-256 of the bundle files in their contract order.
+static func compute_bundle_sha256(
+	js_path: String, wasm_path: String, side_wasm_path: String = "",
+) -> String:
 	if not FileAccess.file_exists(js_path) or not FileAccess.file_exists(wasm_path):
 		return ""
+	var paths := [js_path, wasm_path]
+	if not side_wasm_path.is_empty():
+		if not FileAccess.file_exists(side_wasm_path):
+			return ""
+		paths.append(side_wasm_path)
 	var ctx := HashingContext.new()
 	if ctx.start(HashingContext.HASH_SHA256) != OK:
 		return ""
-	for path in [js_path, wasm_path]:
+	for path in paths:
 		var file := FileAccess.open(path, FileAccess.READ)
 		if not file:
 			return ""
@@ -205,7 +217,10 @@ static func format_version_file(version: String, commit: String, sha256: String)
 static func build_version_file(root: String, version: String, commit: String) -> String:
 	var js_path := root.path_join("godot.js")
 	var br_path := root.path_join("godot.wasm.br")
-	var sha := compute_bundle_sha256(js_path, br_path)
+	var side_path := root.path_join(DYNAMIC_LINKING_FILE)
+	if not FileAccess.file_exists(side_path):
+		side_path = ""
+	var sha := compute_bundle_sha256(js_path, br_path, side_path)
 	if sha.is_empty():
 		return ""
 	return format_version_file(version, commit, sha)
@@ -262,6 +277,10 @@ static func load_from_directory(
 	bundle.godot_version = str(parsed.version)
 	bundle.godot_commit = str(parsed.commit)
 	bundle.bundle_sha256 = str(parsed.sha256)
+	bundle.side_wasm_path = bundle.root_dir.path_join(DYNAMIC_LINKING_FILE)
+	bundle.dynamic_linking = FileAccess.file_exists(bundle.side_wasm_path)
+	if not bundle.dynamic_linking:
+		bundle.side_wasm_path = ""
 	bundle.manifest = {
 		"schema": SCHEMA_VERSION,
 		"godot": {
@@ -272,6 +291,7 @@ static func load_from_directory(
 		"target": TARGET,
 		"bridgeAbi": BRIDGE_ABI,
 		"sha256": bundle.bundle_sha256,
+		"dynamicLinking": bundle.dynamic_linking,
 	}
 
 	bundle._validate(editor_version, editor_commit, verify_hashes)
@@ -328,7 +348,9 @@ func describe() -> Dictionary:
 		"emscripten_version": emscripten_version,
 		"javascript_path": javascript_path,
 		"wasm_path": wasm_path,
+		"side_wasm_path": side_wasm_path,
 		"wasm_encoding": wasm_encoding,
+		"dynamic_linking": dynamic_linking,
 		"commit_verified": commit_verified,
 		"valid": valid,
 		"error": error,
@@ -350,6 +372,10 @@ func _validate(editor_version: String, editor_commit: String, verify_hashes: boo
 
 	javascript_path = root_dir.path_join("godot.js")
 	wasm_path = root_dir.path_join("godot.wasm.br")
+	side_wasm_path = root_dir.path_join(DYNAMIC_LINKING_FILE)
+	dynamic_linking = FileAccess.file_exists(side_wasm_path)
+	if not dynamic_linking:
+		side_wasm_path = ""
 	wasm_encoding = "br"
 	if not FileAccess.file_exists(javascript_path) or not FileAccess.file_exists(wasm_path):
 		error = "Template directory is missing godot.js or godot.wasm.br"
@@ -363,7 +389,7 @@ func _validate(editor_version: String, editor_commit: String, verify_hashes: boo
 
 
 func _verify_artifact_hashes() -> bool:
-	var actual := compute_bundle_sha256(javascript_path, wasm_path)
+	var actual := compute_bundle_sha256(javascript_path, wasm_path, side_wasm_path)
 	if actual.is_empty() or actual != bundle_sha256:
 		valid = false
 		error = "Template bundle SHA-256 mismatch"

@@ -5,7 +5,7 @@ extends RefCounted
 ## certified_templates.json ships with the plugin and pins every release ZIP by
 ## SHA-256 (it is generated from support-matrix.json). A download reaches the
 ## importer only when its hash matches that pin; the importer then applies the
-## same template.json identity checks as a manual import.
+## same four-file template identity checks as a manual import.
 
 const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
 const CATALOG_PATH := "res://addons/godot-minigame/editor/certified_templates.json"

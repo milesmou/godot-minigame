@@ -36,10 +36,11 @@ node scripts/sync_certified_templates.mjs
 `test/certified_templates.test.mjs` fails while the shipped catalog is stale,
 and CI checks every pinned hash when it installs a release template.
 
-`support-matrix.json` is authoritative for the project-validated Godot, Emscripten,
-profile, target, revision, ABI, and schema tuple. Do not publish a version when
-the bundled `addons/godot-minigame/editor/engine/template.json` disagrees with that
-tuple.
+`support-matrix.json` is authoritative for the project-validated Godot version,
+source commit, editor commits, Emscripten version, template revision, ABI, and
+schema tuple. Do not publish a version while a certified row still pins a
+template from a different bundle format or its `certified_templates.json` entry
+is stale.
 
 Per-platform validation lives under `platformContracts`. A certified row's
 `platforms.* = automated` value means the exporter smoke job is generated; it
@@ -87,8 +88,23 @@ JavaScriptBridge object interface required by MiniGameSDK. TikTok's exporter
 stubs `_godot_js_eval` during export and preserves the object interface. The
 Godot 4.6.3 r1 and 4.7.2 r1 release templates used `javascript_eval=no` and
 lack that interface. Publish the repaired templates under new r2 tags, then
-update their pins and regenerate the catalog. Local and CI template builds
-default to revision 2.
+update their pins and regenerate the catalog.
+
+Full-module release templates are built with `dlink_enabled=yes`. The template
+ZIP therefore contains four files:
+
+- `godot.js` (with the `/* godot-minigame-dlink-meta ... */` block appended by
+  `scripts/package_minigame.cjs`);
+- `godot.wasm.br`;
+- `godot.side.wasm.br`;
+- `version.txt` (`<godot_version> <40-char commit> <sha256>`).
+
+The bundle SHA-256 covers the concatenated `godot.js`, `godot.wasm.br`, and
+`godot.side.wasm.br` bytes in that order. Local and CI template builds default
+to revision 5; `scripts/build_minigame_release.py` computes the same hash and
+records `bundleFormat: version_txt_4files` in its build manifest. Three-file
+static bundles remain supported by the importer, but new GitHub full templates
+are dlink-enabled.
 
 When the engine template changes, also validate the original artifact produced
 locally or by **Build Mini-Game WASM Template**:
@@ -97,10 +113,10 @@ locally or by **Build Mini-Game WASM Template**:
 ./scripts/verify_wasm_template.sh /absolute/path/to/template-bundle.zip
 ```
 
-The verifier accepts a ZIP or directory containing exactly `template.json`,
-`version.txt`, `godot.js`, `godot.wasm.br`, and `GODOT_COPYRIGHT.txt`.
-It requires `GodotJSWrapper` in `godot.js` and the bridge interface and callback
-function imports in the decompressed WASM.
+The verifier accepts a ZIP or directory containing exactly `godot.js`,
+`godot.wasm.br`, `godot.side.wasm.br`, and `version.txt`. It decompresses both
+WASM modules, requires `GodotJSWrapper` in `godot.js`, and checks the bridge
+interface and callback function imports across the main and side modules.
 
 Commit the complete release source, push `main`, and wait for **Smoke Test
 Export** and **Deploy Website to GitHub Pages** to succeed.

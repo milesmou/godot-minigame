@@ -48,11 +48,16 @@ func _pack_bundle(zip_path: String, bundle_root: String) -> void:
 	_assert_true(err == OK, "fixture ZIP should open for writing")
 	if err != OK:
 		return
-	for file_name in [
+	var bundle_files := [
 		TemplateBundle.VERSION_FILE,
 		"godot.js",
 		"godot.wasm.br",
-	]:
+	]
+	if FileAccess.file_exists(
+		bundle_root.path_join(TemplateBundle.DYNAMIC_LINKING_FILE)
+	):
+		bundle_files.append(TemplateBundle.DYNAMIC_LINKING_FILE)
+	for file_name in bundle_files:
 		err = packer.start_file(file_name)
 		_assert_true(err == OK, "fixture ZIP entry should start: %s" % file_name)
 		if err == OK:
@@ -71,6 +76,7 @@ func _make_bundle(
 	path: String,
 	version: String,
 	commit: String,
+	side_wasm: String = "",
 ) -> String:
 	_assert_true(not path.is_empty(), "bundle fixture path must not be empty")
 	if path.is_empty():
@@ -78,8 +84,12 @@ func _make_bundle(
 	DirAccess.make_dir_recursive_absolute(path)
 	_write(path.path_join("godot.js"), "var Engine = {};\n")
 	_write(path.path_join("godot.wasm.br"), "brotli-fixture\n")
+	var side_path := ""
+	if not side_wasm.is_empty():
+		side_path = path.path_join(TemplateBundle.DYNAMIC_LINKING_FILE)
+		_write(side_path, side_wasm)
 	var sha := TemplateBundle.compute_bundle_sha256(
-		path.path_join("godot.js"), path.path_join("godot.wasm.br"))
+		path.path_join("godot.js"), path.path_join("godot.wasm.br"), side_path)
 	var err := TemplateBundle.write_version_file(
 		path.path_join(TemplateBundle.VERSION_FILE), version, commit, sha)
 	_assert_true(err == OK, "fixture version.txt should be writable")
@@ -264,6 +274,79 @@ func _init() -> void:
 		and resolved_store.valid
 		and resolved_store.godot_commit == COMMIT_A,
 		"resolver should select the matching commit bundle",
+	)
+
+	# Four-file dlink bundles: the hash covers JS, main WASM, then side WASM,
+	# while version.txt keeps the same three-field format.
+	var dlink_dir := _root.path_join("dlink-bundle")
+	var dlink_sha := _make_bundle(
+		dlink_dir, "4.7.2.stable", COMMIT_A, "side-brotli-fixture\n")
+	var main_sha := TemplateBundle.compute_bundle_sha256(
+		dlink_dir.path_join("godot.js"),
+		dlink_dir.path_join("godot.wasm.br"),
+	)
+	_assert_true(
+		dlink_sha != main_sha,
+		"the dlink bundle hash must cover godot.side.wasm.br",
+	)
+	var dlink_bundle = TemplateBundle.load_from_directory(
+		"dlink", dlink_dir, "4.7.2.stable", "abcdef123")
+	_assert_true(
+		dlink_bundle.valid
+		and dlink_bundle.dynamic_linking
+		and dlink_bundle.side_wasm_path.ends_with(
+			TemplateBundle.DYNAMIC_LINKING_FILE),
+		"four-file dlink bundle should validate and expose the side module",
+	)
+	_assert_true(
+		TemplateBundle.build_version_file(dlink_dir, "4.7.2.stable", COMMIT_A)
+			== TemplateBundle.format_version_file(
+				"4.7.2.stable", COMMIT_A, dlink_sha),
+		"dlink version.txt must keep the three-field format",
+	)
+	_write(dlink_dir.path_join(TemplateBundle.DYNAMIC_LINKING_FILE), "tampered\n")
+	var tampered_dlink = TemplateBundle.load_from_directory(
+		"dlink", dlink_dir, "4.7.2.stable", "abcdef123")
+	_assert_true(
+		not tampered_dlink.valid,
+		"tampered side WASM must reject the dlink bundle",
+	)
+	_write(
+		dlink_dir.path_join(TemplateBundle.DYNAMIC_LINKING_FILE),
+		"side-brotli-fixture\n",
+	)
+
+	var side_without_hash := _root.path_join("side-without-hash")
+	_make_bundle(side_without_hash, "4.7.2.stable", COMMIT_A)
+	_write(
+		side_without_hash.path_join(TemplateBundle.DYNAMIC_LINKING_FILE),
+		"side-brotli-fixture\n",
+	)
+	var stale_dlink = TemplateBundle.load_from_directory(
+		"stale", side_without_hash, "4.7.2.stable", "abcdef123")
+	_assert_true(
+		not stale_dlink.valid,
+		"a side module missing from the version.txt hash must be rejected",
+	)
+
+	var dlink_zip := _root.path_join("template-dlink.zip")
+	_pack_bundle(dlink_zip, dlink_dir)
+	var dlink_store := _root.path_join("isolated-store/v1")
+	var dlink_import_err := exporter._import_template_zip_to_store(
+		dlink_zip, dlink_store)
+	_assert_true(dlink_import_err == OK, "valid 4-file dlink ZIP should import")
+	var dlink_imported := Exporter._template_store_destination(
+		dlink_store, "4.7.2.stable", COMMIT_A)
+	_assert_true(
+		FileAccess.file_exists(
+			dlink_imported.path_join(TemplateBundle.DYNAMIC_LINKING_FILE)),
+		"imported dlink template should contain godot.side.wasm.br",
+	)
+	var imported_dlink = TemplateBundle.load_from_directory(
+		"store", dlink_imported, "4.7.2.stable", "abcdef123")
+	_assert_true(
+		imported_dlink.valid and imported_dlink.dynamic_linking,
+		"imported dlink template should keep validating its four-file hash",
 	)
 
 	exporter._rm_rf(_root)

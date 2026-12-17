@@ -1534,6 +1534,90 @@ try {
   const _origInstMap = new Map();
   for (const n of _natives) { if (n && n.instantiate) _origInstMap.set(n, n.instantiate); }
 
+  function _dlinkModules() {
+    let dlink = _global && _global.__godotDlink;
+    if (!dlink) {
+      try { dlink = globalThis && globalThis.__godotDlink; } catch (_) {}
+    }
+    return dlink && Array.isArray(dlink.modules) ? dlink.modules : [];
+  }
+
+  function _normalizeWasmPath(value) {
+    let path = String(value || "").split("#")[0].split("?")[0].replace(/\\/g, "/");
+    while (path.startsWith("./")) path = path.slice(2);
+    return path;
+  }
+
+  function _sourceBytes(source) {
+    if (!source) return null;
+    if (source instanceof ArrayBuffer) return new Uint8Array(source);
+    if (ArrayBuffer.isView && ArrayBuffer.isView(source)) {
+      return new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
+    }
+    return null;
+  }
+
+  function _moduleHeader(module) {
+    return module && Array.isArray(module.header)
+      ? Uint8Array.from(module.header)
+      : null;
+  }
+
+  function _moduleForPath(path) {
+    const wanted = _normalizeWasmPath(path);
+    if (!wanted) return null;
+    for (const module of _dlinkModules()) {
+      if (_normalizeWasmPath(module.path) === wanted
+          || _normalizeWasmPath(module.request) === wanted) {
+        return module;
+      }
+    }
+    return null;
+  }
+
+  function _moduleForBytes(source) {
+    const bytes = _sourceBytes(source);
+    if (!bytes) return null;
+    let matched = null;
+    let matchedLength = 0;
+    let ambiguous = false;
+    for (const module of _dlinkModules()) {
+      const header = _moduleHeader(module);
+      if (!header || bytes.length < header.length) continue;
+      let equal = true;
+      for (let index = 0; index < header.length; index++) {
+        if (bytes[index] !== header[index]) {
+          equal = false;
+          break;
+        }
+      }
+      if (!equal) continue;
+      if (header.length > matchedLength) {
+        matched = module;
+        matchedLength = header.length;
+        ambiguous = false;
+      } else if (header.length === matchedLength && matched !== module) {
+        ambiguous = true;
+      }
+    }
+    if (ambiguous) throw new Error("[WASM] ambiguous dylink header");
+    return matched;
+  }
+
+  function _withDylinkModule(module, result) {
+    const header = _moduleHeader(module);
+    if (!header) return result;
+    const instance = result && result.instance ? result.instance : result;
+    return { module: header, instance };
+  }
+
+  function _instantiatePath(native, path, imports) {
+    var orig = _origInstMap.get(native);
+    return orig.call(native, path, imports).then(function (result) {
+      return _withDylinkModule(_moduleForPath(path), result);
+    });
+  }
+
   function _tryLoad(native, candidates, imports, idx) {
     if (idx >= candidates.length) {
       return Promise.reject(new Error(
@@ -1542,10 +1626,9 @@ try {
         "Import a mini-game compatible template via the Godot export dock."
       ));
     }
-    var orig = _origInstMap.get(native);
     var path = candidates[idx];
     _debugLog("[WASM] loading:", path);
-    return orig.call(native, path, imports).catch(function (e) {
+    return _instantiatePath(native, path, imports).catch(function (e) {
       console.warn("[WASM] " + path + " failed:", e.name, e.message || String(e));
       return _tryLoad(native, candidates, imports, idx + 1);
     });
@@ -1557,7 +1640,16 @@ try {
 
     native.instantiate = function (source, imports) {
       if (typeof source === "string") {
-        return _orig.call(native, source, imports);
+        return _instantiatePath(native, source, imports);
+      }
+      const module = _moduleForBytes(source);
+      if (module) {
+        var path = _normalizeWasmPath(module.path);
+        _debugLog("[WASM] dlink loading:", path);
+        return _instantiatePath(native, path, imports).catch(function (error) {
+          console.error("[WASM] dlink failed:", path, error && (error.stack || error.message || String(error)));
+          throw error;
+        });
       }
       return _tryLoad(native, _wasmCandidates, imports, 0);
     };

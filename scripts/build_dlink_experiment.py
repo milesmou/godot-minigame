@@ -30,7 +30,6 @@ def main():
     env["PATH"] = os.pathsep.join([str(sdk), str(sdk / "upstream/emscripten"),
                                  str(sdk / "upstream/bin"), env["PATH"]])
     flags = release.scons_build_flags(profile)
-    flags[flags.index("dlink_enabled=no")] = "dlink_enabled=yes"
     cmd = ["scons", f"-j{args.jobs}", *flags]
     print("Running:", *cmd, flush=True)
     subprocess.run(cmd, cwd=source, env=env, check=True)

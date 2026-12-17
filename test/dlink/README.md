@@ -1,6 +1,6 @@
 # Godot 4.7.2 动态链接实验
 
-在仓库根目录运行。构建使用 Emscripten 4.0.11、单线程 Release 和 `dlink_enabled=yes`。模板含 `godot.side.wasm.br`，校验值覆盖 JS、主模块和 Godot 侧模块，现有三文件模板导入器无法安装它。
+在仓库根目录运行。构建使用 Emscripten 4.0.11、单线程 Release 和 `dlink_enabled=yes`。模板含 `godot.js`、`godot.wasm.br`、`godot.side.wasm.br`、`version.txt` 四个文件，`version.txt` 仍为三列（版本、提交、联合 SHA-256），校验值覆盖 JS、主模块和 Godot 侧模块。`godot-minigame` 插件现已支持导入和导出四文件 dlink 模板，同时保留旧三文件静态模板兼容。
 
 ```powershell
 python scripts/build_dlink_experiment.py --emsdk "$sdk"
@@ -16,7 +16,7 @@ python scripts/prepare_dlink_spine.py --godot "$godot" --base "$base" --extensio
 
 微信预览需要把大型 `godot.js` 的语法降级到 ES2017。使用 `npm install --prefix build/spine-check/dlink/preview-tools --save-exact esbuild@0.25.12` 安装，在 Windows 上给生成脚本传入 `--esbuild build/spine-check/dlink/preview-tools/node_modules/@esbuild/win32-x64/esbuild.exe`。如果 PATH 中已有 esbuild 可省略此参数。
 
-启动器从包内路径加载引擎和官方 Spine 扩展。构建时提取 dylink.0 信息。微信使用单个预生成的 `engine/callbacks.wasm` 提供函数表转接，只调用 `WXWebAssembly.instantiate`，兼容缺少 `compile` 的环境。Spine 库仅做 Brotli 压缩。
+实验脚本从包内路径加载引擎和官方 Spine 扩展，构建时提取 `dylink.0` 信息。正式插件导出会生成 `engine/godot.dlink.callbacks.wasm` 提供函数表转接，并在 `godot.js`/`adapter.js`/`fetch.js` 中进行 dlink 路由；实验脚本使用自己的 `wechat_no_compile.cjs` 验证缺少 `compile`、`Module` 和 `Instance` 构造器时的初始化路径。Spine 库仅做 Brotli 压缩。
 
 测试场景使用官方 `spineboy-pro` 4.3 资源和 `walk` 动画，验证真实骨架加载、动画轨道推进、`hip` 骨骼位移以及 `SpineSprite` 绘制。`spineboy` 样例来自 [spine-runtimes 4.3](https://github.com/EsotericSoftware/spine-runtimes/tree/4.3/examples/spineboy)，许可见 `test/dlink/spineboy/SPINE_RUNTIMES_LICENSE.txt`。
 

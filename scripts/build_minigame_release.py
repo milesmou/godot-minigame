@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MINIGAME_CONFIG = ROOT / "scripts" / "minigame_templates.json"
 PACK_SCRIPT = ROOT / "scripts" / "package_minigame.cjs"
-REVISION = 4
+REVISION = 5
 WASM_OPT_FLAGS = [
     "--all-features",
     "--disable-simd",
@@ -40,7 +40,7 @@ def scons_build_flags(profile: dict) -> list[str]:
         "lto=full",
         "wasm_simd=no",
         "threads=no",
-        "dlink_enabled=no",
+        "dlink_enabled=yes",
         "javascript_eval=yes",
     ]
     for mod in sorted(profile["disabled"]):
@@ -65,7 +65,7 @@ def build_params_hash(profile: dict, version: str) -> str:
         "target": "release",
         "templateRevision": REVISION,
         "bridgeAbi": 1,
-        "bundleFormat": "version_txt_3files",
+        "bundleFormat": "version_txt_4files",
         "sconsFlags": scons_build_flags(profile),
         "wasmOptFlags": WASM_OPT_FLAGS,
         "packScriptSha256": sha256_file(PACK_SCRIPT),
@@ -99,9 +99,9 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def sha256_bundle(js_path: Path, wasm_path: Path) -> str:
+def sha256_bundle(*paths: Path) -> str:
     h = hashlib.sha256()
-    for path in (js_path, wasm_path):
+    for path in paths:
         with path.open("rb") as f:
             for chunk in iter(lambda: f.read(1024 * 1024), b""):
                 h.update(chunk)
@@ -192,7 +192,12 @@ def download_godot_source(commit: str, dest_dir: Path) -> Path:
 
 def write_template(stage: Path, asset_path: Path) -> None:
     with zipfile.ZipFile(asset_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for member in ("godot.js", "godot.wasm.br", "version.txt"):
+        for member in (
+            "godot.js",
+            "godot.wasm.br",
+            "godot.side.wasm.br",
+            "version.txt",
+        ):
             archive.write(stage / member, arcname=member)
 
 
@@ -239,15 +244,16 @@ def cmd_build(args: argparse.Namespace) -> None:
         stage = tmp_path / "stage"
         stage.mkdir()
         with zipfile.ZipFile(archives[0], "r") as zf:
-            for member in ("godot.js", "godot.wasm"):
+            for member in ("godot.js", "godot.wasm", "godot.side.wasm"):
                 (stage / member).write_bytes(zf.read(member))
 
         wasm_opt = upstream_bin / ("wasm-opt.exe" if os.name == "nt" else "wasm-opt")
-        subprocess.run(
-            [str(wasm_opt), str(stage / "godot.wasm"), *WASM_OPT_FLAGS],
-            env=env,
-            check=True,
-        )
+        for member in ("godot.wasm", "godot.side.wasm"):
+            subprocess.run(
+                [str(wasm_opt), str(stage / member), *WASM_OPT_FLAGS],
+                env=env,
+                check=True,
+            )
         subprocess.run(["node", "--check", str(stage / "godot.js")], check=True)
         subprocess.run(["node", str(PACK_SCRIPT), str(stage)], check=True)
 
@@ -255,7 +261,11 @@ def cmd_build(args: argparse.Namespace) -> None:
         if args.spine:
             with (stage / "godot.js").open("ab") as glue:
                 glue.write(b"\n// spine-godot-minigame 4.3\n")
-        bundle_sha = sha256_bundle(stage / "godot.js", stage / "godot.wasm.br")
+        bundle_sha = sha256_bundle(
+            stage / "godot.js",
+            stage / "godot.wasm.br",
+            stage / "godot.side.wasm.br",
+        )
         (stage / "version.txt").write_text(
             f"{m_version} {spec['commit']} {bundle_sha}\n", encoding="utf-8"
         )

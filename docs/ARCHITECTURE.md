@@ -74,43 +74,77 @@ backup；插件会报告路径并停止发布，由操作者先归档、比对�
 
 ## Engine bundle identity / 引擎模板身份
 
-`template.json` is mandatory and pins all compatibility axes:
+A template bundle is a self-contained directory with a fixed file set:
 
-- schema version;
-- exact four-part Godot version such as `4.6.1.stable`;
-- full 40-character Godot source commit;
-- optional `godot.editorCommits`: full commits reported by the official editor
-  builds of the same release when they differ from the source commit;
-- exact Emscripten toolchain version;
-- profile (`2d_full`) and target (`release`);
-- positive template revision;
-- Bridge ABI;
-- incompatible WASM features (`simd`, `threads`, `wasmExceptions`);
-- SHA-256 for both `godot.js` and `godot.wasm.br`.
+- `godot.js` — Emscripten glue;
+- `godot.wasm.br` — Brotli-compressed main WebAssembly module;
+- `godot.side.wasm.br` — optional side WebAssembly module for dynamic linking
+  (`dlink_enabled=yes`);
+- `version.txt` — one line, `<godot_version> <40-char commit> <bundle sha256>`.
 
-Missing manifests, partial bundles, shortened versions, mismatched commits, and
-the standard Godot Web template fail closed. The exporter never generates a
-manifest from untrusted files.
+The bundle SHA-256 is the lowercase digest of the concatenated bytes of
+`godot.js`, `godot.wasm.br`, and `godot.side.wasm.br` (when present), in that
+order. `version.txt` keeps the same three-field format for both three-file
+static bundles and four-file dlink bundles. A side module is accepted only when
+it exists and is covered by that hash; static three-file bundles remain valid.
+
+The bundle pins an exact four-part Godot version such as `4.6.1.stable` and a
+full 40-character Godot source commit. Missing files, shortened versions,
+mismatched commits, hash mismatches, and the standard Godot Web template fail
+closed. The exporter never generates a bundle from untrusted files.
 
 Official release binaries are not always built from the public tag commit:
 `4.6.3-stable` is tagged `35e80b3a`, while its official editors report
 `7d41c59c`. An editor is accepted when its commit equals the source commit or
-is listed in `editorCommits`. Certification fills that list by downloading the
+is listed in that certified template's `editorCommits`
+(`addons/godot-minigame/editor/certified_templates.json`, generated from
+`support-matrix.json`). Certification fills that list by downloading the
 official editor of the tag, verifying it against the release `SHA512-SUMS.txt`,
 and reading `Engine.get_version_info().hash` (`scripts/official_editor_commit.sh`);
-it is never typed by hand. Older exporters ignore the field and still reject
-the official editor, so the change fails closed.
+it is never typed by hand.
 
-`template.json` 是强制契约，锁定 schema、四段式精确 Godot 版本、40 位源码提交、
-精确 Emscripten 工具链、profile、target、正整数 revision、Bridge ABI、WASM 特性，以及两个引擎文件的
-SHA-256。缺 manifest、缺文件、缩写版本、提交不匹配和官方标准 Web 模板都会直接
-失败；导出器不会再替来源不明的文件自动生成 manifest。
+模板束是固定文件集：`godot.js`、`godot.wasm.br`、可选的
+`godot.side.wasm.br`（`dlink_enabled=yes` 时生成）以及 `version.txt`。
+`version.txt` 固定为三列：精确四段式 Godot 版本、40 位源码提交、以及
+`godot.js + godot.wasm.br + godot.side.wasm.br`（存在时）按顺序拼接后的 SHA-256。
+三文件静态模板与四文件 dlink 模板共用同一格式；缺少文件、缩写版本、提交不匹配、
+哈希不匹配和官方标准 Web 模板都会直接失败，导出器不会替来源不明的文件生成模板。
 
 官方发行的编辑器不一定从公开 tag 的提交构建：`4.6.3-stable` 的 tag 提交是
 `35e80b3a`，官方编辑器报告的却是 `7d41c59c`。编辑器提交等于源码提交，或列在可选的
-`godot.editorCommits` 中时才会被接受。认证时由 `scripts/official_editor_commit.sh`
+`editorCommits`（`support-matrix.json` 生成到认证模板清单）中时才会被接受。认证时由 `scripts/official_editor_commit.sh`
 下载该 tag 的官方编辑器、按发行版 `SHA512-SUMS.txt` 校验后读取它报告的提交，不手工
-填写。旧版导出器会忽略该字段，仍然拒绝，属于失败关闭。
+填写。
+
+## Dynamic linking / 动态链接
+
+A four-file bundle contains `godot.side.wasm.br` and `godot.js` carries a
+`/* godot-minigame-dlink-meta ... */` block with the `dylink.0` headers of the
+main and side modules. At export time the exporter:
+
+- copies `engine/godot.wasm.br` and `engine/godot.side.wasm.br`;
+- synthesizes `engine/godot.dlink.callbacks.wasm`, a small WebAssembly module
+  with typed import/export trampolines for Emscripten's
+  `convertJsFunctionToWasm` callback slots;
+- patches `godot.js` to use that callback table and to keep Emscripten's
+  function-table allocation consistent when the host table implementation
+  returns a non-numeric `grow()` result;
+- records `"dynamic_linking": true` and the side module hash in the output
+  manifest.
+
+At runtime, `fetch.js` answers requests for `engine/godot.wasm` and
+`engine/godot.side.wasm` with the registered `dylink.0` header bytes, and
+`adapter.js` routes `WebAssembly.instantiate` calls to the matching compressed
+file and returns that header as `result.module` so Emscripten can read the
+dynamic-link metadata without downloading the full module. Static three-file
+templates keep the legacy path and produce none of these dlink artifacts.
+
+四文件模板开启 `dlink_enabled` 后，导出器会额外复制 `engine/godot.side.wasm.br`，
+生成 `engine/godot.dlink.callbacks.wasm` 作为 Emscripten JS 回调的函数表转接，
+并给 `godot.js` 注入函数表与动态库路由补丁。运行时 `fetch.js` 为 `.wasm` 请求返回
+模板构建时登记的 `dylink.0` 头字节，`adapter.js` 再按头或路径把
+`WebAssembly.instantiate` 路由到对应的 `.br` 文件。输出清单记录
+`dynamic_linking: true` 与 side 模块哈希。三文件静态模板不生成这些额外文件。
 
 ## Multi-version store / 多版本模板库
 
@@ -121,36 +155,27 @@ Imported bundles use a schema-versioned path:
 └── v1/
     └── 4.6.1.stable/
         └── 14d19694e0c88a3f9e82d899a0400f27a24c176e/
-            └── emsdk-4.0.3/
-                └── 2d_full/
-                    └── release/
-                        └── abi-1/
-                            └── r1/
-                                ├── template.json
-                                ├── version.txt
-                                ├── godot.js
-                                ├── godot.wasm.br
-                                └── GODOT_COPYRIGHT.txt
+            ├── version.txt
+            ├── godot.js
+            ├── godot.wasm.br
+            └── godot.side.wasm.br   # dlink bundles only
 ```
 
 Resolution order is:
 
 1. a complete project/add-on override;
-2. an imported exact-version bundle, highest revision first; equal revisions
-   choose the numerically newest Emscripten release, then a stable path order;
+2. an imported exact-version, exact-commit bundle under `v1/<version>/<commit>/`;
 3. old exact-version or major/minor store locations, read-only and only when a
-   complete manifest still proves exact compatibility.
+   complete bundle still proves exact compatibility.
 
-This lets multiple Godot versions, source rebuilds, Emscripten toolchains,
-profiles, targets, Bridge ABIs, and template revisions coexist without
-overwriting one another. A future template
-manifest change gets a new store schema (`v2`) instead of silently reinterpreting
-`v1` data.
+This lets multiple Godot versions and source rebuilds coexist without
+overwriting one another. A future bundle-format change gets a new store schema
+(`v2`) instead of silently reinterpreting `v1` data.
 
-该目录把“Godot 版本、源码提交、Emscripten、能力 profile、构建 target、Bridge
-ABI、模板 revision”分别编码，因此多个版本可以并存。解析时先选最高 revision；
-revision 相同则选数值上更新的 Emscripten 版本，最后按稳定路径排序。未来 manifest 语义变化时新增 `v2` 目录，不会静默
-重解释已有的 `v1` 数据。
+该目录按“精确 Godot 版本 + 源码提交”区分模板，因此多个版本与重新构建的模板可以并存。
+旧版布局只读兼容，前提是完整模板束仍能证明精确匹配。dlink 模板在目录中多出
+`godot.side.wasm.br`，哈希仍保存在 `version.txt` 第三列。未来模板束格式变化时新增
+`v2` 目录，不会静默重解释已有的 `v1` 数据。
 
 ## Platform contracts / 平台契约
 
@@ -184,7 +209,7 @@ The project has four independent version numbers:
 | Axis | Changes when | Compatibility rule |
 |---|---|---|
 | Plugin SemVer | editor UX or exporter behavior changes | while pre-1.0, breaking behavior increments minor; after 1.0 it increments major |
-| Template schema | `template.json` meaning changes | unsupported schema fails closed |
+| Template bundle format | `version.txt` or bundle file-set meaning changes | unsupported format fails closed |
 | Bridge ABI | JS/GDScript contract changes | handshake must match exactly |
 | Output manifest schema | ownership or artifact metadata changes | only a recognized manifest owns a directory |
 

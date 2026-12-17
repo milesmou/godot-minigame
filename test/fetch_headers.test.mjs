@@ -111,9 +111,43 @@ async function testZeroCopyArrayBufferAndReleaseOnConsume() {
   assert.deepEqual([...new Uint8Array(subBuf)], [20, 30]);
 }
 
+async function testDlinkWasmRequestsReturnRegisteredHeaderBytes() {
+  const fixture = await loadFetchFixture();
+  const mainHeader = [0, 97, 115, 109, 1, 0, 0, 0, 0, 9, 8];
+  const sideHeader = [...mainHeader, 1, 2];
+  globalThis.GameGlobal.__godotDlink = {
+    schema: 1,
+    modules: [
+      { request: "engine/godot.wasm", path: "engine/godot.wasm.br", header: mainHeader },
+      { request: "engine/godot.side.wasm", path: "engine/godot.side.wasm.br", header: sideHeader },
+    ],
+  };
+
+  const requestResponse = await fixture.fetch("engine/godot.side.wasm");
+  assert.deepEqual(
+    [...new Uint8Array(await requestResponse.arrayBuffer())],
+    sideHeader,
+    "a dlink request must fetch the registered dylink.0 header bytes",
+  );
+  const pathResponse = await fixture.fetch("engine/godot.wasm.br", { cache: "no-store" });
+  assert.deepEqual(
+    [...new Uint8Array(await pathResponse.arrayBuffer())],
+    mainHeader,
+    "a dlink path must resolve to its own registered header bytes",
+  );
+  const unknownResponse = await fixture.fetch("engine/unknown.wasm");
+  assert.equal(
+    (await unknownResponse.arrayBuffer()).byteLength,
+    0,
+    "non-dlink WASM requests keep the empty stub response",
+  );
+  delete globalThis.GameGlobal.__godotDlink;
+}
+
 await testTupleHeadersPreserveCredentialsAndBinaryNegotiation();
 await testNativeHeadersAndExplicitArrayBufferAreAccepted();
 await testStreamErrorsAndZeroStatusRemainObservable();
 await testZeroCopyArrayBufferAndReleaseOnConsume();
+await testDlinkWasmRequestsReturnRegisteredHeaderBytes();
 
 console.log("fetch_headers.test.mjs: ok");
