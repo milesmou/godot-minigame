@@ -2197,6 +2197,25 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		content = content + postamble
 		modified = true
 
+	# Emscripten 6 probes globalThis instead of the scoped window/document
+	# shim above. Mini-game globals may live on GameGlobal with a separate
+	# globalThis (notably TikTok), which would leave readAsync uninitialized.
+	var _emscripten_6_env_old := (
+		"var ENVIRONMENT_IS_WEB=!!globalThis.window;"
+		+ "var ENVIRONMENT_IS_WORKER=!!globalThis.WorkerGlobalScope;"
+		+ "var ENVIRONMENT_IS_NODE=globalThis.process?.versions?.node&&"
+		+ "globalThis.process?.type!=\"renderer\";"
+	)
+	var _emscripten_6_env_new := (
+		"var ENVIRONMENT_IS_WEB=typeof window==\"object\";"
+		+ "var ENVIRONMENT_IS_WORKER=typeof WorkerGlobalScope!=\"undefined\";"
+		+ "var ENVIRONMENT_IS_NODE=typeof process==\"object\"&&"
+		+ "process.versions?.node&&process.type!=\"renderer\";"
+	)
+	if content.find(_emscripten_6_env_old) != -1:
+		content = content.replace(_emscripten_6_env_old, _emscripten_6_env_new)
+		modified = true
+
 	# Godot's post-run GL.getSource override assumes TextDecoder is available.
 	# On WeChat devices use Emscripten's bounded UTF-8 reader when it is absent.
 	var shader_decode := "source+=UTF8Decoder.decode(slice)"
@@ -2386,6 +2405,18 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		+ "if(instantiateOperation&&typeof instantiateOperation.then===\"function\")"
 		+ "instantiateOperation.catch(reject)})}"
 	)
+	var _emscripten_instantiate_6_pair_old := (
+		"var instantiateWasm=Module[\"instantiateWasm\"];if(instantiateWasm){"
+		+ "return new Promise(resolve=>{instantiateWasm(info,(inst,mod)=>resolve("
+		+ "receiveInstance(inst,mod)))})}"
+	)
+	var _emscripten_instantiate_6_pair_new := (
+		"var instantiateWasm=Module[\"instantiateWasm\"];if(instantiateWasm){"
+		+ "return new Promise((resolve,reject)=>{var instantiateOperation="
+		+ "instantiateWasm(info,(inst,mod)=>resolve(receiveInstance(inst,mod)));"
+		+ "if(instantiateOperation&&typeof instantiateOperation.then===\"function\")"
+		+ "instantiateOperation.catch(reject)})}"
+	)
 	var old_callback := "receiveInstance(mod,inst);resolve(mod.exports)"
 	var direct_callback := "resolve(receiveInstance(mod,inst))"
 	var direct_old := _emscripten_instantiate_plain_old.replace(old_callback, direct_callback)
@@ -2404,11 +2435,18 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		content = content.replace(
 			_emscripten_instantiate_6_old, _emscripten_instantiate_6_new)
 		modified = true
+	elif content.find(_emscripten_instantiate_6_pair_old) != -1:
+		content = content.replace(
+			_emscripten_instantiate_6_pair_old,
+			_emscripten_instantiate_6_pair_new,
+		)
+		modified = true
 	elif (
 		content.find(_emscripten_instantiate_new) == -1
 		and content.find(direct_new) == -1
 		and content.find(_emscripten_instantiate_plain_new) == -1
 		and content.find(_emscripten_instantiate_6_new) == -1
+		and content.find(_emscripten_instantiate_6_pair_new) == -1
 	):
 		_log("  [color=red]godot.js 缺少 Emscripten instantiate rejection 补丁锚点[/color]")
 		return ERR_FILE_CORRUPT

@@ -241,6 +241,44 @@ func _init() -> void:
 		"a minified eval import must be redirected while keeping the bridge",
 	)
 
+	# Emscripten 6 (Godot 4.8) probes globalThis for the host environment and
+	# passes both instance and module to the instantiateWasm callback.
+	var emscripten_6_engine := _root.path_join("patched-emscripten-6.js")
+	var emscripten_6_source := engine_js.replace(
+		"var ENVIRONMENT_IS_WEB=typeof window==\"object\";var ENVIRONMENT_IS_WORKER=typeof WorkerGlobalScope!=\"undefined\";var ENVIRONMENT_IS_NODE=typeof process==\"object\"&&process.versions?.node&&process.type!=\"renderer\";",
+		"var ENVIRONMENT_IS_WEB=!!globalThis.window;var ENVIRONMENT_IS_WORKER=!!globalThis.WorkerGlobalScope;var ENVIRONMENT_IS_NODE=globalThis.process?.versions?.node&&globalThis.process?.type!=\"renderer\";",
+	).replace(
+		"if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{Module[\"instantiateWasm\"](info,(mod,inst)=>{resolve(receiveInstance(mod,inst))})})}",
+		"var instantiateWasm=Module[\"instantiateWasm\"];if(instantiateWasm){return new Promise(resolve=>{instantiateWasm(info,(inst,mod)=>resolve(receiveInstance(inst,mod)))})}",
+	)
+	_assert_true(
+		not emscripten_6_source.contains(
+			"var ENVIRONMENT_IS_WEB=typeof window==\"object\"")
+		and emscripten_6_source.contains(
+			"var instantiateWasm=Module[\"instantiateWasm\"]"),
+		"fixture must exercise Emscripten 6 environment and instantiate anchors",
+	)
+	_write(emscripten_6_engine, emscripten_6_source)
+	_assert_true(
+		exporter._patch_godot_js(emscripten_6_engine, "wechat") == OK,
+		"Emscripten 6 engines should patch",
+	)
+	var emscripten_6_patched := _read(emscripten_6_engine)
+	_assert_true(
+		emscripten_6_patched.contains(
+			"var ENVIRONMENT_IS_WEB=typeof window==\"object\";"
+			+ "var ENVIRONMENT_IS_WORKER=typeof WorkerGlobalScope!=\"undefined\";")
+		and emscripten_6_patched.contains(
+			"new Promise((resolve,reject)=>{var instantiateOperation="
+			+ "instantiateWasm(info,(inst,mod)=>resolve("
+			+ "receiveInstance(inst,mod)));"),
+		"Emscripten 6 must use the scoped host shim and forward async rejection",
+	)
+	_assert_true(
+		exporter._patch_godot_js(emscripten_6_engine, "wechat") == OK,
+		"Emscripten 6 patching must be idempotent",
+	)
+
 	var wechat_engine := _root.path_join("patched-wechat.js")
 	_copy(engine_source, wechat_engine)
 	_assert_true(
