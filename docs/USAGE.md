@@ -1734,7 +1734,9 @@ are real-device verified and do not depend on file-system writeback.
 path on native and mini-game platforms. The plugin no longer owns an LRU,
 access index or capacity setting. Mini-game IDBFS performs persistence and
 capacity eviction for that directory; configure the capacity in the
-mini-game export preset instead of `RuntimeConfig`.
+mini-game export preset instead of `RuntimeConfig`. On supported hosts,
+`GodotResourcePacks.get_cache_stats()` adds `host_cache_*` fields for the
+IDBFS total usage, capacity, watermarks and usage ratio.
 
 ### Migrating old saves
 

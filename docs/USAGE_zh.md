@@ -1689,7 +1689,8 @@ Native 导出会禁用 JavaScript eval。TikTok 请通过
 `godot-resource-packs` 在原生平台和小游戏平台统一使用 `user://resource-packs-cache/`，
 不再维护自己的 LRU、访问索引或容量配置。资源包通过普通 Godot 文件接口写入，小游戏平台
 由小游戏模板的 IDBFS 统一负责持久化和容量淘汰。请在小游戏导出预设中设置容量，不要在
-`RuntimeConfig` 中配置资源包缓存上限。
+`RuntimeConfig` 中配置资源包缓存上限。`GodotResourcePacks.get_cache_stats()` 会在支持桥接的
+宿主中附加 `host_cache_*` 字段，用于读取 IDBFS 的总占用、容量、使用率与警戒线。
 
 ### 存档迁移
 
