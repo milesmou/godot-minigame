@@ -68,6 +68,20 @@ function _jsonObject(value, fallback = {}) {
   }
 }
 
+function _idbfsCacheHandle() {
+  const runtimeGlobal = PlatformRuntime && PlatformRuntime.global;
+  if (runtimeGlobal && runtimeGlobal.__godotMinigameIDBFS) {
+    return runtimeGlobal.__godotMinigameIDBFS;
+  }
+  if (typeof globalThis !== "undefined") {
+    if (globalThis.__godotMinigameIDBFS) return globalThis.__godotMinigameIDBFS;
+    if (globalThis.GameGlobal && globalThis.GameGlobal.__godotMinigameIDBFS) {
+      return globalThis.GameGlobal.__godotMinigameIDBFS;
+    }
+  }
+  return null;
+}
+
 function _jsonArray(value, fallback = []) {
   if (value == null || value === "") return fallback;
   try {
@@ -434,6 +448,17 @@ class GodotSDK {
   }
 
   getBridgeInfo() { return _jsonSafe(this.bridgeInfo); }
+
+  getIDBFSCacheStatsSync() {
+    const idbfs = _idbfsCacheHandle();
+    if (!idbfs || typeof idbfs.getCacheStatsSync !== "function") return "";
+    try {
+      const stats = idbfs.getCacheStatsSync();
+      return stats && typeof stats === "object" ? _jsonSafe(stats) : "";
+    } catch (_) {
+      return "";
+    }
+  }
 
   validateBridge(expectedAbi, requiredMethodsJson = "[]") {
     let requiredMethods = [];

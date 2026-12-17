@@ -96,6 +96,17 @@ function makeHostFs() {
         return {};
       });
     },
+    rename(options) {
+      callback(options, () => {
+        const source = normalize(options.oldPath);
+        const target = normalize(options.newPath);
+        if (!files.has(source)) throw new Error(`ENOENT: no such file ${source}`);
+        if (!directories.has(parent(target))) throw new Error("ENOENT parent");
+        files.set(target, files.get(source));
+        files.delete(source);
+        return {};
+      });
+    },
     readFile(options) {
       callback(options, () => {
         const target = normalize(options.filePath);
@@ -127,6 +138,14 @@ function makeHostFs() {
       });
     },
   };
+}
+
+function deleteDatabaseRequest(factory, name = "/userfs") {
+  return new Promise((resolve, reject) => {
+    const request = factory.deleteDatabase(name);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
 }
 
 function openRequest(factory, name = "/userfs") {
@@ -360,10 +379,91 @@ async function testConfigureTightensExistingBudget() {
   assert.equal(stats.capacityBytes, 600);
 }
 
+async function testInvalidCachePercentagesKeepDefaults() {
+  const hostFs = makeHostFs();
+  const factory = createMiniGameIDBFS(makeOptions("/host", hostFs, {
+    cacheMaxBytes: 1_000,
+    cacheWarningPercent: Number.NaN,
+    cacheTargetPercent: Number.POSITIVE_INFINITY,
+  }));
+  const db = await openRequest(factory);
+  for (let index = 0; index < 3; index += 1) {
+    const path = `${CACHE_ROOT}/invalid-${index}.pck`;
+    await runTransaction(db, (store) => store.put({
+      timestamp: new Date(index + 1),
+      mode: FILE_MODE,
+      contents: new Uint8Array(300),
+    }, path));
+    await factory.touch(path, 100 + index);
+  }
+  let stats = await factory.getCacheStats();
+  assert.equal(stats.totalBytes, 600);
+  assert.equal(stats.warningPercent, 0.85);
+  assert.equal(stats.targetPercent, 0.7);
+
+  const result = await factory.configure({
+    cacheWarningPercent: "not-a-number",
+    cacheTargetPercent: Number.NaN,
+  });
+  assert.equal(result.removedFiles, 0);
+  stats = await factory.getCacheStats();
+  assert.equal(stats.totalBytes, 600);
+  assert.equal(stats.warningPercent, 0.85);
+  assert.equal(stats.targetPercent, 0.7);
+}
+
+async function testAtomicWriteKeepsPreviousFileOnRenameFailure() {
+  const hostFs = makeHostFs();
+  const factory = createMiniGameIDBFS(makeOptions("/host", hostFs));
+  const db = await openRequest(factory);
+  const path = "/userfs/save.cfg";
+  await runTransaction(db, (store) => store.put(entry("old"), path));
+
+  hostFs.rename = (options) => {
+    setTimeout(() => options.fail({ errMsg: "rename failed" }), 0);
+  };
+  await assert.rejects(
+    runTransaction(db, (store) => store.put(entry("new"), path)),
+    /rename failed/,
+  );
+
+  const hostPath = "/host/godot-minigame-idbfs/%2Fuserfs/files/save.cfg";
+  assert.equal(new TextDecoder().decode(hostFs.files.get(hostPath)), "old");
+  assert.equal(hostFs.files.has(`${hostPath}.tmp`), false);
+  const value = await new Promise((resolve, reject) => {
+    const transaction = db.transaction(["FILE_DATA"], "readonly");
+    const request = transaction.objectStore("FILE_DATA").get(path);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  assert.equal(new TextDecoder().decode(value.contents), "old");
+}
+
+async function testDeleteDatabaseCancelsPendingAccessFlush() {
+  const hostFs = makeHostFs();
+  const factory = createMiniGameIDBFS(makeOptions("/host", hostFs));
+  const db = await openRequest(factory);
+  const path = `${CACHE_ROOT}/delete-me.pck`;
+  await runTransaction(db, (store) => store.put({
+    timestamp: new Date(1),
+    mode: FILE_MODE,
+    contents: new Uint8Array(100),
+  }, path));
+  assert.equal(await factory.touch(path, 100), true);
+
+  await deleteDatabaseRequest(factory);
+  await new Promise((resolve) => setTimeout(resolve, 850));
+  assert.equal(hostFs.files.size, 0);
+  assert.equal(hostFs.directories.has("/host/godot-minigame-idbfs/%2Fuserfs"), false);
+}
+
 await testRoundTripAndRestore();
 await testLruEvictsOnlyUnpinnedCacheFiles();
 await testPinnedCacheFileSurvives();
 await testTimestampCursorMatchesEmscriptenIdbfs();
 await testPinnedCacheRejectsCapacityOverflow();
 await testConfigureTightensExistingBudget();
+await testInvalidCachePercentagesKeepDefaults();
+await testAtomicWriteKeepsPreviousFileOnRenameFailure();
+await testDeleteDatabaseCancelsPendingAccessFlush();
 console.log("idbfs storage tests: ok");

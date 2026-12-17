@@ -164,7 +164,7 @@ other host-specific features use explicit per-platform mappings.
 
 - The engine is single-threaded: no `Thread`, GDExtension, C#, or WebRTC.
 - Mini-game hosts have no system fonts: set and subset a [CJK font](docs/USAGE.md#cjk-fonts) if the game shows Chinese, Japanese, or Korean text.
-- Each export produces one resource pack; splitting game resources into custom subpackages is not supported yet.
+- The core exporter produces one main pack; use [godot-resource-packs](https://github.com/milesmou/godot-resource-packs) for local/CDN subpacks.
 - TikTok beta restores `user://` at startup but does not write it back, and fails closed for storage enumeration, battery reads, and public file-system writes. Use `storage_set()` / `storage_get()` for saves; see the [usage guide](docs/USAGE.md#file-system).
 - TikTok beta keeps Godot's audio mixer off, so `AudioStreamGenerator`, Stream-mode playback, and bus effects are silent there; play sounds through `MiniGameSDK`'s InnerAudio API.
 

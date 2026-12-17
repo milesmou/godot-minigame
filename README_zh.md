@@ -162,7 +162,7 @@ API 页面列出的是完整的桥接接口，不代表每个宿主都支持全�
 
 - 引擎是单线程构建：不支持 `Thread`、GDExtension、C# 和 WebRTC。
 - 小游戏环境没有系统字体：游戏里有中文时，请设置并裁剪[中文字体](docs/USAGE_zh.md#中文字体)。
-- 每次导出只生成一个资源包，暂不支持把游戏资源拆成多个自定义分包。
+- 核心导出器只生成一个主资源包；拆成本地或 CDN 资源包可使用 [godot-resource-packs](https://github.com/milesmou/godot-resource-packs)。
 - TikTok beta 启动时恢复 `user://`，但不会写回；存储枚举、电池读取与公开文件系统写入会失败关闭。存档请用 `storage_set()` / `storage_get()`，详见[使用指南](docs/USAGE_zh.md#文件系统)。
 - TikTok beta 不启用 Godot 的音频混音器：`AudioStreamGenerator`、Stream 模式播放和总线效果在 TikTok 上没有声音，请通过 `MiniGameSDK` 的 InnerAudio 接口播放声音。
 

@@ -19,6 +19,11 @@ function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
+function normalizedPercent(value, fallback, maximum = 1) {
+  const number = Number(value);
+  return Number.isFinite(number) ? clamp(number, 0, maximum) : fallback;
+}
+
 function normalizeVirtualPath(value) {
   const input = String(value || "").replace(/\\/g, "/");
   if (!input.startsWith("/")) throw new Error(`IDBFS path must be absolute: ${input}`);
@@ -230,10 +235,10 @@ export function createMiniGameIDBFS(options = {}) {
   let cacheMaxBytes = Number.isFinite(configuredMax) && configuredMax >= 0
     ? Math.floor(configuredMax)
     : DEFAULT_CACHE_MAX_BYTES;
-  let cacheWarning = clamp(Number(configuration.cacheWarningPercent ?? 0.85), 0, 1);
-  let cacheTarget = clamp(
-    Number(configuration.cacheTargetPercent ?? 0.70),
-    0,
+  let cacheWarning = normalizedPercent(configuration.cacheWarningPercent, 0.85);
+  let cacheTarget = normalizedPercent(
+    configuration.cacheTargetPercent,
+    Math.min(0.70, cacheWarning),
     cacheWarning,
   );
   let cacheDirectories = normalizeCacheDirectories(
@@ -317,8 +322,7 @@ export function createMiniGameIDBFS(options = {}) {
     }
   }
 
-  async function writeHostFile(path, bytes) {
-    await ensureDirectory(path.slice(0, path.lastIndexOf("/")));
+  async function writeHostFileDirect(path, bytes) {
     if (bytes.byteLength === 0) {
       const opened = await fsCall("open", { filePath: path, flag: "w+" });
       try {
@@ -333,6 +337,22 @@ export function createMiniGameIDBFS(options = {}) {
       ? bytes.buffer
       : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     await fsCall("writeFile", { filePath: path, data });
+  }
+
+  async function writeHostFile(path, bytes) {
+    await ensureDirectory(path.slice(0, path.lastIndexOf("/")));
+    if (!fs || typeof fs.rename !== "function") {
+      await writeHostFileDirect(path, bytes);
+      return;
+    }
+    const temporaryPath = `${path}.tmp`;
+    await writeHostFileDirect(temporaryPath, bytes);
+    try {
+      await fsCall("rename", { oldPath: temporaryPath, newPath: path });
+    } catch (error) {
+      try { await fsCall("unlink", { filePath: temporaryPath }); } catch (_) {}
+      throw error;
+    }
   }
 
   async function readHostFile(path) {
@@ -397,9 +417,9 @@ export function createMiniGameIDBFS(options = {}) {
   }
 
   async function flushAccessDirty(state) {
-    if (!state.accessDirty) return false;
+    if (state.deleted || !state.accessDirty) return false;
     return withLock(state, async () => {
-      if (!state.accessDirty) return false;
+      if (state.deleted || !state.accessDirty) return false;
       try {
         await persistManifest(state);
       } catch (error) {
@@ -496,6 +516,7 @@ export function createMiniGameIDBFS(options = {}) {
       accessDirty: false,
       accessFlushTimer: null,
       accessGeneration: 0,
+      deleted: false,
     };
     await readManifest(state);
     await withLock(state, async () => {
@@ -760,12 +781,18 @@ export function createMiniGameIDBFS(options = {}) {
           const key = String(name);
           const state = await getState(key);
           await withLock(state, async () => {
+            if (state.accessFlushTimer !== null) {
+              clearTimeout(state.accessFlushTimer);
+              state.accessFlushTimer = null;
+            }
+            state.accessDirty = false;
             try {
               await fsCall("rmdir", { dirPath: state.directory, recursive: true });
             } catch (error) {
               if (!isMissingError(error)) throw error;
             }
             state.entries.clear();
+            state.deleted = true;
           });
           databasePromises.delete(key);
           resolvedStates.delete(key);
@@ -864,10 +891,10 @@ export function createMiniGameIDBFS(options = {}) {
       );
       if (Number.isFinite(configured) && configured >= 0) cacheMaxBytes = Math.floor(configured);
       if (nextConfiguration.cacheWarningPercent !== undefined) {
-        cacheWarning = clamp(Number(nextConfiguration.cacheWarningPercent), 0, 1);
+        cacheWarning = normalizedPercent(nextConfiguration.cacheWarningPercent, cacheWarning);
       }
       if (nextConfiguration.cacheTargetPercent !== undefined) {
-        cacheTarget = clamp(Number(nextConfiguration.cacheTargetPercent), 0, cacheWarning);
+        cacheTarget = normalizedPercent(nextConfiguration.cacheTargetPercent, cacheTarget, cacheWarning);
       } else if (cacheTarget > cacheWarning) {
         cacheTarget = cacheWarning;
       }

@@ -93,6 +93,35 @@ async function testBridgeInfoUsesTheSelectedDouyinProvider() {
   ]);
 }
 
+async function testIDBFSCacheStatsBridge() {
+  const stats = {
+    totalBytes: 4096,
+    activeBytes: 1024,
+    unusedBytes: 3072,
+    capacityBytes: 8192,
+    usagePercent: 0.5,
+  };
+  globalThis.__godotMinigameIDBFS = {
+    getCacheStatsSync() {
+      return stats;
+    },
+  };
+  try {
+    const { GodotSDK } = await loadSdkWithApi({});
+    const sdk = new GodotSDK();
+    assert.deepEqual(JSON.parse(sdk.getIDBFSCacheStatsSync()), stats);
+
+    globalThis.__godotMinigameIDBFS = {
+      getCacheStatsSync() {
+        throw new Error("storage unavailable");
+      },
+    };
+    assert.equal(sdk.getIDBFSCacheStatsSync(), "");
+  } finally {
+    delete globalThis.__godotMinigameIDBFS;
+  }
+}
+
 async function testCallApiUsesSuccessCallback() {
   const calls = [];
   const { GodotSDK } = await loadSdkWithApi({
@@ -4452,6 +4481,7 @@ async function testScreenWrappersReportUnsupportedMethods() {
 }
 
 await testBridgeInfoUsesTheSelectedDouyinProvider();
+await testIDBFSCacheStatsBridge();
 await testCallApiUsesSuccessCallback();
 await testCallApiCompletionModes();
 await testHttpRequestsCompleteIndependently();
