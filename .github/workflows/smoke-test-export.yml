@@ -422,6 +422,8 @@ jobs:
           fi
 
       - name: Validate engine artifacts
+        env:
+          EXPECTED_GODOT_VERSION: ${{ matrix.godotVersion }}
         run: |
           set -euo pipefail
           brotli --decompress --force --output=/tmp/godot.wasm /tmp/export_out/engine/godot.wasm.br
@@ -429,8 +431,15 @@ jobs:
           test "$(xxd -p -l 4 /tmp/godot.wasm)" = "0061736d"
           test "$(xxd -p -l 4 /tmp/godot.side.wasm)" = "0061736d"
           # WABT disables threads and exception handling by default.
-          wasm-validate --disable-simd /tmp/godot.wasm
-          wasm-validate --disable-simd /tmp/godot.side.wasm
+          validate_flags=(--disable-simd)
+          major="${EXPECTED_GODOT_VERSION%%.*}"
+          minor="${EXPECTED_GODOT_VERSION#*.}"
+          minor="${minor%%.*}"
+          if (( major > 4 || (major == 4 && minor >= 8) )); then
+            validate_flags+=(--enable-exception-handling)
+          fi
+          wasm-validate "${validate_flags[@]}" /tmp/godot.wasm
+          wasm-validate "${validate_flags[@]}" /tmp/godot.side.wasm
           cmp /tmp/export_out/engine/godot.wasm.br <(unzip -p /tmp/godot-minigame-template.zip godot.wasm.br)
           cmp /tmp/export_out/engine/godot.side.wasm.br <(unzip -p /tmp/godot-minigame-template.zip godot.side.wasm.br)
           node -e 'new WebAssembly.Module(require("node:fs").readFileSync("/tmp/export_out/engine/godot.dlink.callbacks.wasm"))'

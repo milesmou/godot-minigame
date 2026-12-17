@@ -150,7 +150,7 @@ for (const requiredFlag of [
 }
 assert.ok(!buildWorkflow.includes("use_exceptions=yes"), "unsupported pseudo-profile flags must not return");
 assert.ok(
-  verifier.includes("wasm-validate --disable-simd"),
+  verifier.includes("VALIDATE_FLAGS=(--disable-simd)"),
   "the shared template verifier must reject SIMD",
 );
 assert.ok(
@@ -207,6 +207,8 @@ for (const requiredDlinkContract of [
   '"bundleFormat": "version_txt_4files"',
   '"-fwasm-exceptions"',
   '"SCsub"',
+  'def wasm_opt_flags',
+  '"--disable-exception-handling"',
   '"godot.side.wasm.br"',
   '"godot.side.wasm"',
 ]) {
@@ -219,6 +221,10 @@ assert.ok(
   buildWorkflow.includes('"-fwasm-exceptions"')
   && templateBuildScript.includes('"-fwasm-exceptions"'),
   "dlink builds with Wasm exceptions must keep upstream wasm longjmp",
+);
+assert.ok(
+  verifier.includes("--enable-exception-handling"),
+  "the shared verifier must enable Wasm exceptions for Godot 4.8 dlink artifacts",
 );
 for (const requiredPackagerContract of [
   "dylink.0",
@@ -276,7 +282,11 @@ assert.ok(smokeWorkflow.includes("js/libs/godot.js"));
 assert.ok(!smokeWorkflow.includes("engine/godot.js"));
 assert.ok(smokeWorkflow.includes("test/*.test.mjs"), "CI must execute every JavaScript test file");
 assert.ok(smokeWorkflow.includes("test/*_test.gd"), "CI must execute every GDScript test file");
-assert.ok(smokeWorkflow.includes("wasm-validate --disable-simd"));
+assert.ok(smokeWorkflow.includes("validate_flags=(--disable-simd)"));
+assert.ok(
+  smokeWorkflow.includes("--enable-exception-handling"),
+  "the smoke matrix must enable Wasm exceptions for Godot 4.8 dlink artifacts",
+);
 assert.ok(smokeWorkflow.includes("engine/godot.side.wasm.br"));
 assert.ok(smokeWorkflow.includes("engine/godot.dlink.callbacks.wasm"));
 assert.ok(smokeWorkflow.includes("EXPECTED_DYNAMIC_LINKING"));

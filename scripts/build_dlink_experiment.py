@@ -42,8 +42,13 @@ def main():
         for name in ["godot.js", "godot.wasm", "godot.side.wasm"]:
             (stage / name).write_bytes(z.read(name))
     wasm_opt = sdk / "upstream/bin" / ("wasm-opt.exe" if os.name == "nt" else "wasm-opt")
+    optimize_flags = release.wasm_opt_flags(version)
     for name in ["godot.wasm", "godot.side.wasm"]:
-        subprocess.run([str(wasm_opt), str(stage / name), *release.WASM_OPT_FLAGS], env=env, check=True)
+        subprocess.run(
+            [str(wasm_opt), str(stage / name), *optimize_flags],
+            env=env,
+            check=True,
+        )
     subprocess.run(["node", "--check", str(stage / "godot.js")], check=True)
     subprocess.run(["node", "-e", """
 const fs = require('fs'), z = require('zlib');

@@ -90,9 +90,17 @@ if [ "$(xxd -p -l 4 "${TEMP_DIR}/godot.side.wasm")" != "0061736d" ]; then
     exit 1
 fi
 # WABT disables threads and exception handling by default. Explicitly disable
-# SIMD so the complete mini-game feature contract is enforced.
-wasm-validate --disable-simd "${TEMP_DIR}/godot.wasm"
-wasm-validate --disable-simd "${TEMP_DIR}/godot.side.wasm"
+# SIMD so the complete mini-game feature contract is enforced. Godot 4.8+
+# dlink builds require Wasm exceptions, which the validator must opt into.
+VALIDATE_FLAGS=(--disable-simd)
+VERSION_MAJOR="${FILE_VERSION%%.*}"
+VERSION_MINOR="${FILE_VERSION#*.}"
+VERSION_MINOR="${VERSION_MINOR%%.*}"
+if (( VERSION_MAJOR > 4 || (VERSION_MAJOR == 4 && VERSION_MINOR >= 8) )); then
+    VALIDATE_FLAGS+=(--enable-exception-handling)
+fi
+wasm-validate "${VALIDATE_FLAGS[@]}" "${TEMP_DIR}/godot.wasm"
+wasm-validate "${VALIDATE_FLAGS[@]}" "${TEMP_DIR}/godot.side.wasm"
 
 node "${SCRIPT_DIR}/verify_wasm_bridge.cjs" \
     "${TEMP_DIR}/godot.wasm" \

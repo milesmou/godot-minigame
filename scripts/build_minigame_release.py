@@ -22,7 +22,6 @@ WASM_OPT_FLAGS = [
     "--disable-simd",
     "--disable-relaxed-simd",
     "--disable-threads",
-    "--disable-exception-handling",
 ]
 
 
@@ -48,6 +47,14 @@ def scons_build_flags(profile: dict) -> list[str]:
     return flags
 
 
+def wasm_opt_flags(version: str) -> list[str]:
+    flags = list(WASM_OPT_FLAGS)
+    major, minor = (int(part) for part in version.split(".")[:2])
+    if (major, minor) < (4, 8):
+        flags.append("--disable-exception-handling")
+    return flags
+
+
 def asset_filename(version: str, sdk: str = "") -> str:
     tag = godot_tag(version)
     return f"godot_minigame_template_{tag}_full_release.zip"
@@ -67,7 +74,7 @@ def build_params_hash(profile: dict, version: str) -> str:
         "bridgeAbi": 1,
         "bundleFormat": "version_txt_4files",
         "sconsFlags": scons_build_flags(profile),
-        "wasmOptFlags": WASM_OPT_FLAGS,
+        "wasmOptFlags": wasm_opt_flags(version),
         "packScriptSha256": sha256_file(PACK_SCRIPT),
         "asset": asset_filename(version, sdk),
     }
@@ -256,9 +263,10 @@ def cmd_build(args: argparse.Namespace) -> None:
                 (stage / member).write_bytes(zf.read(member))
 
         wasm_opt = upstream_bin / ("wasm-opt.exe" if os.name == "nt" else "wasm-opt")
+        optimize_flags = wasm_opt_flags(version)
         for member in ("godot.wasm", "godot.side.wasm"):
             subprocess.run(
-                [str(wasm_opt), str(stage / member), *WASM_OPT_FLAGS],
+                [str(wasm_opt), str(stage / member), *optimize_flags],
                 env=env,
                 check=True,
             )

@@ -104,7 +104,9 @@ The bundle SHA-256 covers the concatenated `godot.js`, `godot.wasm.br`, and
 to revision 5; `scripts/build_minigame_release.py` computes the same hash and
 records `bundleFormat: version_txt_4files` in its build manifest. Three-file
 static bundles remain supported by the importer, but new GitHub full templates
-are dlink-enabled.
+are dlink-enabled. Godot 4.8 enables Wasm exceptions in its dlink build, so
+those modules keep exception handling enabled; older builds continue to disable
+Wasm exceptions and use Emscripten longjmp.
 
 When the engine template changes, also validate the original artifact produced
 locally or by **Build Mini-Game WASM Template**:
