@@ -133,6 +133,7 @@ fi
 source "${EMSDK_DIR}/emsdk_env.sh" >/dev/null
 
 DETECT_PY="${SOURCE_DIR}/platform/web/detect.py"
+WEB_SCSUB="${SOURCE_DIR}/platform/web/SCsub"
 DETECT_BACKUP=""
 PACKAGE_DIR=""
 cleanup() {
@@ -150,7 +151,13 @@ trap cleanup EXIT
 
 DETECT_BACKUP="$(mktemp "${BUILD_ROOT}/detect.py.XXXXXX")"
 cp "$DETECT_PY" "$DETECT_BACKUP"
-if grep -q "SUPPORT_LONGJMP='emscripten'" "$DETECT_PY"; then
+if grep -Fq -- "-fwasm-exceptions" "$WEB_SCSUB"; then
+    if ! grep -q "SUPPORT_LONGJMP='wasm'" "$DETECT_PY"; then
+        echo "Godot dlink Wasm exceptions require the upstream wasm longjmp mode" >&2
+        exit 1
+    fi
+    EXPECTED_SOURCE_CHANGE=""
+elif grep -q "SUPPORT_LONGJMP='emscripten'" "$DETECT_PY"; then
     EXPECTED_SOURCE_CHANGE=""
 elif grep -q "SUPPORT_LONGJMP='wasm'" "$DETECT_PY"; then
     PATCHED_DETECT="$(mktemp "${BUILD_ROOT}/detect-patched.py.XXXXXX")"
@@ -162,9 +169,10 @@ else
     echo "Godot source has an unknown SUPPORT_LONGJMP configuration" >&2
     exit 1
 fi
-if ! grep -q "SUPPORT_LONGJMP='emscripten'" "$DETECT_PY"; then
-    echo "Unable to enforce Emscripten longjmp mode" >&2
-    exit 1
+if grep -Fq -- "-fwasm-exceptions" "$WEB_SCSUB"; then
+    grep -q "SUPPORT_LONGJMP='wasm'" "$DETECT_PY"
+else
+    grep -q "SUPPORT_LONGJMP='emscripten'" "$DETECT_PY"
 fi
 CHANGED_FILES="$(git -C "$SOURCE_DIR" diff -w --name-only)"
 if [ "$CHANGED_FILES" != "$EXPECTED_SOURCE_CHANGE" ]; then

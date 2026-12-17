@@ -167,7 +167,15 @@ def cmd_matrix(args: argparse.Namespace) -> None:
 
 def patch_longjmp(source_dir: Path) -> None:
     detect = source_dir / "platform" / "web" / "detect.py"
+    scsub = source_dir / "platform" / "web" / "SCsub"
     text = detect.read_text(encoding="utf-8")
+    # Godot 4.8's dlink build enables Wasm exceptions, which cannot be
+    # combined with Emscripten's longjmp mode. Older dlink builds can still
+    # use the mini-game runtime's Emscripten longjmp path.
+    if "-fwasm-exceptions" in scsub.read_text(encoding="utf-8"):
+        if "SUPPORT_LONGJMP='wasm'" not in text:
+            raise RuntimeError(f"Unexpected Web longjmp config with Wasm exceptions in {detect}")
+        return
     if "SUPPORT_LONGJMP='wasm'" in text:
         detect.write_text(
             text.replace("SUPPORT_LONGJMP='wasm'", "SUPPORT_LONGJMP='emscripten'"),

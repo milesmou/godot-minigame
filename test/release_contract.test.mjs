@@ -205,6 +205,8 @@ for (const requiredDlinkContract of [
   'REVISION = 5',
   '"dlink_enabled=yes"',
   '"bundleFormat": "version_txt_4files"',
+  '"-fwasm-exceptions"',
+  '"SCsub"',
   '"godot.side.wasm.br"',
   '"godot.side.wasm"',
 ]) {
@@ -213,6 +215,11 @@ for (const requiredDlinkContract of [
     `release builder must enforce ${requiredDlinkContract}`,
   );
 }
+assert.ok(
+  buildWorkflow.includes('"-fwasm-exceptions"')
+  && templateBuildScript.includes('"-fwasm-exceptions"'),
+  "dlink builds with Wasm exceptions must keep upstream wasm longjmp",
+);
 for (const requiredPackagerContract of [
   "dylink.0",
   "godot.wasm.br",

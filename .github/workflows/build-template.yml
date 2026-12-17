@@ -121,7 +121,11 @@ jobs:
         run: |
           set -euo pipefail
           detect_py=platform/web/detect.py
-          if grep -q "SUPPORT_LONGJMP='emscripten'" "$detect_py"; then
+          web_scsub=platform/web/SCsub
+          if grep -Fq -- "-fwasm-exceptions" "$web_scsub"; then
+            grep -q "SUPPORT_LONGJMP='wasm'" "$detect_py"
+            expected_change=""
+          elif grep -q "SUPPORT_LONGJMP='emscripten'" "$detect_py"; then
             expected_change=""
           elif grep -q "SUPPORT_LONGJMP='wasm'" "$detect_py"; then
             sed -i "s/SUPPORT_LONGJMP='wasm'/SUPPORT_LONGJMP='emscripten'/g" "$detect_py"
@@ -130,7 +134,11 @@ jobs:
             echo "Godot source has an unknown SUPPORT_LONGJMP configuration" >&2
             exit 1
           fi
-          grep -q "SUPPORT_LONGJMP='emscripten'" "$detect_py"
+          if grep -Fq -- "-fwasm-exceptions" "$web_scsub"; then
+            grep -q "SUPPORT_LONGJMP='wasm'" "$detect_py"
+          else
+            grep -q "SUPPORT_LONGJMP='emscripten'" "$detect_py"
+          fi
           changed_files=$(git diff --name-only)
           if [ "$changed_files" != "$expected_change" ]; then
             echo "Unexpected Godot source changes: ${changed_files:-<none>}" >&2
