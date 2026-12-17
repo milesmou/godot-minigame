@@ -5,7 +5,6 @@ const SDK_AUTOLOAD := "MiniGameSDK"
 const SDK_PATH := "res://addons/godot-minigame/runtime/MiniGameSDK.gd"
 const LEGACY_SDK_PATHS: PackedStringArray = [
 	"res://addons/godot-minigame/MiniGameSDK.gd",
-	"res://addons/godot_mini_game/MiniGameSDK.gd",
 ]
 const SDK_AUTOLOAD_SETTING := "autoload/" + SDK_AUTOLOAD
 const TOOL_MENU_DOWNLOAD_DEFAULT := "下载当前版本 Minigame 默认模板"

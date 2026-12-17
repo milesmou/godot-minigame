@@ -30,6 +30,7 @@ func _write(path: String, content: String) -> void:
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(_root)
+	_test_plugin_directories()
 	_test_catalog()
 	_test_matching()
 	_test_rejects_malformed_catalogs()
@@ -41,6 +42,17 @@ func _init() -> void:
 		return
 	print("template_download_test.gd: ok")
 	quit(0)
+
+
+func _test_plugin_directories() -> void:
+	var config := ConfigFile.new()
+	_assert_true(config.load(Exporter.ADDON_ROOT.path_join("plugin.cfg")) == OK, "plugin.cfg should load")
+	var plugin_name := str(config.get_value("plugin", "name", ""))
+	_assert_true(Exporter.ProjectBuildStorage.ROOT == "res://" + plugin_name, "project directory should match plugin name")
+	_assert_true(
+		TemplateDownload.download_path({"asset": "test.zip"}) == OS.get_cache_dir().path_join(plugin_name).path_join("downloads/test.zip"),
+		"download cache directory should match plugin name",
+	)
 
 
 func _test_catalog() -> void:

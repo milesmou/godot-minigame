@@ -132,11 +132,12 @@ export default function QuickStartPage() {
         <Code label="项目目录">{`your_project/
 ├── project.godot
 └── addons/
-    └── godot_mini_game/
+    └── godot-minigame/
         ├── plugin.cfg
-        ├── MiniGameSDK.gd
-        ├── engine/        # 内置的小游戏 WASM 引擎
-        └── templates/     # 微信、抖音、TikTok 运行时模板`}</Code>
+        ├── runtime/MiniGameSDK.gd
+        └── editor/
+            ├── engine/        # 内置的小游戏 WASM 引擎
+            └── templates/     # 微信、抖音、TikTok 运行时模板`}</Code>
       </Section>
 
       <Section id="enable" step="02" title="启用插件">
@@ -187,7 +188,7 @@ export default function QuickStartPage() {
               <tr><td>屏幕方向</td><td>竖屏或横屏，写入 <code>game.json</code> 的 <code>deviceOrientation</code>。不会读取项目设置里的方向，两边请保持一致。</td></tr>
               <tr><td>Web 导出预设</td><td>上一步创建的 Web 预设。</td></tr>
               <tr><td>输出目录</td><td>选择专用目录，例如项目内的 <code>res://build/wechat</code>。也可以用项目外的目录。每次成功导出都会替换目录里的全部旧内容。</td></tr>
-              <tr><td>引擎模板</td><td>选择“兼容模板”自动匹配或下载，也可切到“自定义模板”选择模块并编译。模板和模块配置保存在工程根目录下的 <code>godot_mini_game/</code>。</td></tr>
+              <tr><td>引擎模板</td><td>选择“兼容模板”自动匹配或下载，也可切到“自定义模板”选择模块并编译。模板和模块配置保存在工程根目录下的 <code>godot-minigame/</code>。</td></tr>
               <tr><td>资源导出超时</td><td>导出游戏资源包的时间上限，默认 600 秒。资源很多的项目可以调大。</td></tr>
             </tbody>
           </table>

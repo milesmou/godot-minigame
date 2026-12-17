@@ -136,7 +136,7 @@ The dock scans `export_presets.cfg` and lists every defined preset. Pick the Web
 ### Output directory
 
 The dock saves the platform, App ID or Client Key, orientation, Web preset,
-output directory, template source, and timeout in `godot_mini_game/export_settings.cfg`
+output directory, template source, and timeout in `godot-minigame/export_settings.cfg`
 and restores them when the project opens.
 
 Choose a dedicated output folder, such as `res://build/wechat`, or use a
@@ -182,11 +182,11 @@ does not guess through a crash window.
 
 Choose the template source in the dock's **Engine Template** section.
 
-- **Compatible template** uses a downloaded template from `godot_mini_game/upstream_templates/` or a compatible template bundled with the plugin.
-- **External template** prefers a template imported into `godot_mini_game/external_templates/` and can also use an existing build in `godot_mini_game/templates/`.
+- **Compatible template** uses a downloaded template from `godot-minigame/upstream_templates/` or a compatible template bundled with the plugin.
+- **External template** prefers a template imported into `godot-minigame/external_templates/` and can also use an existing build in `godot-minigame/templates/`.
 
 The plugin saves downloaded and imported templates by Godot version and editor
-commit under the project's `godot_mini_game/` directory, which contains `.gdignore`.
+commit under the project's `godot-minigame/` directory, which contains `.gdignore`.
 
 The exporter never combines files from two sources and never falls back to the
 standard Web template. See [Architecture and versioning](ARCHITECTURE.md) for

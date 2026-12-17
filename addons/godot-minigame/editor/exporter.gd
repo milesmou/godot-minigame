@@ -112,7 +112,7 @@ static func get_template_store_dir() -> String:
 
 
 static func _template_store_root_dir() -> String:
-	return OS.get_config_dir().path_join("godot_mini_game/templates/v1")
+	return OS.get_config_dir().path_join("godot-minigame/templates/v1")
 
 
 static func _template_store_destination(
@@ -165,7 +165,7 @@ static func _versioned_store_candidates(version_root_override: String = "") -> A
 
 
 static func _legacy_template_store_dirs() -> PackedStringArray:
-	var root := OS.get_config_dir().path_join("godot_mini_game/templates")
+	var root := OS.get_config_dir().path_join("godot-minigame/templates")
 	var dirs := PackedStringArray([root.path_join(get_godot_version_key())])
 	var major_minor := root.path_join(get_godot_legacy_version_key())
 	if major_minor != dirs[0]:
@@ -314,7 +314,7 @@ static func _upstream_template_store() -> String:
 
 static func _legacy_compiled_template_store() -> String:
 	var project_id := ProjectSettings.globalize_path("res://").sha256_text()
-	return OS.get_config_dir().path_join("godot_mini_game/compiled").path_join(project_id)
+	return OS.get_config_dir().path_join("godot-minigame/compiled").path_join(project_id)
 
 
 static func _compiled_template_dir(store: String = "") -> String:

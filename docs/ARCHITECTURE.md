@@ -117,7 +117,7 @@ SHA-256。缺 manifest、缺文件、缩写版本、提交不匹配和官方标�
 Imported bundles use a schema-versioned path:
 
 ```text
-{Godot config}/godot_mini_game/templates/
+{Godot config}/godot-minigame/templates/
 └── v1/
     └── 4.6.1.stable/
         └── 14d19694e0c88a3f9e82d899a0400f27a24c176e/

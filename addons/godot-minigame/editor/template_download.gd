@@ -177,7 +177,7 @@ static func release_url(entry: Dictionary) -> String:
 
 
 static func download_path(entry: Dictionary) -> String:
-	return OS.get_cache_dir().path_join("godot_mini_game/downloads").path_join(str(entry.asset))
+	return OS.get_cache_dir().path_join("godot-minigame/downloads").path_join(str(entry.asset))
 
 
 static func verify_sha256(path: String, expected: String) -> bool:

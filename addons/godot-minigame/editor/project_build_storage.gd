@@ -1,7 +1,7 @@
 @tool
 extends RefCounted
 
-const ROOT := "res://godot_mini_game"
+const ROOT := "res://godot-minigame"
 const EXPORT_SETTINGS_PATH := ROOT + "/export_settings.cfg"
 const TEMPLATE_STORE := ROOT + "/templates"
 const UPSTREAM_TEMPLATE_STORE := ROOT + "/upstream_templates"

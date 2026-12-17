@@ -130,7 +130,7 @@ Dock 自动扫描 `export_presets.cfg` 里的所有预设，选择第 3 步创�
 
 ### 输出目录 Output
 
-导出面板会把平台、App ID / Client Key、方向、Web 预设、输出目录、模板来源和超时保存到工程的 `godot_mini_game/export_settings.cfg`，下次打开时自动恢复。
+导出面板会把平台、App ID / Client Key、方向、Web 预设、输出目录、模板来源和超时保存到工程的 `godot-minigame/export_settings.cfg`，下次打开时自动恢复。
 
 请选择专用输出目录，例如项目内的 `res://build/wechat`。也可使用项目外的目录。
 新产物准备完成后，导出器会替换所选目录中的全部旧内容，包括开发者工具保存的配置。
@@ -168,10 +168,10 @@ backup，并拒绝继续发布。此时先关闭 Godot 与平台工具，完整�
 
 在 Dock 的 **引擎模板** 栏选择导出时使用的模板来源：
 
-- **兼容模板**使用 `godot_mini_game/upstream_templates/` 中已下载的模板，或插件内置的兼容模板。
-- **外部模板**优先使用 `godot_mini_game/external_templates/` 中导入的模板，也兼容 `godot_mini_game/templates/` 中已有的编译模板。
+- **兼容模板**使用 `godot-minigame/upstream_templates/` 中已下载的模板，或插件内置的兼容模板。
+- **外部模板**优先使用 `godot-minigame/external_templates/` 中导入的模板，也兼容 `godot-minigame/templates/` 中已有的编译模板。
 
-下载和导入的模板按 Godot 版本和编辑器提交保存到工程根目录下的 `godot_mini_game/`，该目录有 `.gdignore`。
+下载和导入的模板按 Godot 版本和编辑器提交保存到工程根目录下的 `godot-minigame/`，该目录有 `.gdignore`。
 
 导出器不会混用两个来源里的文件，也不会回退到官方标准 Web 模板。完整兼容契约见
 [架构与多版本策略](ARCHITECTURE.md)。

@@ -23,7 +23,7 @@ Thumbs.db
 /build_wasm/
 
 # Project-local mini-game export settings and engine templates
-/godot_mini_game/
+/godot-minigame/
 
 # Bundled engine binary (tracked via Git LFS or manual commit)
 # Uncomment if you want to exclude from regular git:
