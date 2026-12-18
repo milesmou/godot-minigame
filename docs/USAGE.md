@@ -217,9 +217,10 @@ The Godot 4.6.3 r1 and 4.7.2 r1 release templates were built with
 MiniGameSDK needs to call platform APIs: exports with them log a red warning
 and `MiniGameSDK.is_mini_game` stays `false`. Plugin v0.3.2 pins the repaired
 r2 templates; click **Download** in the dock again to replace an imported r1.
-Current full-module release templates are revision 6 and built with
-`dlink_enabled=yes`; they contain `godot.side.wasm.br` in addition to
-`godot.js`, `godot.wasm.br`, and `template.json`.
+Current full-module release templates are revision 7 and follow the static
+Minigame configuration (`dlink_enabled=no`). They contain `godot.js`,
+`godot.wasm.br`, and `template.json`; legacy dlink bundles remain importable,
+but official full templates no longer ship `godot.side.wasm.br`.
 
 ### Select an external template
 
@@ -1805,7 +1806,7 @@ and passes the generated platform smoke matrix. TikTok
 additionally remains behind the required `ttmg` and real-device release gates.
 
 ```bash
-# Default: Godot 4.6.1-stable + Emscripten 4.0.3, revision 6
+# Default: Godot 4.6.1-stable + Emscripten 4.0.3, revision 7
 ./scripts/build_wasm_template.sh
 
 # Specific Godot version
@@ -1822,9 +1823,9 @@ Steps the script performs:
 
 1. Clones the exact Godot tag and verifies the cached source tree's tag and working tree.
 2. Installs and activates the exact emsdk release using `build_wasm/emsdk` or the cache selected with `GODOT_MINIGAME_BUILD_DIR`.
-3. Uses Emscripten longjmp mode for older engines, while Godot 4.8 dlink builds keep upstream wasm longjmp because Godot enables `-fwasm-exceptions`. Builds the Web release template with `wasm_simd=no`, `threads=no`, `dlink_enabled=yes`, `javascript_eval=yes`, `use_closure_compiler=yes`, and the WebRTC/XR modules disabled. `javascript_eval=yes` supplies JavaScriptBridge. TikTok export stubs `_godot_js_eval` and keeps the bridge interface. Temporary source patches are restored on exit.
-4. Takes `godot.js`, `godot.wasm`, and `godot.side.wasm` from the web template archive Godot packages itself (since 4.6 `bin/` also holds the raw Emscripten module and other JS files that cannot be shipped directly), then runs `scripts/package_minigame.cjs` to record both `dylink.0` headers in `godot.js` and produce `godot.wasm.br` and `godot.side.wasm.br`.
-5. Validates JavaScript syntax, the Engine and JavaScriptBridge wrappers, the required JavaScriptBridge WASM imports across the main and side modules, Brotli/WASM structure, disabled SIMD/threads, provenance, and the four-file bundle hash with the shared verifier. Godot 4.8 dlink modules retain Wasm exceptions.
+3. Temporarily changes `SUPPORT_LONGJMP='wasm'` to `'emscripten'` in `platform/web/detect.py`, then builds the Web release template with `optimize=size_extra`, `lto=full`, `wasm_simd=no`, `threads=no`, `dlink_enabled=no`, `javascript_eval=yes`, and the WebRTC/XR modules disabled. `javascript_eval=yes` supplies JavaScriptBridge. TikTok export stubs `_godot_js_eval` and keeps the bridge interface. Temporary source patches are restored on exit.
+4. Takes `godot.js` and `godot.wasm` from the web template archive Godot packages itself (since 4.6 `bin/` also holds the raw Emscripten module and other JS files that cannot be shipped directly), then runs `scripts/package_minigame.cjs --static` to produce `godot.wasm.br` and verify that the WASM has no `dylink.0` dynamic-link section.
+5. Validates JavaScript syntax, the Engine and JavaScriptBridge wrappers, JavaScriptBridge imports, Brotli/WASM structure, disabled SIMD/threads/exceptions, provenance, and the three-file bundle hash with the shared verifier.
 6. Produces `build_wasm/output/{tag}/emsdk-{version}/2d_full/release/abi-{abi}/r{revision}/godot_minigame_template_{tag}_emsdk-{version}_2d-full_release_abi-{abi}_r{revision}.zip`.
 7. Back in the editor, select **External template** in the dock and pick that ZIP.
 

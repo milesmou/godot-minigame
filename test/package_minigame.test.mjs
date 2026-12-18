@@ -179,6 +179,16 @@ try {
     assert.deepEqual(brotliDecompressSync(fs.readFileSync(path.join(staticStage, "godot.wasm.br"))), Buffer.from(wasm));
     assert.ok(!fs.existsSync(path.join(staticStage, "godot.side.wasm.br")));
     assert.ok(!fs.readFileSync(path.join(staticStage, "godot.js"), "utf8").includes("__godotDlink"));
+    fs.writeFileSync(path.join(staticStage, "godot.js"), [
+      'var GodotJSWrapper = { "copyToFS": function () {} };',
+      "var wasmImports={a:_godot_js_wrapper_interface_get,b:_godot_js_wrapper_create_cb};",
+      " ".repeat(3 * 1024 * 1024 + 1),
+    ].join("\n"));
+    runPackager(staticStage, "--static");
+    assert.ok(
+      fs.readFileSync(path.join(staticStage, "godot.js"), "utf8").includes("GodotJSWrapper"),
+      "static templates must not require the dlink Closure size gate",
+    );
   } finally {
     fs.rmSync(staticStage, { recursive: true, force: true });
   }

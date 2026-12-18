@@ -199,8 +199,9 @@ Godot 4.6.3 r1 和 4.7.2 r1 的发行模板使用 `javascript_eval=no` 构建，
 MiniGameSDK 调用平台 API 所需的 JavaScriptBridge 接口：用它们导出时日志会给出红色警告，
 `MiniGameSDK.is_mini_game` 始终为 `false`。插件 v0.3.2 固定了修复后的 r2 模板，
 已导入 r1 的项目请在导出面板里重新点一次 **下载** 替换。
-当前 full 发行模板为 revision 6，开启 `dlink_enabled=yes`，ZIP 除
-`godot.js`、`godot.wasm.br`、`template.json` 外还包含 `godot.side.wasm.br`。
+当前 full 发行模板为 revision 7，按静态 Minigame 配置构建（`dlink_enabled=no`），
+ZIP 包含 `godot.js`、`godot.wasm.br` 与 `template.json`。旧版 dlink 模板仍可由
+导入器兼容读取，但官方 full 模板不再包含 `godot.side.wasm.br`。
 
 ### 选择外部模板
 
@@ -1750,7 +1751,7 @@ Native 导出会禁用 JavaScript eval。TikTok 也可通过
 TikTok 还要通过必需的 `ttmg` 与真机发布门禁。
 
 ```bash
-# 默认 Godot 4.6.1-stable + Emscripten 4.0.3，修订版 r5
+# 默认 Godot 4.6.1-stable + Emscripten 4.0.3，修订版 r7
 ./scripts/build_wasm_template.sh
 
 # 指定 Godot 版本
@@ -1767,9 +1768,9 @@ TikTok 还要通过必需的 `ttmg` 与真机发布门禁。
 
 1. 克隆精确 Godot tag，确认缓存源码的 tag 和工作区状态。
 2. 安装并激活精确的 emsdk 版本，脚本默认使用 `build_wasm/emsdk` 缓存，也可通过 `GODOT_MINIGAME_BUILD_DIR` 指定。
-3. 旧版引擎临时改用 Emscripten longjmp 模式；Godot 4.8 的 dlink 构建会启用 `-fwasm-exceptions`，因此保留上游 wasm longjmp。随后用 `wasm_simd=no`、`threads=no`、`dlink_enabled=yes`、`javascript_eval=yes`、`use_closure_compiler=yes` 及关闭 WebRTC/XR 模块等参数编译 Web release 模板。`javascript_eval=yes` 提供 JavaScriptBridge 接口。TikTok 导出时用禁用版桩函数替换 `_godot_js_eval`，同时保留桥接接口。退出时自动恢复临时源码补丁。
-4. 从 Godot 自己打包的 Web 模板压缩包中取出 `godot.js`、`godot.wasm` 与 `godot.side.wasm`（4.6 起 `bin/` 里还有原始 Emscripten 模块等多个 JS 文件，它们不能直接使用），再用 `scripts/package_minigame.cjs` 在 `godot.js` 中登记两个模块的 `dylink.0` 头并生成 `godot.wasm.br` 与 `godot.side.wasm.br`。
-5. 使用共享校验器检查 JavaScript 语法、Engine 和 JavaScriptBridge 包装层、主模块与 side 模块必需的 JavaScriptBridge 导入、Brotli/WASM 结构、SIMD/线程禁用状态、来源身份与四文件模板束哈希；Godot 4.8 dlink 模块保留 Wasm 异常。
+3. 临时把 `platform/web/detect.py` 的 `SUPPORT_LONGJMP='wasm'` 改为 `'emscripten'`；随后用 `optimize=size_extra`、`lto=full`、`wasm_simd=no`、`threads=no`、`dlink_enabled=no`、`javascript_eval=yes` 及关闭 WebRTC/XR 模块等参数编译 Web release 模板。`javascript_eval=yes` 提供 JavaScriptBridge 接口。TikTok 导出时用禁用版桩函数替换 `_godot_js_eval`，同时保留桥接接口。退出时自动恢复临时源码补丁。
+4. 从 Godot 自己打包的 Web 模板压缩包中取出 `godot.js` 与 `godot.wasm`（4.6 起 `bin/` 里还有原始 Emscripten 模块等多个 JS 文件，它们不能直接使用），再用 `scripts/package_minigame.cjs --static` 生成 `godot.wasm.br`，并确认 WASM 不含 `dylink.0` 动态链接段。
+5. 使用共享校验器检查 JavaScript 语法、Engine 和 JavaScriptBridge 包装层、JavaScriptBridge 导入、Brotli/WASM 结构、SIMD/线程/异常禁用状态、来源身份与三文件模板束哈希。
 6. 产物位于 `build_wasm/output/{tag}/emsdk-{version}/2d_full/release/abi-{abi}/r{revision}/godot_minigame_template_{tag}_emsdk-{version}_2d-full_release_abi-{abi}_r{revision}.zip`。
 7. 回到编辑器，在 Dock 的 **引擎模板** 下拉菜单选择 **外部模板**，再选择该 ZIP。
 

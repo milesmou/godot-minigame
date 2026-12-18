@@ -147,16 +147,23 @@ const templateReleaseScript = read("scripts/build_minigame_release.py");
 const templateReleaseWorkflow = read(".github/workflows/release-templates.yml");
 const packageMinigameScript = read("scripts/package_minigame.cjs");
 for (const requiredFlag of [
+  "optimize=size_extra",
+  "lto=full",
   "wasm_simd=no",
   "threads=no",
-  "dlink_enabled=yes",
-  "use_closure_compiler=yes",
+  "dlink_enabled=no",
+  "javascript_eval=yes",
 ]) {
   assert.ok(buildWorkflow.includes(requiredFlag), `template build must include ${requiredFlag}`);
+  assert.ok(templateBuildScript.includes(requiredFlag), `local template build must include ${requiredFlag}`);
 }
 assert.ok(
-  templateBuildScript.includes("use_closure_compiler=yes"),
-  "the local and reusable template builder must enable Closure for dlink builds",
+  !buildWorkflow.includes("dlink_enabled=yes") && !templateBuildScript.includes("dlink_enabled=yes"),
+  "official template builds must keep dynamic linking disabled",
+);
+assert.ok(
+  !buildWorkflow.includes("use_closure_compiler") && !templateBuildScript.includes("use_closure_compiler"),
+  "static template builds must not depend on the dlink Closure workaround",
 );
 assert.ok(!buildWorkflow.includes("use_exceptions=yes"), "unsupported pseudo-profile flags must not return");
 assert.ok(
@@ -184,36 +191,35 @@ assert.ok(buildWorkflow.includes("git ls-remote --tags origin"));
 assert.ok(buildWorkflow.includes("touch -t 198001010000"));
 assert.ok(buildWorkflow.includes("pip install scons==4.9.1"));
 assert.ok(!buildWorkflow.includes("head -1"), "CI must reject ambiguous stale build artifacts");
-for (const requiredDlinkFile of [
+for (const requiredStaticFile of [
   "godot.js",
   "godot.wasm.br",
-  "godot.side.wasm.br",
   "template.json",
 ]) {
   assert.ok(
-    buildWorkflow.includes(requiredDlinkFile),
-    `built template bundle must include ${requiredDlinkFile}`,
+    buildWorkflow.includes(requiredStaticFile),
+    `built template bundle must include ${requiredStaticFile}`,
   );
   assert.ok(
-    verifier.includes(requiredDlinkFile),
-    `shared template verifier must require ${requiredDlinkFile}`,
+    verifier.includes(requiredStaticFile),
+    `shared template verifier must support ${requiredStaticFile}`,
   );
 }
 assert.ok(
-  buildWorkflow.includes("godot.side.wasm"),
-  "CI must extract the dynamic-link side module from Godot's web template",
+  !buildWorkflow.includes("godot.side.wasm"),
+  "CI must not extract or ship a dynamic-link side module for official templates",
 );
 assert.ok(
-  buildWorkflow.includes("scripts/package_minigame.cjs"),
-  "CI template builds must use the shared dlink packager",
+  buildWorkflow.includes("scripts/package_minigame.cjs template-package --static"),
+  "CI template builds must use the shared static packager",
 );
 assert.ok(
   !buildWorkflow.includes("version.txt") && !buildWorkflow.includes("GODOT_COPYRIGHT.txt"),
-  "the four-file dlink bundle carries identity in template.json only",
+  "the three-file static bundle carries identity in template.json only",
 );
 const spineWorkflow = read(".github/workflows/build-spine.yml");
 assert.ok(!templateReleaseScript.includes('args.version != "4.7.2.stable"'));
-assert.ok(templateReleaseScript.includes("patch_longjmp(source_dir, dlink=not args.spine)"));
+assert.ok(templateReleaseScript.includes("patch_longjmp(source_dir)"));
 assert.ok(
   templateReleaseWorkflow.includes("force_rebuild:"),
   "template release workflow must expose a full-rebuild switch",
@@ -230,33 +236,36 @@ assert.ok(spineWorkflow.includes('default: "4.8.stable"'));
 assert.ok(spineWorkflow.includes('matrix --versions "$GODOT_VERSION"'));
 assert.ok(spineWorkflow.includes('build --version "$GODOT_VERSION"'));
 assert.ok(spineWorkflow.includes('emsdk install "$sdk"'));
-for (const requiredDlinkContract of [
-  'REVISION = 6',
-  '"dlink_enabled=yes"',
-  '"use_closure_compiler=yes"',
+for (const requiredStaticContract of [
+  'REVISION = 7',
+  '"optimize=size_extra"',
+  '"lto=full"',
+  '"dlink_enabled=no"',
   '"bundleFormat": "template_json_v1"',
-  '"-fwasm-exceptions"',
-  '"SCsub"',
-  'def wasm_opt_flags',
+  'def patch_longjmp',
   '"--disable-exception-handling"',
-  '"dlink_enabled=no" if spine else "dlink_enabled=yes"',
-  'pack_cmd.append("--static")',
-  '("godot.wasm",) if spine else ("godot.wasm", "godot.side.wasm")',
+  'wasm_files = ("godot.wasm",)',
+  '["node", str(PACK_SCRIPT), str(stage), "--static"]',
+  'spine_version if args.spine else "static"',
   'name + ".br" for name in wasm_files',
 ]) {
   assert.ok(
-    templateReleaseScript.includes(requiredDlinkContract),
-    `release builder must enforce ${requiredDlinkContract}`,
+    templateReleaseScript.includes(requiredStaticContract),
+    `release builder must enforce ${requiredStaticContract}`,
   );
 }
 assert.ok(
-  buildWorkflow.includes('"-fwasm-exceptions"')
-  && templateBuildScript.includes('"-fwasm-exceptions"'),
-  "dlink builds with Wasm exceptions must keep upstream wasm longjmp",
+  !templateReleaseScript.includes("use_closure_compiler=yes")
+  && !templateReleaseScript.includes("godot.side.wasm"),
+  "official release builds must not enable Closure or produce a dlink side module",
 );
 assert.ok(
-  verifier.includes("--enable-exception-handling"),
-  "the shared verifier must enable Wasm exceptions for Godot 4.8 dlink artifacts",
+  !buildWorkflow.includes("-fwasm-exceptions") && !templateBuildScript.includes("-fwasm-exceptions"),
+  "static builds must always enforce Emscripten longjmp instead of preserving dlink Wasm exceptions",
+);
+assert.ok(
+  verifier.includes('if [ "$DLINK" = true ]') && verifier.includes("--enable-exception-handling"),
+  "the shared verifier may keep optional dlink compatibility without affecting static bundles",
 );
 for (const requiredPackagerContract of [
   "dylink.0",
@@ -305,8 +314,8 @@ assert.ok(
 );
 assert.match(
   buildWorkflow,
-  /template_revision:[\s\S]*?default: "6"/,
-  "CI must default to revision 6 so dlink templates have new immutable tags",
+  /template_revision:[\s\S]*?default: "7"/,
+  "CI must default to revision 7 so the static rebuild gets new immutable tags",
 );
 
 const smokeWorkflow = read(".github/workflows/smoke-test-export.yml");
@@ -316,16 +325,16 @@ assert.ok(smokeWorkflow.includes("test/*.test.mjs"), "CI must execute every Java
 assert.ok(smokeWorkflow.includes("test/*_test.gd"), "CI must execute every GDScript test file");
 assert.ok(smokeWorkflow.includes("validate_flags=(--disable-simd)"));
 assert.ok(
-  smokeWorkflow.includes("--enable-exception-handling"),
-  "the smoke matrix must enable Wasm exceptions for Godot 4.8 dlink artifacts",
+  !smokeWorkflow.includes("--enable-exception-handling"),
+  "the smoke matrix must validate the static template without dlink Wasm exceptions",
 );
-assert.ok(smokeWorkflow.includes("engine/godot.side.wasm.br"));
-assert.ok(smokeWorkflow.includes("engine/godot.dlink.callbacks.wasm"));
-assert.ok(smokeWorkflow.includes("EXPECTED_DYNAMIC_LINKING"));
-assert.ok(smokeWorkflow.includes(".template.dynamic_linking == true"));
+assert.ok(smokeWorkflow.includes('(.required_files | index("engine/godot.side.wasm.br") == null)'));
+assert.ok(smokeWorkflow.includes('(.required_files | index("engine/godot.dlink.callbacks.wasm") == null)'));
+assert.ok(smokeWorkflow.includes('EXPECTED_DYNAMIC_LINKING: "false"'));
+assert.ok(smokeWorkflow.includes(".template.dynamic_linking == false"));
 assert.ok(
-  smokeWorkflow.includes("engine_size=$((main_size + side_size))"),
-  "the dlink size gate must evaluate both compressed modules together",
+  smokeWorkflow.includes('if [ "$main_size" -le 0 ] || [ "$main_size" -lt 1048576 ] || [ "$main_size" -gt 15728640 ]'),
+  "the static size gate must evaluate the single compressed engine module",
 );
 assert.ok(smokeWorkflow.includes("fromJSON(needs.matrix.outputs.export_matrix)"));
 assert.ok(smokeWorkflow.includes(".certified[] as $target"));
@@ -382,10 +391,10 @@ assert.ok(releaseScript.includes("git ls-remote --tags origin"));
 assert.ok(releaseScript.includes(".pluginVersion"), "release script must validate support-matrix.json before tagging");
 
 assert.ok(
-  templateBuildScript.includes('TEMPLATE_REVISION="${TEMPLATE_REVISION:-6}"'),
-  "local builds must default to revision 6 for the dlink templates",
+  templateBuildScript.includes('TEMPLATE_REVISION="${TEMPLATE_REVISION:-7}"'),
+  "local builds must default to revision 7 for the static templates",
 );
-assert.ok(templateBuildScript.includes("Bundle revision (default: 6)"));
+assert.ok(templateBuildScript.includes("Bundle revision (default: 7)"));
 
 const releaseWorkflow = read(".github/workflows/release-plugin.yml");
 assert.ok(releaseWorkflow.includes("GODOT_COPYRIGHT.txt"));
@@ -412,6 +421,7 @@ assert.ok(!templateBuildScript.includes("head -1"), "local builds must reject st
 for (const requiredContract of [
   "template.json",
   "template_manifest.cjs",
+  "godot.wasm.br",
   "godot.side.wasm.br",
   "GodotJSWrapper",
   "WebAssembly.Module.imports",
@@ -420,6 +430,10 @@ for (const requiredContract of [
 ]) {
   assert.ok((verifier + bridgeVerifier).includes(requiredContract), `shared verifier must enforce ${requiredContract}`);
 }
+assert.ok(
+  bridgeVerifier.includes("Static template must not contain a dylink.0 section"),
+  "the shared verifier must reject dynamic-link instructions in a static template",
+);
 
 const identityVerifier = read("test/ci_verify_template_identity.gd");
 for (const requiredIdentity of [

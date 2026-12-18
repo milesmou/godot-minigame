@@ -186,10 +186,6 @@ jobs:
           TEMPLATE_RELEASE_TAG: ${{ matrix.templateReleaseTag }}
           TEMPLATE_ASSET: ${{ matrix.templateAsset }}
           TEMPLATE_SHA256: ${{ matrix.templateSha256 }}
-          TEMPLATE_REVISION: ${{ matrix.templateRevision }}
-          ENGINE_VERSION: ${{ matrix.godotVersion }}
-          ENGINE_COMMIT: ${{ matrix.godotCommit }}
-          SDK_VERSION: ${{ matrix.emscriptenVersion }}
         run: |
           set -euo pipefail
           template_repository="$(jq -er '.repository | select(test("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"))' addons/godot-minigame/editor/certified_templates.json)"
@@ -198,17 +194,6 @@ jobs:
             "https://github.com/${template_repository}/releases/download/${TEMPLATE_RELEASE_TAG}/${TEMPLATE_ASSET}"
           # The plugin's one-click download trusts this pin, so CI checks it too.
           echo "${TEMPLATE_SHA256}  /tmp/godot-minigame-template.zip" | sha256sum -c -
-          # Before r6, build a schema-1 test fixture from pinned engine binaries.
-          # Only a bundle with template.json reaches the plugin.
-          if (( TEMPLATE_REVISION < 6 )); then
-            fixture="$(mktemp -d)"
-            archive=/tmp/godot-minigame-template.zip
-            unzip -q "$archive" godot.js godot.wasm.br godot.side.wasm.br -d "$fixture"
-            node addons/godot-minigame/editor/build_tools/template_manifest.cjs write \
-              "$fixture" "$ENGINE_VERSION" "$ENGINE_COMMIT" "$SDK_VERSION" dlink 6
-            (cd "$fixture" && zip -q -X fixture.zip godot.js godot.wasm.br godot.side.wasm.br template.json)
-            mv "$fixture/fixture.zip" "$archive"
-          fi
           echo "bundle_sha=$(unzip -p /tmp/godot-minigame-template.zip template.json | jq -er '.bundle_sha256')" >> "$GITHUB_OUTPUT"
           cat > /tmp/import_template.gd <<'EOF'
           extends SceneTree
@@ -232,7 +217,7 @@ jobs:
           EXPECTED_REVISION: ${{ matrix.templateRevision }}
           EXPECTED_BRIDGE_ABI: ${{ matrix.bridgeAbi }}
           EXPECTED_TEMPLATE_SCHEMA: ${{ matrix.templateSchema }}
-          EXPECTED_DYNAMIC_LINKING: "true"
+          EXPECTED_DYNAMIC_LINKING: "false"
         run: |
           set -euo pipefail
           godot --headless --log-file /tmp/godot-template-identity.log \
@@ -271,8 +256,6 @@ jobs:
             game.json
             project.config.json
             engine/godot.wasm.br
-            engine/godot.side.wasm.br
-            engine/godot.dlink.callbacks.wasm
             engine/godot.bin
             js/image_loader.js
             js/libs/godot.js
@@ -318,9 +301,10 @@ jobs:
               .template.sha256 == $digest and
               .template.target == $target and
               .template.bridge_abi == $bridge_abi and
-              .template.dynamic_linking == true and
-              (.required_files | index("engine/godot.side.wasm.br") != null) and
-              (.required_files | index("engine/godot.dlink.callbacks.wasm") != null)
+              .template.dynamic_linking == false and
+              (.required_files | index("engine/godot.wasm.br") != null) and
+              (.required_files | index("engine/godot.side.wasm.br") == null) and
+              (.required_files | index("engine/godot.dlink.callbacks.wasm") == null)
             ' /tmp/export_out/.godot-mini-game-export.json >/dev/null
 
       - name: Verify platform contract
@@ -443,27 +427,14 @@ jobs:
         run: |
           set -euo pipefail
           brotli --decompress --force --output=/tmp/godot.wasm /tmp/export_out/engine/godot.wasm.br
-          brotli --decompress --force --output=/tmp/godot.side.wasm /tmp/export_out/engine/godot.side.wasm.br
           test "$(xxd -p -l 4 /tmp/godot.wasm)" = "0061736d"
-          test "$(xxd -p -l 4 /tmp/godot.side.wasm)" = "0061736d"
           # WABT disables threads and exception handling by default.
           validate_flags=(--disable-simd)
-          major="${EXPECTED_GODOT_VERSION%%.*}"
-          minor="${EXPECTED_GODOT_VERSION#*.}"
-          minor="${minor%%.*}"
-          if (( major > 4 || (major == 4 && minor >= 8) )); then
-            validate_flags+=(--enable-exception-handling)
-          fi
           wasm-validate "${validate_flags[@]}" /tmp/godot.wasm
-          wasm-validate "${validate_flags[@]}" /tmp/godot.side.wasm
           cmp /tmp/export_out/engine/godot.wasm.br <(unzip -p /tmp/godot-minigame-template.zip godot.wasm.br)
-          cmp /tmp/export_out/engine/godot.side.wasm.br <(unzip -p /tmp/godot-minigame-template.zip godot.side.wasm.br)
-          node -e 'new WebAssembly.Module(require("node:fs").readFileSync("/tmp/export_out/engine/godot.dlink.callbacks.wasm"))'
           main_size=$(stat -c%s /tmp/export_out/engine/godot.wasm.br)
-          side_size=$(stat -c%s /tmp/export_out/engine/godot.side.wasm.br)
-          engine_size=$((main_size + side_size))
-          if [ "$main_size" -le 0 ] || [ "$side_size" -le 0 ] || [ "$engine_size" -lt 1048576 ] || [ "$engine_size" -gt 15728640 ]; then
-            echo "dlink engine size is outside the supported 1MB..15MB range: main=$main_size side=$side_size total=$engine_size" >&2
+          if [ "$main_size" -le 0 ] || [ "$main_size" -lt 1048576 ] || [ "$main_size" -gt 15728640 ]; then
+            echo "engine size is outside the supported 1MB..15MB range: $main_size" >&2
             exit 1
           fi
 

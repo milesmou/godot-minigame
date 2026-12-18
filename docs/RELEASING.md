@@ -90,27 +90,23 @@ Godot 4.6.3 r1 and 4.7.2 r1 release templates used `javascript_eval=no` and
 lack that interface. Publish the repaired templates under new r2 tags, then
 update their pins and regenerate the catalog.
 
-Full-module release templates are built with `dlink_enabled=yes`. The template
-ZIP therefore contains four files:
+Full-module release templates follow the static Minigame configuration from
+`godot-compile-config`: `optimize=size_extra`, `lto=full`, `wasm_simd=no`,
+`threads=no`, `javascript_eval=yes`, and `dlink_enabled=no`. The build patches
+`platform/web/detect.py` to Emscripten longjmp mode and does not enable Closure.
+The template ZIP contains three files:
 
-- `godot.js` (with the `/* godot-minigame-dlink-meta ... */` block appended by
-  `scripts/package_minigame.cjs`);
-- `godot.wasm.br`;
-- `godot.side.wasm.br`;
+- `godot.js`;
+- `godot.wasm.br` (post-processed with the static `wasm-opt` feature flags);
 - `template.json` (schema 1, including engine, build, third-party modules, artifact and bundle hashes).
 
-Dlink builds also enable `use_closure_compiler=yes`. Godot's unminified dlink
-JavaScript payload exceeds the 4 MB native main-package limits, so publishing is
-gated on the compressed, production-sized Closure output.
-
-The bundle SHA-256 covers the concatenated `godot.js`, `godot.wasm.br`, and
-`godot.side.wasm.br` bytes in that order. Local and CI template builds default
-to revision 6; `scripts/build_minigame_release.py` computes the same hash and
-records `bundleFormat: template_json_v1` in its build manifest. Three-file
-static bundles remain supported by the importer, but new GitHub full templates
-are dlink-enabled. Godot 4.8 enables Wasm exceptions in its dlink build, so
-those modules keep exception handling enabled; older builds continue to disable
-Wasm exceptions and use Emscripten longjmp.
+The bundle SHA-256 covers the concatenated `godot.js` and `godot.wasm.br` bytes
+in that order. Local and CI template builds default to revision 7;
+`scripts/build_minigame_release.py` computes the same hash and records
+`bundleFormat: template_json_v1` in its build manifest. Four-file dlink bundles
+remain supported by the importer and verifier for external templates, but
+official GitHub full templates are static and must not ship
+`godot.side.wasm.br`.
 
 To rebuild every configured full template on GitHub, manually dispatch
 **Release Minigame Templates** with `force_rebuild` enabled. The workflow
@@ -125,10 +121,9 @@ locally or by **Build Mini-Game WASM Template**:
 ./scripts/verify_wasm_template.sh /absolute/path/to/template-bundle.zip
 ```
 
-The verifier accepts a ZIP or directory containing exactly `godot.js`,
-`godot.wasm.br`, `godot.side.wasm.br`, and `template.json`. It decompresses both
-WASM modules, requires `GodotJSWrapper` in `godot.js`, and checks the bridge
-interface and callback function imports across the main and side modules.
+The verifier accepts the static three-file ZIP or a legacy four-file dlink ZIP.
+For static bundles it requires no `dylink.0` section, checks the JavaScriptBridge
+imports in the single WASM module, and validates the compressed bundle hash.
 
 Commit the complete release source, push `main`, and wait for **Smoke Test
 Export** and **Deploy Website to GitHub Pages** to succeed.

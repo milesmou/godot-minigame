@@ -1,12 +1,12 @@
 const { readFileSync } = require("node:fs");
 const wasmBytes = readFileSync(process.argv[2]);
-const sideWasmBytes = readFileSync(process.argv[4]);
-const wasm = new WebAssembly.Module(wasmBytes);
-const sideWasm = new WebAssembly.Module(sideWasmBytes);
 const engine = readFileSync(process.argv[3], "utf8");
+const sideWasmBytes = process.argv[4] ? readFileSync(process.argv[4]) : null;
+const wasm = new WebAssembly.Module(wasmBytes);
+const sideWasm = sideWasmBytes ? new WebAssembly.Module(sideWasmBytes) : null;
 const functionImports = new Set([
     ...WebAssembly.Module.imports(wasm),
-    ...WebAssembly.Module.imports(sideWasm),
+    ...(sideWasm ? WebAssembly.Module.imports(sideWasm) : []),
 ]
     .filter(({ kind }) => kind === "function")
     .map(({ name }) => name));
@@ -15,8 +15,12 @@ if (!engine.includes("Engine.prototype['copyToFS'] = Engine.prototype.copyToFS;"
     || !engine.includes("GodotJSWrapper")) {
     throw new Error("Packaged godot.js must contain the Engine and JavaScriptBridge wrappers.");
 }
-if (!engine.includes("getDylinkMetadata") || !engine.includes("dynamicLibraries")) {
-    throw new Error("Packaged godot.js must contain the Emscripten dynamic-link loader.");
+if (sideWasm) {
+    if (!engine.includes("getDylinkMetadata") || !engine.includes("dynamicLibraries")) {
+        throw new Error("Packaged godot.js must contain the Emscripten dynamic-link loader.");
+    }
+} else if (WebAssembly.Module.customSections(wasm, "dylink.0").length > 0) {
+    throw new Error("Static template must not contain a dylink.0 section");
 }
 
 // Recent Godot releases minify WASM import names. Resolve each through the JS table.
@@ -26,6 +30,8 @@ for (const name of ["godot_js_wrapper_interface_get", "godot_js_wrapper_create_c
         throw new Error(`Missing JavaScriptBridge function import: ${name}`);
     }
 }
+
+if (!sideWasm) process.exit(0);
 
 function readUleb(bytes, start) {
   let value = 0;

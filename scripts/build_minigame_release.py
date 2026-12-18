@@ -17,12 +17,13 @@ ROOT = Path(__file__).resolve().parent.parent
 MINIGAME_CONFIG = ROOT / "scripts" / "minigame_templates.json"
 PACK_SCRIPT = ROOT / "scripts" / "package_minigame.cjs"
 MANIFEST_SCRIPT = ROOT / "addons/godot-minigame/editor/build_tools/template_manifest.cjs"
-REVISION = 6
+REVISION = 7
 WASM_OPT_FLAGS = [
     "--all-features",
     "--disable-simd",
     "--disable-relaxed-simd",
     "--disable-threads",
+    "--disable-exception-handling",
 ]
 
 
@@ -31,7 +32,7 @@ def load_profile() -> dict:
         return json.load(f)["minigame"]
 
 
-def scons_build_flags(profile: dict, *, spine: bool = False) -> list[str]:
+def scons_build_flags(profile: dict) -> list[str]:
     flags = [
         "platform=web",
         "target=template_release",
@@ -40,21 +41,11 @@ def scons_build_flags(profile: dict, *, spine: bool = False) -> list[str]:
         "lto=full",
         "wasm_simd=no",
         "threads=no",
-        "dlink_enabled=no" if spine else "dlink_enabled=yes",
+        "dlink_enabled=no",
         "javascript_eval=yes",
     ]
-    if not spine:
-        flags.append("use_closure_compiler=yes")
     for mod in sorted(profile["disabled"]):
         flags.append(f"module_{mod}_enabled=no")
-    return flags
-
-
-def wasm_opt_flags(version: str) -> list[str]:
-    flags = list(WASM_OPT_FLAGS)
-    major, minor = (int(part) for part in version.split(".")[:2])
-    if (major, minor) < (4, 8):
-        flags.append("--disable-exception-handling")
     return flags
 
 
@@ -77,7 +68,7 @@ def build_params_hash(profile: dict, version: str) -> str:
         "bridgeAbi": 1,
         "bundleFormat": "template_json_v1",
         "sconsFlags": scons_build_flags(profile),
-        "wasmOptFlags": wasm_opt_flags(version),
+        "wasmOptFlags": WASM_OPT_FLAGS,
         "manifestScriptSha256": sha256_file(MANIFEST_SCRIPT),
         "packScriptSha256": sha256_file(PACK_SCRIPT),
         "asset": asset_filename(version, sdk),
@@ -167,17 +158,9 @@ def cmd_matrix(args: argparse.Namespace) -> None:
     print(json.dumps({"include": items}))
 
 
-def patch_longjmp(source_dir: Path, *, dlink: bool) -> None:
+def patch_longjmp(source_dir: Path) -> None:
     detect = source_dir / "platform" / "web" / "detect.py"
-    scsub = source_dir / "platform" / "web" / "SCsub"
     text = detect.read_text(encoding="utf-8")
-    # Godot 4.8's dlink build enables Wasm exceptions, which cannot be
-    # combined with Emscripten's longjmp mode. Static Spine templates do
-    # not enter that SCsub branch and keep Emscripten longjmp.
-    if dlink and "-fwasm-exceptions" in scsub.read_text(encoding="utf-8"):
-        if "SUPPORT_LONGJMP='wasm'" not in text:
-            raise RuntimeError(f"Unexpected Web longjmp config with Wasm exceptions in {detect}")
-        return
     if "SUPPORT_LONGJMP='wasm'" in text:
         detect.write_text(
             text.replace("SUPPORT_LONGJMP='wasm'", "SUPPORT_LONGJMP='emscripten'"),
@@ -232,12 +215,12 @@ def cmd_build(args: argparse.Namespace) -> None:
     with tempfile.TemporaryDirectory(prefix=f"godot-{version}-") as tmp:
         tmp_path = Path(tmp)
         source_dir = download_godot_source(spec["commit"], tmp_path)
-        patch_longjmp(source_dir, dlink=not args.spine)
+        patch_longjmp(source_dir)
 
-        # Spine is linked into the engine. Only the generic release uses a side module.
+        # Both the full and Spine templates are static single-module builds.
         spine = bool(args.spine)
-        wasm_files = ("godot.wasm",) if spine else ("godot.wasm", "godot.side.wasm")
-        scons_cmd = ["scons", f"-j{args.jobs}", *scons_build_flags(profile, spine=spine)]
+        wasm_files = ("godot.wasm",)
+        scons_cmd = ["scons", f"-j{args.jobs}", *scons_build_flags(profile)]
         if args.spine:
             spine_plugin.prepare_module(source_dir, spine_source, spine_version)
             scons_cmd.append("custom_modules=../spine_godot")
@@ -256,24 +239,20 @@ def cmd_build(args: argparse.Namespace) -> None:
                 (stage / member).write_bytes(zf.read(member))
 
         wasm_opt = upstream_bin / ("wasm-opt.exe" if os.name == "nt" else "wasm-opt")
-        optimize_flags = wasm_opt_flags(version)
         for member in wasm_files:
             subprocess.run(
-                [str(wasm_opt), str(stage / member), *optimize_flags],
+                [str(wasm_opt), str(stage / member), *WASM_OPT_FLAGS],
                 env=env,
                 check=True,
             )
         subprocess.run(["node", "--check", str(stage / "godot.js")], check=True)
-        pack_cmd = ["node", str(PACK_SCRIPT), str(stage)]
-        if spine:
-            pack_cmd.append("--static")
-        subprocess.run(pack_cmd, check=True)
+        subprocess.run(["node", str(PACK_SCRIPT), str(stage), "--static"], check=True)
 
         m_version = manifest_version(version)
         artifacts = ("godot.js", *(name + ".br" for name in wasm_files))
         subprocess.run([
             "node", str(MANIFEST_SCRIPT), "write", str(stage), m_version, spec["commit"],
-            sdk, spine_version if args.spine else "dlink", str(REVISION),
+            sdk, spine_version if args.spine else "static", str(REVISION),
         ], check=True)
 
         if args.spine:

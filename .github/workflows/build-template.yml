@@ -17,7 +17,7 @@ on:
         description: "Immutable template revision"
         required: true
         type: string
-        default: "6"
+        default: "7"
       publish_release:
         description: "Publish after every validation passes"
         required: true
@@ -121,11 +121,7 @@ jobs:
         run: |
           set -euo pipefail
           detect_py=platform/web/detect.py
-          web_scsub=platform/web/SCsub
-          if grep -Fq -- "-fwasm-exceptions" "$web_scsub"; then
-            grep -q "SUPPORT_LONGJMP='wasm'" "$detect_py"
-            expected_change=""
-          elif grep -q "SUPPORT_LONGJMP='emscripten'" "$detect_py"; then
+          if grep -q "SUPPORT_LONGJMP='emscripten'" "$detect_py"; then
             expected_change=""
           elif grep -q "SUPPORT_LONGJMP='wasm'" "$detect_py"; then
             sed -i "s/SUPPORT_LONGJMP='wasm'/SUPPORT_LONGJMP='emscripten'/g" "$detect_py"
@@ -134,11 +130,7 @@ jobs:
             echo "Godot source has an unknown SUPPORT_LONGJMP configuration" >&2
             exit 1
           fi
-          if grep -Fq -- "-fwasm-exceptions" "$web_scsub"; then
-            grep -q "SUPPORT_LONGJMP='wasm'" "$detect_py"
-          else
-            grep -q "SUPPORT_LONGJMP='emscripten'" "$detect_py"
-          fi
+          grep -q "SUPPORT_LONGJMP='emscripten'" "$detect_py"
           changed_files=$(git diff --name-only)
           if [ "$changed_files" != "$expected_change" ]; then
             echo "Unexpected Godot source changes: ${changed_files:-<none>}" >&2
@@ -150,12 +142,12 @@ jobs:
         run: |
           scons platform=web target=template_release \
             arch=wasm32 \
-            optimize=size \
+            optimize=size_extra \
+            lto=full \
             wasm_simd=no \
             threads=no \
-            dlink_enabled=yes \
+            dlink_enabled=no \
             javascript_eval=yes \
-            use_closure_compiler=yes \
             module_webrtc_enabled=no \
             module_webxr_enabled=no \
             module_openxr_enabled=no \
@@ -181,13 +173,10 @@ jobs:
           mkdir -p engine-artifacts
           unzip -p "${archives[0]}" godot.js > engine-artifacts/godot.js
           unzip -p "${archives[0]}" godot.wasm > engine-artifacts/godot.wasm
-          unzip -p "${archives[0]}" godot.side.wasm > engine-artifacts/godot.side.wasm
           test -s engine-artifacts/godot.js
           test -s engine-artifacts/godot.wasm
-          test -s engine-artifacts/godot.side.wasm
           echo "js=engine-artifacts/godot.js" >> "$GITHUB_OUTPUT"
           echo "wasm=engine-artifacts/godot.wasm" >> "$GITHUB_OUTPUT"
-          echo "side_wasm=engine-artifacts/godot.side.wasm" >> "$GITHUB_OUTPUT"
 
       - name: Assemble versioned template bundle
         id: bundle
@@ -202,16 +191,15 @@ jobs:
           mkdir -p template-package
           cp "${{ steps.artifacts.outputs.js }}" template-package/godot.js
           cp "${{ steps.artifacts.outputs.wasm }}" template-package/godot.wasm
-          cp "${{ steps.artifacts.outputs.side_wasm }}" template-package/godot.side.wasm
-          node scripts/package_minigame.cjs template-package
-          rm -f template-package/godot.wasm template-package/godot.side.wasm
+          node scripts/package_minigame.cjs template-package --static
+          rm -f template-package/godot.wasm
           canonical_version="${GODOT_TAG//-/.}"
-          node addons/godot-minigame/editor/build_tools/template_manifest.cjs write template-package "$canonical_version" "$GODOT_COMMIT" "$EMSDK_VERSION" dlink "$TEMPLATE_REVISION"
+          node addons/godot-minigame/editor/build_tools/template_manifest.cjs write template-package "$canonical_version" "$GODOT_COMMIT" "$EMSDK_VERSION" static "$TEMPLATE_REVISION"
           find template-package -type f -exec chmod 0644 {} +
           find template-package -type f -exec touch -t 198001010000 {} +
           bundle="godot_minigame_template_${GODOT_TAG}_emsdk-${EMSDK_VERSION}_2d-full_release_abi-${BRIDGE_ABI}_r${TEMPLATE_REVISION}.zip"
           rm -f "$bundle" "${bundle}.sha256"
-          (cd template-package && zip -X -9 "../$bundle" godot.js godot.wasm.br godot.side.wasm.br template.json)
+          (cd template-package && zip -X -9 "../$bundle" godot.js godot.wasm.br template.json)
           sha256sum "$bundle" > "${bundle}.sha256"
           echo "path=$bundle" >> "$GITHUB_OUTPUT"
           echo "name=${bundle%.zip}" >> "$GITHUB_OUTPUT"
