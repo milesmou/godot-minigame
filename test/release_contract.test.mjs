@@ -144,6 +144,7 @@ const templateBuildScript = read("addons/godot-minigame/editor/build_tools/build
 const verifier = read("addons/godot-minigame/editor/build_tools/verify_wasm_template.sh");
 const bridgeVerifier = read("addons/godot-minigame/editor/build_tools/verify_wasm_bridge.cjs");
 const templateReleaseScript = read("scripts/build_minigame_release.py");
+const templateReleaseWorkflow = read(".github/workflows/release-templates.yml");
 const packageMinigameScript = read("scripts/package_minigame.cjs");
 for (const requiredFlag of [
   "wasm_simd=no",
@@ -208,6 +209,18 @@ assert.ok(
 const spineWorkflow = read(".github/workflows/build-spine.yml");
 assert.ok(!templateReleaseScript.includes('args.version != "4.7.2.stable"'));
 assert.ok(templateReleaseScript.includes("patch_longjmp(source_dir, dlink=not args.spine)"));
+assert.ok(
+  templateReleaseWorkflow.includes("force_rebuild:"),
+  "template release workflow must expose a full-rebuild switch",
+);
+assert.ok(
+  templateReleaseWorkflow.includes("matrix_args+=(--force)"),
+  "full-rebuild switch must force every configured template into the build matrix",
+);
+assert.ok(
+  templateReleaseWorkflow.includes("cancel-in-progress: false"),
+  "template releases must not publish concurrently",
+);
 assert.ok(spineWorkflow.includes('default: "4.8.stable"'));
 assert.ok(spineWorkflow.includes('matrix --versions "$GODOT_VERSION"'));
 assert.ok(spineWorkflow.includes('build --version "$GODOT_VERSION"'));

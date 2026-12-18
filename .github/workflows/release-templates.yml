@@ -4,9 +4,19 @@ on:
   push:
     tags: ['templates-v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: "Rebuild every configured template even when an existing release asset matches"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
+
+concurrency:
+  group: minigame-template-release
+  cancel-in-progress: false
 
 jobs:
   plan-templates:
@@ -29,7 +39,11 @@ jobs:
           gh release view templates --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > existing-assets.txt || true
       - id: matrix
         run: |
-          value=$(python3 scripts/build_minigame_release.py matrix --versions all --existing existing-templates.json --existing-assets existing-assets.txt)
+          matrix_args=(--versions all --existing existing-templates.json --existing-assets existing-assets.txt)
+          if [[ "${{ inputs.force_rebuild }}" == "true" ]]; then
+            matrix_args+=(--force)
+          fi
+          value=$(python3 scripts/build_minigame_release.py matrix "${matrix_args[@]}")
           has_builds=$(python3 -c 'import json, sys; print("true" if json.loads(sys.argv[1])["include"] else "false")' "$value")
           echo "value=$value" >> "$GITHUB_OUTPUT"
           echo "has_builds=$has_builds" >> "$GITHUB_OUTPUT"

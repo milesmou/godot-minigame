@@ -108,6 +108,12 @@ are dlink-enabled. Godot 4.8 enables Wasm exceptions in its dlink build, so
 those modules keep exception handling enabled; older builds continue to disable
 Wasm exceptions and use Emscripten longjmp.
 
+To rebuild every configured full template on GitHub, manually dispatch
+**Release Minigame Templates** with `force_rebuild` enabled. The workflow
+compiles all versions in `scripts/minigame_templates.json`, publishes only
+after every build succeeds, and replaces the assets in the `templates`
+release.
+
 When the engine template changes, also validate the original artifact produced
 locally or by **Build Mini-Game WASM Template**:
 
