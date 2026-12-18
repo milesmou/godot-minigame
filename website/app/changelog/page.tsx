@@ -2,6 +2,7 @@ import { sitePath } from "../site-path";
 import { Callout, DocsShell, REPO, Section, VERSION, styles } from "../docs-shell";
 
 const toc = [
+  { id: "v0-3-5", label: "v0.3.5 · 静态 r7 模板" },
   { id: "v0-3-4", label: "v0.3.4 · 性能优化" },
   { id: "bench-wechat", label: "微信开发者工具实测" },
   { id: "bench-douyin", label: "抖音开发者工具实测" },
@@ -94,8 +95,28 @@ export default function ChangelogPage() {
       meta={[`当前最新 v${VERSION}`, "微信 & 抖音双开发者工具实测", "Godot 4.6.3 导出压测"]}
       toc={toc}
     >
+      <Section id="v0-3-5" step="NEW" title="v0.3.5 · 静态 r7 模板、Spine 与持久化升级">
+        <ReleaseMeta tag="v0.3.5" date="2026-12-19" latest />
+        <ul>
+          <li>
+            Godot <code>4.6.1</code>、<code>4.6.3</code>、<code>4.7.2</code> 的认证 full
+            模板升级到 <code>r7</code>：改用 <code>template.json</code> 三文件静态模板，显式关闭{" "}
+            <code>dlink</code>，并在下载后校验模板包与引擎文件的 SHA-256。
+          </li>
+          <li>
+            模板源支持选择认证模板、外部模板与 Spine <code>4.2</code> / <code>4.3</code> 构建；导出器按模板元数据匹配引擎和许可证。
+          </li>
+          <li>
+            TikTok 持久化迁移到 IDBFS；加固微信与抖音存档恢复，单个损坏文件不再阻止游戏启动。
+          </li>
+          <li>
+            导出按目标平台选择适配脚本，并完善备份恢复、中文字体子集、缓存统计与 GitHub Actions 模板发布流程。
+          </li>
+        </ul>
+      </Section>
+
       <Section id="v0-3-4" step="NEW" title="v0.3.4 · 运行时性能、首屏并发与导出器优化">
-        <ReleaseMeta tag="v0.3.4" date="2026-11-30" latest />
+        <ReleaseMeta tag="v0.3.4" date="2026-11-30" />
         <p>
           本版本聚焦于<strong>运行时零卡顿持久化同步、冷启动并发与零拷贝内存优化、热点输入/桥接降 GC、以及编辑器导出加速</strong>，同时修复了抖音运行时因宿主暴露{" "}
           <code>wx</code> 兼容别名导致的平台误判问题。安装压缩包 SHA-256：<code>66e8a1e2bd0992e96da2fa81b3d335c1be92243cbd14dae65182634355573e9b</code>。

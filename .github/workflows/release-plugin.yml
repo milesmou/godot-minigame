@@ -78,11 +78,12 @@ jobs:
           body: |
             ## Godot 小游戏导出插件 v${{ steps.version.outputs.version }}
 
-            - 自定义模板支持在编辑器里选择模块、编译并查看进度。
-            - 模板和导出配置按工程保存，可打开输出目录并清除面板日志。
-            - 重新导出时，新包准备完成后会替换所选目录的旧内容。
+            - Godot 4.6.1、4.6.3、4.7.2 的认证 full 模板升级至 r7 静态模板，显式关闭 dlink，并包含 template.json、godot.js 与 godot.wasm.br。
+            - 支持认证模板、外部模板与 Spine 4.2 / 4.3，导出自适应平台并校验模板哈希。
+            - TikTok 使用 IDBFS 持久化；微信与抖音存档恢复、安全重新导出及中文字体打包进一步完善。
+            - 模板发布与插件导出结论均由 GitHub Actions 的完整矩阵生成。
 
-            本版本通过自动化导出检查。${{ steps.version.outputs.version == '0.3.4' && ' TikTok Native 的 DevTool 编译和真机暂未验收。' || '' }}
+            本版本通过自动化导出检查。TikTok Native 仍为 Beta，实际接入时仍需完成 DevTools 与真机验证。
 
             下载下方的插件 ZIP，解压到 Godot 工程根目录。
           files: |
