@@ -1676,16 +1676,18 @@ pyftsubset NotoSansSC-Regular.otf --text-file=used_chars.txt \
 `ResourceSaver.save()` 或 `ConfigFile.save()` 返回 `OK` 后，本次运行即可从同一
 `user://` 路径读取文件。保存成功表示文件已写入内存文件系统。
 
-- 微信和抖音在 `onHide` 时通过引擎注入的 `forcePersistentSync()` 将 IDBFS 写回宿主。
+- 微信、抖音和启用 IDBFS 的 TikTok 在 `onHide` 时通过引擎注入的 `forcePersistentSync()` 将 IDBFS 写回宿主。
   应用正常退到后台或退出后，重新启动即可恢复本次存档。保存后立即强制终止进程可能丢失
   尚未同步的更改；如果重启后找不到存档，请查看宿主控制台里的同步错误。
-- 普通存档与配置永久保留。自动 LRU 只淘汰配置中的缓存目录，容量在对应小游戏导出预设的
+- 普通存档与配置不参与自动淘汰。自动 LRU 只淘汰配置中的缓存目录，容量在对应小游戏导出预设的
   **Cache → Max MB** 中设置。
-- TikTok 在启动时恢复已有文件。由于文件系统写入可能导致 TikTok Native 46.0.0
-  崩溃，宿主写回已禁用。
+- TikTok Native 使用同步键值存储保存 IDBFS 快照，避开 46.0.0 上可能引起崩溃的文件写入接口。
+  不再导入旧版文件。各平台在 IDBFS 缺失或准备失败时打印错误并继续启动，`user://` 数据仅在本次运行有效。
+  整个数据库（含 Base64 编码的文件和缓存）共用一个键，受单键和总容量限制。
+  大资源包可能导致同步失败，清空宿主 Storage 也会删除快照。发布前请真机验证退后台后重启读档。
 
 v0.3 没有跨平台手动 flush API。不要用 `JavaScriptBridge.eval()` 绕过：TikTok
-Native 导出会禁用 JavaScript eval。TikTok 请通过
+Native 导出会禁用 JavaScript eval。TikTok 也可通过
 `MiniGameSDK.storage_set()` / `storage_get()` / `storage_remove()` 持久化游戏状态；
 这些路径已经通过真机验证，不依赖文件系统写回。
 

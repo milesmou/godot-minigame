@@ -457,6 +457,43 @@ async function testDeleteDatabaseCancelsPendingAccessFlush() {
   assert.equal(hostFs.directories.has("/host/godot-minigame-idbfs/%2Fuserfs"), false);
 }
 
+async function testTikTokStorage() {
+  const values = new Map();
+  let full = false;
+  const storage = {
+    getStorageSync(key) { return values.get(key) ?? ""; },
+    setStorageSync(key, value) {
+      if (full) throw new Error("quota exceeded");
+      values.set(key, value);
+    },
+    removeStorageSync(key) { values.delete(key); },
+  };
+  const factory = createMiniGameIDBFS({ storage });
+  await factory.prepare("/userfs");
+  const database = await openRequest(factory);
+  const file = "/userfs/saves/slot";
+  await runTransaction(database, store => store.put({ timestamp: new Date(), mode: DIRECTORY_MODE }, "/userfs/saves"));
+  await runTransaction(database, store => store.put(entry("存档"), file));
+  full = true;
+  await assert.rejects(runTransaction(database, store => store.put(entry("lost"), file)), /quota/);
+  full = false;
+  await runTransaction(database, store => store.put(entry(""), file + ".empty"));
+  const restored = createMiniGameIDBFS({ storage });
+  const reopened = await openRequest(restored);
+  const read = path => new Promise((resolve, reject) => {
+    const request = reopened.transaction("FILE_DATA").objectStore("FILE_DATA").get(path);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  assert.equal(new TextDecoder().decode((await read(file)).contents), "存档");
+  assert.equal((await read(file + ".empty")).contents.length, 0);
+  await runTransaction(reopened, store => store.delete(file));
+  assert.equal(await read(file), undefined);
+  await deleteDatabaseRequest(restored);
+  assert.equal(values.size, 0);
+}
+
+await testTikTokStorage();
 await testRoundTripAndRestore();
 await testLruEvictsOnlyUnpinnedCacheFiles();
 await testPinnedCacheFileSurvives();

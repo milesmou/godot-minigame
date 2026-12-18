@@ -218,6 +218,7 @@ function createCursor(entries, indexName) {
 export function createMiniGameIDBFS(options = {}) {
   const api = options.api || null;
   const fs = options.fs || null;
+  const storage = options.storage;
   const configuration = Object.assign(
     {},
     typeof globalThis !== "undefined"
@@ -252,6 +253,7 @@ export function createMiniGameIDBFS(options = {}) {
   const resolvedStates = new Map();
 
   function hostBasePath() {
+    if (storage) return "";
     const env = api && api.env;
     const base = env && env.USER_DATA_PATH ? String(env.USER_DATA_PATH) : options.userDataPath;
     if (!base) throw new Error("IDBFS storage requires USER_DATA_PATH");
@@ -364,16 +366,22 @@ export function createMiniGameIDBFS(options = {}) {
   }
 
   async function readManifest(state) {
-    await ensureDirectory(state.dataRoot);
+    if (!storage) await ensureDirectory(state.dataRoot);
     try {
-      const text = new TextDecoder().decode(await readHostFile(state.manifestPath));
+      const text = storage
+        ? storage.getStorageSync(state.manifestPath)
+        : new TextDecoder().decode(await readHostFile(state.manifestPath));
       if (!text) return;
       const parsed = JSON.parse(text);
       if (!parsed || parsed.version !== MANIFEST_VERSION || !parsed.entries || typeof parsed.entries !== "object") {
         throw new Error(`Unsupported IDBFS manifest in ${state.manifestPath}`);
       }
       for (const [path, entry] of Object.entries(parsed.entries)) {
+        if (storage && !isDirectory(entry.mode) && typeof entry.data !== "string") {
+          throw new Error("Missing IDBFS storage payload");
+        }
         state.entries.set(path, {
+          data: entry.data,
           timestamp: Number(entry.timestamp),
           mode: Number(entry.mode),
           size: Math.max(0, Number(entry.size) || 0),
@@ -382,7 +390,7 @@ export function createMiniGameIDBFS(options = {}) {
         });
       }
     } catch (error) {
-      if (!isMissingError(error)) throw error;
+      if (storage || !isMissingError(error)) throw error;
     }
   }
 
@@ -395,13 +403,15 @@ export function createMiniGameIDBFS(options = {}) {
         mode: entry.mode,
         size: entry.size,
         lastUsed: entry.lastUsed,
+        data: entry.data,
       };
     }
-    const bytes = new TextEncoder().encode(JSON.stringify({
-      version: MANIFEST_VERSION,
-      entries,
-    }));
-    await writeHostFile(state.manifestPath, bytes);
+    const snapshot = JSON.stringify({ version: MANIFEST_VERSION, entries });
+    if (storage) {
+      storage.setStorageSync(state.manifestPath, snapshot);
+    } else {
+      await writeHostFile(state.manifestPath, new TextEncoder().encode(snapshot));
+    }
     if (state.accessGeneration === snapshotGeneration) {
       state.accessDirty = false;
     }
@@ -431,6 +441,7 @@ export function createMiniGameIDBFS(options = {}) {
   }
 
   async function removeHostEntry(state, path, entry) {
+    if (storage) return;
     const hostPath = hostPathFor(state, path);
     try {
       if (isDirectory(entry.mode)) {
@@ -500,7 +511,16 @@ export function createMiniGameIDBFS(options = {}) {
   }
 
   function withLock(state, operation) {
-    const next = state.lock.catch(() => {}).then(operation);
+    const next = state.lock.catch(() => {}).then(async () => {
+      if (!storage) return operation();
+      const previous = new Map(state.entries);
+      try {
+        return await operation();
+      } catch (error) {
+        state.entries = previous;
+        throw error;
+      }
+    });
     state.lock = next;
     return next;
   }
@@ -663,7 +683,9 @@ export function createMiniGameIDBFS(options = {}) {
             timestamp: new Date(meta.timestamp),
             mode: meta.mode,
           };
-          if (!isDirectory(meta.mode)) entry.contents = await readHostFile(hostPathFor(state, path));
+          if (!isDirectory(meta.mode)) {
+            entry.contents = storage ? decodeBase64(meta.data) : await readHostFile(hostPathFor(state, path));
+          }
           return entry;
         });
       },
@@ -695,12 +717,12 @@ export function createMiniGameIDBFS(options = {}) {
               throw error;
             }
           }
-          if (directory) {
-            await ensureDirectory(hostPath);
-          } else {
-            await writeHostFile(hostPath, entry.contents);
+          if (!storage) {
+            if (directory) await ensureDirectory(hostPath);
+            else await writeHostFile(hostPath, entry.contents);
           }
           state.entries.set(key, {
+            data: storage && !directory ? encodeBase64(entry.contents) : undefined,
             timestamp: entry.timestamp,
             mode: entry.mode,
             size,
@@ -762,6 +784,9 @@ export function createMiniGameIDBFS(options = {}) {
   }
 
   const factory = {
+    async prepare(name) {
+      await getState(name);
+    },
     open(name) {
       const req = request();
       setTimeout(async () => {
@@ -786,10 +811,14 @@ export function createMiniGameIDBFS(options = {}) {
               state.accessFlushTimer = null;
             }
             state.accessDirty = false;
-            try {
-              await fsCall("rmdir", { dirPath: state.directory, recursive: true });
-            } catch (error) {
-              if (!isMissingError(error)) throw error;
+            if (storage) {
+              storage.removeStorageSync(state.manifestPath);
+            } else {
+              try {
+                await fsCall("rmdir", { dirPath: state.directory, recursive: true });
+              } catch (error) {
+                if (!isMissingError(error)) throw error;
+              }
             }
             state.entries.clear();
             state.deleted = true;

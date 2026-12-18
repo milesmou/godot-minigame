@@ -122,23 +122,14 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3, options = {
   const clearedTimers = [];
   const windowListeners = new Map();
   let timerCount = 0;
-  let intervalHandler = null;
   let hideHandler = null;
   let fileSystemManagerCalls = 0;
   const adapterWindow = {
     innerWidth: 390,
     innerHeight: 844,
     devicePixelRatio: renderDpr,
-    setInterval(handler, delay) {
-      assert.equal(delay, 5000);
-      timerCount += 1;
-      intervalHandler = handler;
-      return 101;
-    },
-    clearInterval(id) {
-      clearedTimers.push(id);
-      intervalHandler = null;
-    },
+    setInterval() { timerCount += 1; },
+    clearInterval(id) { clearedTimers.push(id); },
     addEventListener(type, fn) {
       if (!windowListeners.has(type)) windowListeners.set(type, new Set());
       windowListeners.get(type).add(fn);
@@ -207,11 +198,16 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3, options = {
     __adapter: { canvas: mainCanvas, window: adapterWindow },
     canvas: mainCanvas,
     crypto: hostCrypto,
+    __godotDebug: options.debug,
     Engine: FakeEngine,
   };
   const idbfsCalls = { configure: 0, config: null };
-  if (options.withIdbfs) {
+  if (options.withIdbfs !== false) {
     globalThis.GameGlobal.__godotMinigameIDBFS = {
+      async prepare(name) {
+        assert.equal(name, "/userfs");
+        if (options.prepareError) throw options.prepareError;
+      },
       async configure(config) {
         idbfsCalls.configure += 1;
         idbfsCalls.config = config;
@@ -228,22 +224,7 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3, options = {
     },
     getFileSystemManager() {
       fileSystemManagerCalls += 1;
-      return {
-        access(options) { options.success({}); },
-        mkdir(options) { options.success({}); },
-        readdir(options) {
-          options.success({ files: options.dirPath.endsWith("/userfs") ? ["slot.save"] : [] });
-        },
-        stat(options) {
-          options.success({
-            stats: {
-              isDirectory() { return false; },
-              isFile() { return true; },
-            },
-          });
-        },
-        readFile(options) { options.success({ data: new Uint8Array([7, 8, 9]).buffer }); },
-      };
+      throw new Error("Loader must not read legacy files");
     },
     loadSubpackage(options) { options.success(); },
     onShow() {},
@@ -300,7 +281,6 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3, options = {
       for (const fn of windowListeners.get("resize") || []) fn({ type: "resize" });
     },
     windowListenerCount: (type) => windowListeners.get(type)?.size || 0,
-    triggerInterval: () => { if (intervalHandler) intervalHandler(); },
     triggerHide: () => { if (hideHandler) hideHandler(); },
   };
 }
@@ -334,34 +314,28 @@ async function testWeChatCanvasSingleLoadAndDispose() {
   );
   assert.equal(fixture.engineCalls.init, 1);
   assert.equal(fixture.engineCalls.preload, 1);
-  assert.deepEqual(fixture.engineCalls.ensured, ["/userfs"]);
-  assert.deepEqual(fixture.engineCalls.copied, [["/userfs/slot.save", [7, 8, 9]]]);
-  assert.ok(
-    fixture.engineCalls.order.indexOf("copy:/userfs/slot.save")
-      < fixture.engineCalls.order.indexOf("start"),
-    "host saves must be restored before Engine.start() invokes callMain",
-  );
-  assert.equal(fixture.timerCount(), 1);
+  assert.deepEqual(fixture.engineCalls.order, ["init", "preload", "start"]);
+  assert.equal(fixture.timerCount(), 0);
   assert.equal(loader.state, "running");
   assertLoadingSurfaceReleased(loader, fixture);
   assert.equal(engine.config.canvas, fixture.mainCanvas);
   assert.equal(engine.config.experimentalVK, true);
-  assert.deepEqual(engine.config.persistentPaths, []);
+  assert.deepEqual(engine.config.persistentPaths, ["/userfs"]);
   assert.deepEqual(engine.config.args, ["--main-pack", "engine/godot.pck"]);
   assert.equal(globalThis.GameGlobal.godotMiniGameBridgeV1, globalThis.godotSdk);
 
   fixture.triggerHide();
   await loader._syncPromise;
-  assert.equal(fixture.engineCalls.sync, 1, "app hide must flush user:// immediately");
+  assert.equal(fixture.engineCalls.forceSync, 1, "app hide must flush user:// immediately");
 
   loader.dispose();
   loader.dispose();
   assert.equal(loader.state, "disposed");
   assertLoadingSurfaceReleased(loader, fixture);
-  assert.deepEqual(fixture.clearedTimers, [101]);
+  assert.deepEqual(fixture.clearedTimers, []);
   assert.equal(fixture.engineCalls.quit, 1);
   fixture.triggerHide();
-  assert.equal(fixture.engineCalls.sync, 1, "dispose must detach the hide flush listener");
+  assert.equal(fixture.engineCalls.forceSync, 1, "dispose must detach the hide flush listener");
   await assert.rejects(loader.load(), /Cannot load after dispose/);
 }
 
@@ -468,7 +442,7 @@ async function testHideQueuesLatestSaveBehindInflightWrite() {
   let hostFile;
   let finishFirstWrite;
   let writes = 0;
-  engine.copyFSToAdapter = () => {
+  engine.rtenv.forcePersistentSync = () => {
     const snapshot = gameFile.slice();
     writes++;
     if (writes === 1) {
@@ -479,15 +453,14 @@ async function testHideQueuesLatestSaveBehindInflightWrite() {
     hostFile = snapshot;
     return Promise.resolve();
   };
-  fixture.triggerInterval();
+  fixture.triggerHide();
   const pending = loader._syncPromise;
-  assert.ok(pending, "the five-second timer must start a flush");
+  assert.ok(pending, "hide must start a flush");
   while (!finishFirstWrite) await Promise.resolve();
   gameFile = new Uint8Array([2]);
   fixture.triggerHide();
   fixture.triggerHide();
   assert.equal(loader._syncPromise, pending, "the shared promise covers the follow-up write");
-  assert.equal(loader._flushPersistentFiles("interval"), pending);
   finishFirstWrite();
   await pending;
   assert.equal(writes, 2, "multiple hide events coalesce into one latest-state follow-up");
@@ -496,50 +469,51 @@ async function testHideQueuesLatestSaveBehindInflightWrite() {
   loader.dispose();
 }
 
-async function testEmptyPersistentDirectoryExistsBeforeMain() {
-  const fixture = await loadLoaderFixture();
-  globalThis.wx.getFileSystemManager = () => ({
-    access(options) { options.success({}); },
-    mkdir(options) { options.success({}); },
-    readdir(options) { options.success({ files: [] }); },
-  });
+async function testUnavailableIdbfs(options) {
+  const fixture = await loadLoaderFixture("wechat", 3, options);
   const loader = new fixture.Loader();
-  await loader.load();
-
-  assert.deepEqual(fixture.engineCalls.ensured, ["/userfs"]);
-  assert.deepEqual(fixture.engineCalls.copied, []);
-  assert.ok(
-    fixture.engineCalls.order.indexOf("ensure:/userfs")
-      < fixture.engineCalls.order.indexOf("start"),
-    "an empty /userfs must still be created before Engine.start() invokes callMain",
-  );
-  loader.dispose();
+  const errors = [];
+  const originalError = console.error;
+  console.error = (...args) => errors.push(args);
+  try {
+    const engine = await loader.load();
+    assert.equal(loader.state, "running");
+    assert.deepEqual(engine.config.persistentPaths, []);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0][0], /IDBFS 不可用/);
+    if (options.prepareError) assert.equal(errors[0][1], options.prepareError);
+    assert.equal(fixture.fileSystemManagerCalls(), 0);
+    assert.equal(fixture.timerCount(), 0);
+    fixture.triggerHide();
+    assert.equal(fixture.engineCalls.forceSync, 0);
+  } finally {
+    console.error = originalError;
+    loader.dispose();
+  }
 }
 
-async function testDouyinRestoreAndWritebackRemainEnabled() {
-  const fixture = await loadLoaderFixture("douyin");
+async function testIdbfsUsesEnginePersistenceAndForceSync(platform) {
+  const fixture = await loadLoaderFixture(platform, 3, { debug: true });
   const loader = new fixture.Loader();
-  await loader.load();
-
-  assert.equal(fixture.fileSystemManagerCalls(), 1);
-  assert.deepEqual(fixture.engineCalls.ensured, ["/userfs"]);
-  assert.deepEqual(fixture.engineCalls.copied, [["/userfs/slot.save", [7, 8, 9]]]);
-  assert.equal(fixture.timerCount(), 1);
-  fixture.triggerHide();
-  await loader._syncPromise;
-  assert.equal(fixture.engineCalls.sync, 1);
-  loader.dispose();
-}
-
-async function testIdbfsUsesEnginePersistenceAndForceSync() {
-  const fixture = await loadLoaderFixture("wechat", 3, { withIdbfs: true });
-  const loader = new fixture.Loader();
-  const engine = await loader.load();
+  const steps = [];
+  const originalLog = console.log;
+  let engine;
+  try {
+    console.log = message => {
+      const match = /^\[Loader\] (\d+\/\d+)/.exec(message);
+      if (match) steps.push(match[1]);
+    };
+    engine = await loader.load();
+  } finally {
+    console.log = originalLog;
+  }
+  assert.deepEqual(steps, ["1/5", "2/5", "3/5", "4/5", "5/5"]);
 
   assert.equal(fixture.idbfsCalls.configure, 1, "the template cache policy must be applied before Engine.init");
   assert.equal(fixture.idbfsCalls.config.cacheMaxMb, 64);
   assert.deepEqual(engine.config.persistentPaths, ["/userfs"], "Godot must mount /userfs through IDBFS");
-  assert.equal(fixture.engineCalls.copied.length, 0, "IDBFS must not preload host storage into MEMFS");
+  assert.equal(fixture.fileSystemManagerCalls(), 0);
+  assert.deepEqual(fixture.engineCalls.copied, []);
   assert.deepEqual(fixture.engineCalls.ensured, []);
   assert.equal(fixture.timerCount(), 0, "IDBFS must not run the legacy five-second full sync");
 
@@ -550,7 +524,7 @@ async function testIdbfsUsesEnginePersistenceAndForceSync() {
   loader.dispose();
 }
 
-async function testTikTokKeepsReadOnlyRestoreAndSkipsWriteback() {
+async function testTikTokCanvas() {
   const fixture = await loadLoaderFixture("tiktok");
   const loader = new fixture.Loader();
 
@@ -571,13 +545,7 @@ async function testTikTokKeepsReadOnlyRestoreAndSkipsWriteback() {
 
   assert.equal(loader.state, "running");
   assert.equal(fixture.engineCalls.start, 1);
-  assert.equal(fixture.fileSystemManagerCalls(), 1, "TikTok startup must retain the proven-safe read path");
-  assert.deepEqual(fixture.engineCalls.ensured, ["/userfs"]);
-  assert.deepEqual(fixture.engineCalls.copied, [["/userfs/slot.save", [7, 8, 9]]]);
-  assert.equal(fixture.timerCount(), 0, "TikTok must not schedule persistent writes");
-  fixture.triggerHide();
-  assert.equal(loader._syncPromise, null);
-  assert.equal(fixture.engineCalls.sync, 0, "TikTok hide must not write persistent files");
+  assert.equal(fixture.fileSystemManagerCalls(), 0);
   loader.dispose();
   assert.deepEqual(fixture.clearedTimers, []);
 }
@@ -780,9 +748,11 @@ await testLoadFailureIsObservableAndStable();
 await testDisposeBeforeLoadReleasesLoadingSurface();
 await testDisposedLoaderIgnoresLateSubpackageSuccess();
 await testHideQueuesLatestSaveBehindInflightWrite();
-await testEmptyPersistentDirectoryExistsBeforeMain();
-await testDouyinRestoreAndWritebackRemainEnabled();
-await testIdbfsUsesEnginePersistenceAndForceSync();
-await testTikTokKeepsReadOnlyRestoreAndSkipsWriteback();
+await testUnavailableIdbfs({ withIdbfs: false });
+await testUnavailableIdbfs({ prepareError: new Error("storage unavailable") });
+for (const platform of ["wechat", "douyin", "tiktok"]) {
+  await testIdbfsUsesEnginePersistenceAndForceSync(platform);
+}
+await testTikTokCanvas();
 
 console.log("loader_runtime.test.mjs: ok");

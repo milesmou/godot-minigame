@@ -404,6 +404,9 @@ async function testLocalStorageEnumerationQuarantinesTikTokNative() {
     assert.equal(storage.key(0), null);
     assert.equal(hostCalls, 0, "TikTok localStorage enumeration must make zero host calls");
     assert.equal(globalThis.GameGlobal.PlatformRuntime.platform, "tiktok");
+    const backend = globalThis.GameGlobal.__godotMinigameIDBFS;
+    assert.ok(backend);
+    assert.equal(globalThis.GameGlobal.__adapter.window.indexedDB, backend);
   }
 }
 

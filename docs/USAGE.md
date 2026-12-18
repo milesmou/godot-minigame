@@ -1718,20 +1718,25 @@ Create nested folders such as `user://saves` with
 or `ConfigFile.save()` returns `OK`, the file is available at the same `user://`
 path in the current session. A successful save confirms an in-memory write.
 
-- On `onHide`, WeChat and Douyin flush IDBFS through the engine's injected
+- On `onHide`, WeChat, Douyin and IDBFS-enabled TikTok exports flush IDBFS through the engine's injected
   `forcePersistentSync()`. A save survives relaunch after the app backgrounds
   or exits normally. Force-killing the process immediately after saving can
   lose writes that have not been synchronized yet; check the host console for
   synchronization errors if a save is missing after relaunch.
-- Ordinary saves and configuration files are retained permanently. Automatic
+- Ordinary saves and configuration files are exempt from LRU eviction. Automatic
   LRU applies only to configured cache directories; set its budget under
   **Cache → Max MB** in the mini-game export preset.
-- TikTok restores existing files at startup. Host writeback is disabled because
-  file-system writes can crash TikTok Native 46.0.0.
+- TikTok Native stores an IDBFS snapshot in synchronous key-value storage to avoid
+  file writes that can crash 46.0.0. Legacy files are no longer imported.
+  On all platforms, a missing backend or failed IDBFS setup logs an error and
+  startup continues with session-only `user://` storage.
+  The entire database, including Base64 files and caches, shares one key. Large packs
+  can exceed per-key or total quotas and prevent sync. Clearing Storage removes the
+  snapshot. Verify background sync and relaunch on a real device before release.
 
 v0.3 does not expose a cross-platform manual flush API. Do not use
 `JavaScriptBridge.eval()` as a workaround: TikTok Native exports disable
-JavaScript evaluation. For TikTok, persist game state through
+JavaScript evaluation. TikTok games can also persist state through
 `MiniGameSDK.storage_set()` / `storage_get()` / `storage_remove()`; those paths
 are real-device verified and do not depend on file-system writeback.
 

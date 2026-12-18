@@ -273,7 +273,7 @@ export default function QuickStartPage() {
           <ul>
             <li>第一次使用前必须在导出目录里运行 <code>ttmg init</code>。导出时填的 Client Key 不会自动写入 <code>ttmg</code> 的配置，跳过这一步会报 <code>Missing clientKey</code>。</li>
             <li><code>ttmg build</code> 目前对 Native 小游戏只是占位命令，不会真正打包。编译和调试请用 <code>ttmg dev</code>。</li>
-            <li>TikTok 上 <code>user://</code> 的文件只在启动时恢复，不会写回。需要持久保存的数据请用 <code>MiniGameSDK.storage_set()</code>。</li>
+            <li>TikTok 使用 IDBFS 将 <code>user://</code> 保存为单个键值快照。请在真机验证存储额度和退后台后重启读档。</li>
           </ul>
         </Callout>
       </Section>

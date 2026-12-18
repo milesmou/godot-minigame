@@ -37,7 +37,7 @@ const compatibility: { item: string; wechat: Cell; douyin: Cell; tiktok: Cell; n
   { item: "音频播放", wechat: ["支持", "yes"], douyin: ["支持", "part"], tiktok: ["支持", "part"], note: "Godot 的 Web Audio 映射到平台音频上下文。AudioWorklet 不可用，播放位置不精确。抖音和 TikTok 尚未在真机验证。" },
   { item: "麦克风", wechat: ["不支持", "no"], douyin: ["不支持", "no"], tiktok: ["不支持", "no"], note: "AudioStreamMicrophone 不可用；微信可用 SDK 的录音管理器替代。" },
   { item: "res:// 资源", wechat: ["只读", "yes"], douyin: ["只读", "yes"], tiktok: ["只读", "yes"], note: "从 engine 分包里的资源包读取。" },
-  { item: "user:// 存档", wechat: ["持久化", "yes"], douyin: ["持久化", "yes"], tiktok: ["仅启动时恢复", "part"], note: "启动时从平台文件系统恢复，每 5 秒和切到后台时写回。TikTok 写回可能导致宿主崩溃，已禁用。" },
+  { item: "user:// 存档", wechat: ["持久化", "yes"], douyin: ["持久化", "yes"], tiktok: ["IDBFS 持久化", "part"], note: "启动时恢复，退到后台时同步。TikTok 使用单个键值快照，受宿主额度限制。" },
   { item: "键值存储", wechat: ["支持", "yes"], douyin: ["支持", "yes"], tiktok: ["支持", "part"], note: "MiniGameSDK.storage_set() / storage_get()。TikTok 不能列出全部键。" },
   { item: "HTTP 请求", wechat: ["支持", "yes"], douyin: ["支持", "yes"], tiktok: ["支持", "yes"], note: "经平台 request 发出，需要在平台后台配置 request 合法域名。" },
   { item: "WebSocket", wechat: ["支持", "yes"], douyin: ["支持", "yes"], tiktok: ["未验证", "part"], note: "必须使用 wss://，并配置 socket 合法域名。" },
@@ -167,7 +167,7 @@ export default function GuidePage() {
         <ul>
           <li><strong>输入</strong>：以触摸为主。需要输入文字时调用 <code>MiniGameSDK.show_keyboard()</code>，通过 <code>keyboard_event</code> 信号拿到输入内容。</li>
           <li><strong>屏幕与安全区</strong>：引擎不会自动避开刘海和右上角胶囊按钮。用 <code>get_window_info()</code> 和 <code>get_menu_button_rect()</code> 读取区域后自行留白。屏幕方向在导出面板里选择，请和项目设置保持一致。</li>
-          <li><strong>存档</strong>：微信和抖音上 <code>user://</code> 会自动持久化；TikTok 上只在启动时恢复。需要跨平台可靠保存的数据，用 <code>storage_set()</code>。第一次以小游戏运行时 <code>user://</code> 是空的，读取不到浏览器版本的旧存档。</li>
+          <li><strong>存档</strong>：三个平台均支持 IDBFS 持久化。IDBFS 不可用时会打印错误并继续启动，存档仅在本次运行有效。需要跨平台可靠保存的数据，用 <code>storage_set()</code>。第一次以小游戏运行时 <code>user://</code> 是空的，读取不到浏览器版本的旧存档。</li>
           <li><strong>网络</strong>：请求、WebSocket、上传和下载的合法域名要在平台后台分别配置，WebSocket 必须使用 <code>wss://</code>。</li>
           <li><strong>包体</strong>：主包只有启动代码，引擎和全部游戏资源在 <code>engine</code> 分包里。目前每次导出只生成一个资源包，暂不支持把游戏资源拆成多个自定义分包；请用导出预设的资源过滤和资源压缩控制包体。</li>
           <li><strong>字体</strong>：小游戏环境没有系统字体，Godot 内置字体只含拉丁字母，中文、全角标点和 emoji 会显示成方块。请在项目设置里指定自定义字体，并先裁剪子集，见<a href={`${GUIDE_ZH}#中文字体`} target="_blank" rel="noreferrer">使用文档的“中文字体”</a>。</li>

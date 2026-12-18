@@ -1,7 +1,7 @@
 /**
  * Godot engine loader for mini games.
  *
- * Handles: loading screen → engine subpackage → boot Godot → FS restore → auto-sync.
+ * Handles: loading screen → engine subpackage → engine init and IDBFS restore → first frame.
  */
 
 import "./libs/godot";
@@ -50,9 +50,6 @@ class FakeBlob {
 }
 
 const godotSdk = new GodotSDK();
-const _persistentWritebackEnabled = godotSdk.platform !== "tiktok";
-const _idbfsEnabled = godotSdk.platform !== "tiktok"
-  && !!(PlatformRuntime.global && PlatformRuntime.global.__godotMinigameIDBFS);
 
 function _safeSet(obj, key, value) {
   if (!obj) return false;
@@ -120,7 +117,6 @@ class Loader {
     this.state = "idle";
     this.engine = null;
     this._loadPromise = null;
-    this._syncTimer = null;
     this._syncPromise = null;
     this._hideSyncPending = false;
     this._hideSyncHandler = null;
@@ -405,18 +401,25 @@ class Loader {
           })
         : Promise.resolve();
 
-      _debugLog("[Loader] 1/6 并行加载启动图与引擎子包...");
+      _debugLog("[Loader] 1/5 并行加载启动图与引擎子包...");
       this._drawLoading();
       await this.loadSubpackages();
       this._assertNotDisposed();
 
-      _debugLog("[Loader] 2/6 子包加载完成，初始化引擎...");
+      _debugLog("[Loader] 2/5 配置引擎和文件系统...");
       this._taskProgress = [null, null];
       this._showCompletedProgress();
-      if (_idbfsEnabled && typeof _global.__godotMinigameIDBFS?.configure === "function") {
-        await _global.__godotMinigameIDBFS.configure(cacheConfig);
-        this._assertNotDisposed();
+      let idbfsEnabled = false;
+      try {
+        const idbfs = _global.__godotMinigameIDBFS;
+        if (!idbfs) throw new Error("IDBFS backend missing");
+        await idbfs.configure(cacheConfig);
+        await idbfs.prepare("/userfs");
+        idbfsEnabled = true;
+      } catch (error) {
+        console.error("[Loader] IDBFS 不可用，user:// 仅保存在内存中，退出后将丢失。", error);
       }
+      this._assertNotDisposed();
       const _Engine = _global.Engine || globalThis.Engine || null;
       _debugLog("[Loader]     Engine 类:", _Engine ? "已找到" : "未找到!");
       if (!_Engine) throw new Error("Engine not found – godot.js may not have loaded correctly");
@@ -431,16 +434,13 @@ class Loader {
       // native PackSourcePCK reader without ZIP decompression overhead.
       const mainPackFile = "engine/godot.bin";
       const mainPack = "engine/godot.pck";
-      const persistentPaths = ["/userfs"];
       const engineConfig = {
         canvas: _canvas,
         executable,
         mainPack,
         experimentalVK: true,
         args: [],
-        // Godot mounts IDBFS before callMain. The mini-game adapter supplies
-        // IndexedDB through the host persistent file API.
-        persistentPaths: _idbfsEnabled ? persistentPaths : [],
+        persistentPaths: idbfsEnabled ? ["/userfs"] : [],
       };
       if (!engine.config || typeof engine.config.update !== "function"
           || typeof engine.init !== "function"
@@ -452,31 +452,14 @@ class Loader {
       const configuredArgs = Array.isArray(engine.config.args) ? engine.config.args.slice() : [];
       engine.config.args = ["--main-pack", mainPack, ...configuredArgs];
 
-      _debugLog("[Loader] 3/6 并行初始化引擎、预加载主包与准备持久文件...");
-      const engineReady = this._trackTask(0, () => engine.init(executable));
-      await this._trackTask(1, async () => {
-        if (_idbfsEnabled) {
-          await Promise.all([
-            engineReady,
-            engine.preloadFile(mainPackFile, mainPack),
-          ]);
-          return { entries: 0 };
-        }
-        const [, , preloadedPersistent] = await Promise.all([
-          engineReady,
-          engine.preloadFile(mainPackFile, mainPack),
-          godotSdk.preloadPersistentPaths(persistentPaths),
-        ]);
-        this._assertNotDisposed();
-        _debugLog("[Loader] 4/6 写入 /userfs 持久文件系统条目...");
-        return godotSdk.applyPreloadedPersistentPaths(preloadedPersistent);
-      });
-      _debugLog(_idbfsEnabled
-        ? "[Loader]     IDBFS 已在 Engine.init() 中完成 /userfs 恢复"
-        : "[Loader]     已恢复兼容模式下的 /userfs 条目");
+      _debugLog("[Loader] 3/5 并行初始化引擎与预加载主包...");
+      await Promise.all([
+        this._trackTask(0, () => engine.init(executable)),
+        this._trackTask(1, () => engine.preloadFile(mainPackFile, mainPack)),
+      ]);
       this._assertNotDisposed();
 
-      _debugLog("[Loader] 5/6 启动 Godot...");
+      _debugLog("[Loader] 4/5 启动 Godot...");
       _debugLog("[Loader]     canvas:", _canvas ? `${_canvas.width}x${_canvas.height}` : "null");
       if (_DEBUG) {
         const ctx = _canvas.getContext("webgl2");
@@ -495,7 +478,6 @@ class Loader {
       this._assertNotDisposed();
       const first = this._watchFirstFrame();
       this._releaseLoadingRenderer(first);
-      // Restoring above therefore guarantees user:// is ready before GDScript.
       await engine.start();
       this._assertNotDisposed();
       if (!first.armed) {
@@ -510,18 +492,10 @@ class Loader {
       this._closeSplash();
       void imagesPromise;
 
-      _debugLog("[Loader] 6/6 engine.start() 完成");
-      if (_idbfsEnabled) {
-        this._hideSyncHandler = () => { void this._flushPersistentFiles("hide"); };
+      _debugLog("[Loader] 5/5 首帧绘制完成，游戏已启动");
+      if (idbfsEnabled) {
+        this._hideSyncHandler = () => { void this._flushPersistentFiles(); };
         _api.onHide(this._hideSyncHandler);
-      } else if (_persistentWritebackEnabled) {
-        this._syncTimer = _window.setInterval(() => {
-          this._flushPersistentFiles("interval");
-        }, 5000);
-        this._hideSyncHandler = () => { this._flushPersistentFiles("hide"); };
-        _api.onHide(this._hideSyncHandler);
-      } else {
-        _debugLog("[Loader]     TikTok Native persistent writeback disabled; read-only restore remains enabled");
       }
       this.state = "running";
       _debugLog("[Loader] ✓ 加载完成，游戏已启动");
@@ -539,30 +513,23 @@ class Loader {
     if (this.state === "disposed") throw new Error("[Loader] Load was disposed");
   }
 
-  _flushPersistentFiles(reason) {
+  _flushPersistentFiles() {
     if (this._syncPromise) {
       // A hide event may arrive after the current snapshot was captured. Keep
       // one pending follow-up so the returned promise includes the latest save.
-      if (reason === "hide") this._hideSyncPending = true;
+      this._hideSyncPending = true;
       return this._syncPromise;
     }
     const flush = async () => {
       let result = false;
-      let currentReason = reason;
       do {
         this._hideSyncPending = false;
         try {
-          if (_idbfsEnabled) {
-            const forceSync = this.engine?.rtenv?.forcePersistentSync;
-            result = typeof forceSync === "function"
-              ? await forceSync.call(this.engine.rtenv)
-              : false;
-          } else {
-            result = await godotSdk.syncfs();
-          }
+          result = await this.engine.rtenv.forcePersistentSync();
+        } catch (error) {
+          console.error("[sync:hide]", error);
+          result = false;
         }
-        catch (error) { console.error(`[sync:${currentReason}]`, error); result = false; }
-        currentReason = "hide";
       } while (this._hideSyncPending && this.state !== "disposed");
       return result;
     };
@@ -698,10 +665,6 @@ class Loader {
 
   dispose() {
     if (this.state === "disposed") return;
-    if (this._syncTimer !== null) {
-      _window.clearInterval(this._syncTimer);
-      this._syncTimer = null;
-    }
     if (this._hideSyncHandler !== null && typeof _api.offHide === "function") {
       try { _api.offHide(this._hideSyncHandler); } catch (_) {}
     }

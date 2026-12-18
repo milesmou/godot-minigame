@@ -705,7 +705,12 @@ const _memoryIndexedDB = {
 
 let _indexedDB = _memoryIndexedDB;
 let _idbfs = null;
-if (PlatformRuntime.platform !== "tiktok" && PlatformRuntime.has("getFileSystemManager")) {
+if (PlatformRuntime.platform === "tiktok") {
+  if (PlatformRuntime.hasAll(["getStorageSync", "setStorageSync", "removeStorageSync"])) {
+    _idbfs = createMiniGameIDBFS({ storage: _api });
+    _indexedDB = _idbfs;
+  }
+} else if (PlatformRuntime.has("getFileSystemManager")) {
   try {
     _idbfs = createMiniGameIDBFS({
       api: _api,
