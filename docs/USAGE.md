@@ -217,14 +217,14 @@ The Godot 4.6.3 r1 and 4.7.2 r1 release templates were built with
 MiniGameSDK needs to call platform APIs: exports with them log a red warning
 and `MiniGameSDK.is_mini_game` stays `false`. Plugin v0.3.2 pins the repaired
 r2 templates; click **Download** in the dock again to replace an imported r1.
-Current full-module release templates are revision 5 and built with
+Current full-module release templates are revision 6 and built with
 `dlink_enabled=yes`; they contain `godot.side.wasm.br` in addition to
-`godot.js`, `godot.wasm.br`, and `version.txt`.
+`godot.js`, `godot.wasm.br`, and `template.json`.
 
 ### Select an external template
 
 In the **Engine Template** dropdown, select **External template** (外部模板) and choose a mini-game template ZIP containing
-`version.txt` together with `godot.js` and `godot.wasm.br` (dlink bundles also
+`template.json` together with `godot.js` and `godot.wasm.br` (dlink bundles also
 contain `godot.side.wasm.br`). The plugin verifies the version, commit, file
 set, and combined SHA-256.
 A successful import selects **External template**. Select it again to replace the ZIP. Use a ZIP from this project's template releases or
@@ -1799,7 +1799,7 @@ and passes the generated platform smoke matrix. TikTok
 additionally remains behind the required `ttmg` and real-device release gates.
 
 ```bash
-# Default: Godot 4.6.1-stable + Emscripten 4.0.3, revision 5
+# Default: Godot 4.6.1-stable + Emscripten 4.0.3, revision 6
 ./scripts/build_wasm_template.sh
 
 # Specific Godot version
@@ -1855,7 +1855,7 @@ The repo ships `.github/workflows/build-template.yml`. Trigger it manually from 
 
 A: Check the **Engine Template** status at the top of the dock:
 - Download a matching mini-game template or select an external ZIP.
-- No matching external template: verify that `version.txt` matches your editor
+- No matching external template: verify that `template.json` matches your editor
 - Template store empty: for a certified version click **Download X template**; otherwise select **External template** and pick the matching ZIP
 - Version or commit mismatch: build/import a bundle for the exact editor build
 
@@ -1873,9 +1873,9 @@ validated exact bundle, or build one with `./scripts/build_wasm_template.sh`.
 
 ### Q: Why is an older template ZIP rejected?
 
-A: A bundle must contain `version.txt`, `godot.js`, and `godot.wasm.br` (plus
+A: A bundle must contain `template.json`, `godot.js`, and `godot.wasm.br` (plus
 `godot.side.wasm.br` for dlink bundles); the exporter does not synthesize a
-bundle from unknown binaries. `version.txt` records the exact version, commit,
+bundle from unknown binaries. `template.json` records the exact version, commit,
 and combined SHA-256 of the bundle files. Rebuild the template with the current
 script or download a validated bundle from Releases.
 

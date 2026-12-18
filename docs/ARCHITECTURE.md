@@ -80,13 +80,14 @@ A template bundle is a self-contained directory with a fixed file set:
 - `godot.wasm.br` — Brotli-compressed main WebAssembly module;
 - `godot.side.wasm.br` — optional side WebAssembly module for dynamic linking
   (`dlink_enabled=yes`);
-- `version.txt` — one line, `<godot_version> <40-char commit> <bundle sha256>`.
+- `template.json` — required schema 1 manifest.
 
 The bundle SHA-256 is the lowercase digest of the concatenated bytes of
 `godot.js`, `godot.wasm.br`, and `godot.side.wasm.br` (when present), in that
-order. `version.txt` keeps the same three-field format for both three-file
-static bundles and four-file dlink bundles. A side module is accepted only when
-it exists and is covered by that hash; static three-file bundles remain valid.
+order. The manifest also contains each file's SHA-256. The exporter requires
+`build.dlink_enabled` to match the side file and rejects dynamic Spine builds.
+Legacy archives without this manifest are rejected. The manifest stays in the
+template store and is excluded from game output.
 
 The bundle pins an exact four-part Godot version such as `4.6.1.stable` and a
 full 40-character Godot source commit. Missing files, shortened versions,
@@ -104,8 +105,11 @@ and reading `Engine.get_version_info().hash` (`scripts/official_editor_commit.sh
 it is never typed by hand.
 
 模板束是固定文件集：`godot.js`、`godot.wasm.br`、可选的
-`godot.side.wasm.br`（`dlink_enabled=yes` 时生成）以及 `version.txt`。
-`version.txt` 固定为三列：精确四段式 Godot 版本、40 位源码提交、以及
+`godot.side.wasm.br`（`dlink_enabled=yes` 时生成）以及 `template.json`。
+`template.json` 使用 `schema_version: 1`。`engine` 保存 Godot 名称、三段版本号、状态和 40 位源码提交。
+`build` 保存平台、目标、小游戏标志、线程、动态链接和 Emscripten 版本。
+`third_party_modules` 只列出已编入引擎的模块，例如 `{"spine":{"version":"4.3"}}`，未启用时写 `{}`。
+`artifacts` 按文件名保存各自的 `sha256`。`bundle_sha256` 为
 `godot.js + godot.wasm.br + godot.side.wasm.br`（存在时）按顺序拼接后的 SHA-256。
 三文件静态模板与四文件 dlink 模板共用同一格式；缺少文件、缩写版本、提交不匹配、
 哈希不匹配和官方标准 Web 模板都会直接失败，导出器不会替来源不明的文件生成模板。
@@ -155,7 +159,7 @@ Imported bundles use a schema-versioned path:
 └── v1/
     └── 4.6.1.stable/
         └── 14d19694e0c88a3f9e82d899a0400f27a24c176e/
-            ├── version.txt
+            ├── template.json
             ├── godot.js
             ├── godot.wasm.br
             └── godot.side.wasm.br   # dlink bundles only
@@ -174,7 +178,7 @@ overwriting one another. A future bundle-format change gets a new store schema
 
 该目录按“精确 Godot 版本 + 源码提交”区分模板，因此多个版本与重新构建的模板可以并存。
 旧版布局只读兼容，前提是完整模板束仍能证明精确匹配。dlink 模板在目录中多出
-`godot.side.wasm.br`，哈希仍保存在 `version.txt` 第三列。未来模板束格式变化时新增
+`godot.side.wasm.br`，哈希保存在 `template.json` 的 `artifacts` 中。未来模板束格式变化时新增
 `v2` 目录，不会静默重解释已有的 `v1` 数据。
 
 ## Platform contracts / 平台契约
@@ -209,7 +213,7 @@ The project has four independent version numbers:
 | Axis | Changes when | Compatibility rule |
 |---|---|---|
 | Plugin SemVer | editor UX or exporter behavior changes | while pre-1.0, breaking behavior increments minor; after 1.0 it increments major |
-| Template bundle format | `version.txt` or bundle file-set meaning changes | unsupported format fails closed |
+| Template bundle format | `template.json` or bundle file-set meaning changes | unsupported format fails closed |
 | Bridge ABI | JS/GDScript contract changes | handshake must match exactly |
 | Output manifest schema | ownership or artifact metadata changes | only a recognized manifest owns a directory |
 

@@ -209,6 +209,8 @@ static func get_template_status(mode: String = "auto") -> Dictionary:
 		"dynamic_linking": false,
 		"has_spine": false,
 		"spine_version": "",
+		"third_party_modules": {},
+		"bundle_sha256": "",
 		"ready": false,
 		"editor_version": editor_version,
 		"editor_commit": editor_commit,
@@ -234,14 +236,16 @@ static func get_template_status(mode: String = "auto") -> Dictionary:
 		result.dynamic_linking = bundle.dynamic_linking
 		result.has_spine = bundle.has_spine
 		result.spine_version = bundle.spine_version
+		result.third_party_modules = bundle.manifest.third_party_modules.duplicate(true)
 		result.ready = true
 		result.template_version = bundle.godot_version
 		result.template_directory = bundle.root_dir
 		result.template_commit = bundle.godot_commit
+		result.bundle_sha256 = bundle.bundle_sha256
 		result.emscripten_version = bundle.emscripten_version
-		result.bridge_abi = int(bundle.manifest.get("bridgeAbi", 0))
-		result.profile = str(bundle.manifest.get("profile", ""))
-		result.target = str(bundle.manifest.get("target", ""))
+		result.bridge_abi = TemplateBundle.BRIDGE_ABI
+		result.profile = TemplateBundle.PROFILE
+		result.target = str(bundle.manifest.build.target).trim_prefix("template_")
 		result.template_revision = int(bundle.manifest.get("revision", 0))
 		var disabled_modules: Variant = bundle.manifest.get("disabledModules")
 		if disabled_modules is Array:
@@ -312,7 +316,7 @@ static func _select_template_bundle(
 
 ## Imports a mini-game compatible engine template zip into the per-version
 ## template store. The destination directory is keyed by the ZIP's *own*
-## version.txt when present, so users can install a 4.6 template from a 4.3
+## required template.json, so users can install a 4.6 template from a 4.3
 ## editor without it being misfiled under `templates/4.3/`.
 func import_template_zip(zip_path: String) -> Error:
 	return _import_project_template(zip_path, _upstream_template_store().path_join("v1"), false)
@@ -411,7 +415,7 @@ func _migrate_project_template(legacy: String, store: String) -> Error:
 				"godot.js",
 				"godot.wasm.br",
 				TemplateBundle.DYNAMIC_LINKING_FILE,
-				TemplateBundle.VERSION_FILE,
+				TemplateBundle.MANIFEST_FILE,
 			]
 			if not FileAccess.file_exists(
 				legacy.path_join(TemplateBundle.DYNAMIC_LINKING_FILE)
@@ -449,24 +453,23 @@ func _import_template_zip_to_store(
 	var archive_files := reader.get_files()
 	var version_entry := ""
 	for entry in archive_files:
-		if entry.get_file() == TemplateBundle.VERSION_FILE:
+		if entry.get_file() == TemplateBundle.MANIFEST_FILE:
 			version_entry = entry
 			break
 	if version_entry.is_empty():
 		reader.close()
-		_log("[color=red]模板 ZIP 必须包含 version.txt[/color]")
+		_log("[color=red]模板 ZIP 必须包含 template.json[/color]")
 		return ERR_INVALID_DATA
 
 	var version_text := reader.read_file(version_entry).get_string_from_utf8()
-	var parsed_version := TemplateBundle.parse_version_file(version_text)
+	var parsed_version := TemplateBundle.parse_manifest(version_text)
 	if parsed_version.is_empty():
 		reader.close()
-		_log("[color=red]ZIP 中的 version.txt 格式无效（应为: <版本> <commit> <sha256>）[/color]")
+		_log("[color=red]ZIP 中的 template.json 格式无效（需要 schema_version 1）[/color]")
 		return ERR_INVALID_DATA
 
-	var zip_version := str(parsed_version.version)
-	var zip_commit := str(parsed_version.commit)
-	var zip_sha256 := str(parsed_version.sha256)
+	var zip_version: String = parsed_version.engine.version + "." + parsed_version.engine.status
+	var zip_commit := TemplateBundle.normalize_commit(parsed_version.engine.commit)
 
 	var archive_root := version_entry.get_base_dir()
 	archive_root = "" if archive_root == "." else archive_root
@@ -477,7 +480,7 @@ func _import_template_zip_to_store(
 		found_side_wasm_br = TemplateBundle.DYNAMIC_LINKING_FILE
 	if not archive_files.has(found_js) or not archive_files.has(found_wasm_br):
 		reader.close()
-		_log("[color=red]version.txt 同目录缺少 godot.js 或 godot.wasm.br[/color]")
+		_log("[color=red]template.json 同目录缺少 godot.js 或 godot.wasm.br[/color]")
 		return ERR_FILE_NOT_FOUND
 	if not archive_files.has(found_side_wasm_br):
 		found_side_wasm_br = ""
@@ -545,15 +548,10 @@ func _import_template_zip_to_store(
 
 	reader.close()
 
-	write_err = TemplateBundle.write_version_file(
-		staging_dir.path_join(TemplateBundle.VERSION_FILE),
-		version_key,
-		zip_commit,
-		zip_sha256,
-	)
+	write_err = _write_buffer(staging_dir.path_join(TemplateBundle.MANIFEST_FILE), version_text.to_utf8_buffer())
 	if write_err != OK:
 		_rm_rf(staging_dir)
-		_log("[color=red]无法写入 version.txt[/color]")
+		_log("[color=red]无法写入 template.json[/color]")
 		return write_err
 
 	var imported_bundle = TemplateBundle.load_from_directory(
@@ -1220,7 +1218,7 @@ func _write_output_manifest(
 			"sha256": bundle.bundle_sha256,
 			"bridge_abi": TemplateBundle.BRIDGE_ABI,
 			"profile": TemplateBundle.PROFILE,
-			"target": TemplateBundle.TARGET,
+			"target": str(bundle.manifest.build.target).trim_prefix("template_"),
 			"dynamic_linking": bundle.dynamic_linking,
 			"spine_version": bundle.spine_version,
 			"source_artifacts": source_artifacts,
@@ -1284,7 +1282,7 @@ func _validate_output_manifest(
 		or TemplateBundle.normalize_sha256(str(template.get("sha256", ""))).is_empty()
 		or int(template.get("bridge_abi", 0)) != TemplateBundle.BRIDGE_ABI
 		or str(template.get("profile", "")) != TemplateBundle.PROFILE
-		or str(template.get("target", "")) != TemplateBundle.TARGET
+		or str(template.get("target", "")) not in TemplateBundle.TARGETS
 	):
 		_log("  [color=red]所有权清单模板身份无效[/color]")
 		return ERR_INVALID_DATA

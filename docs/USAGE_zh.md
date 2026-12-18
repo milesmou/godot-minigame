@@ -199,12 +199,12 @@ Godot 4.6.3 r1 和 4.7.2 r1 的发行模板使用 `javascript_eval=no` 构建，
 MiniGameSDK 调用平台 API 所需的 JavaScriptBridge 接口：用它们导出时日志会给出红色警告，
 `MiniGameSDK.is_mini_game` 始终为 `false`。插件 v0.3.2 固定了修复后的 r2 模板，
 已导入 r1 的项目请在导出面板里重新点一次 **下载** 替换。
-当前 full 发行模板为 revision 5，开启 `dlink_enabled=yes`，ZIP 除
-`godot.js`、`godot.wasm.br`、`version.txt` 外还包含 `godot.side.wasm.br`。
+当前 full 发行模板为 revision 6，开启 `dlink_enabled=yes`，ZIP 除
+`godot.js`、`godot.wasm.br`、`template.json` 外还包含 `godot.side.wasm.br`。
 
 ### 选择外部模板
 
-在 **引擎模板** 下拉菜单选择 **外部模板**，再选择包含 `version.txt`、`godot.js`、
+在 **引擎模板** 下拉菜单选择 **外部模板**，再选择包含 `template.json`、`godot.js`、
 `godot.wasm.br` 的小游戏模板 ZIP（dlink 模板还包含 `godot.side.wasm.br`）。
 插件验证版本、提交、文件集合与联合 SHA-256，导入成功后会切换到 **外部模板**。再次选择该项可更换 ZIP。
 可使用本项目模板 Release 提供的 ZIP，或按[自定义引擎模板构建说明](#12-编译自定义引擎模板)生成 ZIP。
@@ -1793,7 +1793,7 @@ TikTok 还要通过必需的 `ttmg` 与真机发布门禁。
 
 A: 查看 Dock 上方的 **引擎模板** 状态：
 - 在项目工具菜单下载匹配的小游戏引擎模板，或选择外部 ZIP。
-- 没有匹配的外部模板：确认模板中的 `version.txt` 与编辑器匹配
+- 没有匹配的外部模板：确认模板中的 `template.json` 与编辑器匹配
 - 模板库为空：已认证的版本点 **下载 X 模板**，其它版本选择 **外部模板** 并打开对应的 ZIP
 - 版本或提交不匹配：为当前精确编辑器构建导入对应模板
 
@@ -1810,9 +1810,9 @@ Web 模板；请用精确匹配、验证通过的模板重新导出，或运行
 
 ### Q: 为什么旧版模板 ZIP 被拒绝？
 
-A: 模板必须包含 `version.txt`、`godot.js`、`godot.wasm.br`（dlink 模板还含
+A: 模板必须包含 `template.json`、`godot.js`、`godot.wasm.br`（dlink 模板还含
 `godot.side.wasm.br`），导出器不会根据来源未知的二进制文件自动生成模板。
-`version.txt` 记录精确版本、提交和模板束文件的联合 SHA-256。请用当前脚本重新构建，
+`template.json` 记录精确版本、提交和模板束文件的联合 SHA-256。请用当前脚本重新构建，
 或从 Releases 下载经过验证的模板包。
 
 ### Q: 我能直接用标准 Web 导出吗？

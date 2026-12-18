@@ -16,7 +16,7 @@ func _init() -> void:
 			== OS.get_environment("EXPECTED_GODOT_VERSION")
 		and str(status.get("template_commit", ""))
 			== OS.get_environment("EXPECTED_GODOT_COMMIT")
-		and TemplateBundle._read_text(str(status.template_directory).path_join("version.txt")).get_slice(" ", 2)
+		and str(status.bundle_sha256)
 			== OS.get_environment("EXPECTED_BUNDLE_SHA")
 		and int(status.get("bridge_abi", 0))
 			== int(OS.get_environment("EXPECTED_BRIDGE_ABI"))

@@ -358,8 +358,10 @@ func _refresh_template_status() -> void:
 			version_note += " / ABI %d" % bridge_abi
 		if template_revision > 0:
 			version_note += " / r%d" % template_revision
-		if bool(status.get("has_spine", false)):
-			version_note += " / Spine " + str(status.spine_version)
+		var modules: Dictionary = status.get("third_party_modules", {})
+		for key in modules:
+			var label := "Spine" if key == "spine" else str(key)
+			version_note += " / " + (label + " " + str(modules[key].version)).replace("[", "[lb]")
 	else:
 		version_note = "编辑器 %s" % ver_key
 	template_status.clear()
@@ -376,7 +378,7 @@ func _refresh_template_status() -> void:
 			_offer_newer_revision(status, template_revision)
 		_:
 			if uses_external:
-				template_status.append_text("暂无匹配当前编辑器的外部模板。")
+				template_status.append_text("请使用与当前编辑器匹配且包含 template.json 的外部模板。")
 				return
 			template_status.append_text("[color=red]✗ 未找到精确匹配的引擎模板[/color] (Godot %s)" % ver_key)
 			_download_entry = TemplateDownload.find_for_editor(
@@ -385,7 +387,7 @@ func _refresh_template_status() -> void:
 				str(status.get("editor_commit", "")),
 			)
 			if _download_entry.is_empty():
-				template_status.append_text("\n当前编辑器没有已认证的模板。")
+				template_status.append_text("\n暂无可下载的新格式模板，请导入包含 template.json 的模板。")
 			else:
 				template_status.append_text("\n可下载与当前编辑器匹配的已认证模板。")
 	download_btn.visible = not _download_entry.is_empty()

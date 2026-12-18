@@ -97,12 +97,12 @@ ZIP therefore contains four files:
   `scripts/package_minigame.cjs`);
 - `godot.wasm.br`;
 - `godot.side.wasm.br`;
-- `version.txt` (`<godot_version> <40-char commit> <sha256>`).
+- `template.json` (schema 1, including engine, build, third-party modules, artifact and bundle hashes).
 
 The bundle SHA-256 covers the concatenated `godot.js`, `godot.wasm.br`, and
 `godot.side.wasm.br` bytes in that order. Local and CI template builds default
-to revision 5; `scripts/build_minigame_release.py` computes the same hash and
-records `bundleFormat: version_txt_4files` in its build manifest. Three-file
+to revision 6; `scripts/build_minigame_release.py` computes the same hash and
+records `bundleFormat: template_json_v1` in its build manifest. Three-file
 static bundles remain supported by the importer, but new GitHub full templates
 are dlink-enabled. Godot 4.8 enables Wasm exceptions in its dlink build, so
 those modules keep exception handling enabled; older builds continue to disable
@@ -116,7 +116,7 @@ locally or by **Build Mini-Game WASM Template**:
 ```
 
 The verifier accepts a ZIP or directory containing exactly `godot.js`,
-`godot.wasm.br`, `godot.side.wasm.br`, and `version.txt`. It decompresses both
+`godot.wasm.br`, `godot.side.wasm.br`, and `template.json`. It decompresses both
 WASM modules, requires `GodotJSWrapper` in `godot.js`, and checks the bridge
 interface and callback function imports across the main and side modules.
 

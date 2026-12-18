@@ -111,7 +111,7 @@ func _ownership_manifest(
 			"bridge_abi": TemplateBundle.BRIDGE_ABI,
 			"revision": 1,
 			"profile": TemplateBundle.PROFILE,
-			"target": TemplateBundle.TARGET,
+			"target": "release",
 			"dynamic_linking": dynamic_linking,
 			"source_artifacts": source_artifacts,
 		},

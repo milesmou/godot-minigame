@@ -31,13 +31,13 @@ if [ -n "$(find "$PACKAGE_DIR" -type l -print -quit)" ]; then
     exit 1
 fi
 EXPECTED_FILES="$(printf '%s\n' \
-    godot.js godot.wasm.br godot.side.wasm.br version.txt | LC_ALL=C sort)"
+    godot.js godot.wasm.br godot.side.wasm.br template.json | LC_ALL=C sort)"
 ACTUAL_FILES="$(
     cd "$PACKAGE_DIR"
     find . -type f -print | sed 's#^\./##' | LC_ALL=C sort
 )"
 if [ "$ACTUAL_FILES" != "$EXPECTED_FILES" ]; then
-    echo "Template bundle must contain exactly the four dlink contract files: godot.js, godot.wasm.br, godot.side.wasm.br, version.txt" >&2
+    echo "Template bundle must contain exactly the four dlink contract files: godot.js, godot.wasm.br, godot.side.wasm.br, template.json" >&2
     echo "Expected:" >&2
     printf '%s\n' "$EXPECTED_FILES" >&2
     echo "Actual:" >&2
@@ -45,38 +45,15 @@ if [ "$ACTUAL_FILES" != "$EXPECTED_FILES" ]; then
     exit 1
 fi
 
-for required in version.txt godot.js godot.wasm.br godot.side.wasm.br; do
+for required in template.json godot.js godot.wasm.br godot.side.wasm.br; do
     if [ ! -s "${PACKAGE_DIR}/${required}" ]; then
         echo "Template bundle is missing or has an empty $required" >&2
         exit 1
     fi
 done
 
-read -r FILE_VERSION FILE_COMMIT FILE_SHA EXTRA < "${PACKAGE_DIR}/version.txt" || true
-if [ -n "${EXTRA:-}" ] \
-    || ! [[ "${FILE_VERSION:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9A-Za-z]+$ ]] \
-    || ! [[ "${FILE_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]] \
-    || ! [[ "${FILE_SHA:-}" =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Invalid version.txt format (expected: <version> <40-char commit> <64-char sha256>)" >&2
-    exit 1
-fi
-
-sha256_bundle() {
-    if command -v shasum >/dev/null 2>&1; then
-        cat "$1" "$2" "$3" | shasum -a 256 | cut -d' ' -f1
-    else
-        cat "$1" "$2" "$3" | sha256sum | cut -d' ' -f1
-    fi
-}
-
-ACTUAL_SHA="$(sha256_bundle \
-    "${PACKAGE_DIR}/godot.js" \
-    "${PACKAGE_DIR}/godot.wasm.br" \
-    "${PACKAGE_DIR}/godot.side.wasm.br")"
-if [ "$FILE_SHA" != "$ACTUAL_SHA" ]; then
-    echo "Checksum mismatch for godot.js + godot.wasm.br + godot.side.wasm.br: expected $FILE_SHA, got $ACTUAL_SHA" >&2
-    exit 1
-fi
+identity="$(node "$SCRIPT_DIR/template_manifest.cjs" verify "$PACKAGE_DIR")"
+read -r FILE_VERSION FILE_COMMIT <<< "$identity"
 
 node --check "${PACKAGE_DIR}/godot.js"
 brotli --decompress --force --output="${TEMP_DIR}/godot.wasm" "${PACKAGE_DIR}/godot.wasm.br"

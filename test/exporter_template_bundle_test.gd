@@ -49,7 +49,7 @@ func _pack_bundle(zip_path: String, bundle_root: String) -> void:
 	if err != OK:
 		return
 	var bundle_files := [
-		TemplateBundle.VERSION_FILE,
+		TemplateBundle.MANIFEST_FILE,
 		"godot.js",
 		"godot.wasm.br",
 	]
@@ -90,9 +90,20 @@ func _make_bundle(
 		_write(side_path, side_wasm)
 	var sha := TemplateBundle.compute_bundle_sha256(
 		path.path_join("godot.js"), path.path_join("godot.wasm.br"), side_path)
-	var err := TemplateBundle.write_version_file(
-		path.path_join(TemplateBundle.VERSION_FILE), version, commit, sha)
-	_assert_true(err == OK, "fixture version.txt should be writable")
+	var artifacts := {}
+	for name in ["godot.js", "godot.wasm.br", TemplateBundle.DYNAMIC_LINKING_FILE]:
+		if FileAccess.file_exists(path.path_join(name)):
+			artifacts[name] = {"sha256": FileAccess.get_sha256(path.path_join(name))}
+	var manifest := {
+		"schema_version": 1,
+		"engine": {"name": "Godot", "version": version.get_basename(), "status": version.get_extension(), "commit": commit},
+		"build": {"platform": "web", "minigame": true, "target": "template_release",
+			"threads_enabled": false, "dlink_enabled": not side_path.is_empty(), "emscripten_version": "4.0.11"},
+		"third_party_modules": {},
+		"artifacts": artifacts,
+		"bundle_sha256": sha,
+	}
+	_write(path.path_join(TemplateBundle.MANIFEST_FILE), JSON.stringify(manifest))
 	return sha
 
 
@@ -153,10 +164,10 @@ func _init() -> void:
 	var wasm_only := _root.path_join("wasm-only")
 	DirAccess.make_dir_recursive_absolute(js_only)
 	DirAccess.make_dir_recursive_absolute(wasm_only)
-	_write(js_only.path_join("godot.js"), "js")
-	_write(js_only.path_join("version.txt"), "4.6.1.stable %s %s\n" % [COMMIT_A, "0".repeat(64)])
-	_write(wasm_only.path_join("godot.wasm.br"), "wasm")
-	_write(wasm_only.path_join("version.txt"), "4.6.1.stable %s %s\n" % [COMMIT_A, "0".repeat(64)])
+	_make_bundle(js_only, "4.6.1.stable", COMMIT_A)
+	_make_bundle(wasm_only, "4.6.1.stable", COMMIT_A)
+	DirAccess.remove_absolute(js_only.path_join("godot.wasm.br"))
+	DirAccess.remove_absolute(wasm_only.path_join("godot.js"))
 	selected = TemplateBundle.select([
 		{"source": "js", "root": js_only, "priority": 20},
 		{"source": "wasm", "root": wasm_only, "priority": 10},
@@ -185,10 +196,11 @@ func _init() -> void:
 
 	var uppercase_dir := _root.path_join("uppercase-hashes")
 	var sha := _make_bundle(uppercase_dir, "4.6.1.stable", COMMIT_A)
-	_write(
-		uppercase_dir.path_join(TemplateBundle.VERSION_FILE),
-		"4.6.1.stable %s %s\n" % [COMMIT_A.to_upper(), sha.to_upper()],
-	)
+	var uppercase_path := uppercase_dir.path_join(TemplateBundle.MANIFEST_FILE)
+	var upper := TemplateBundle.parse_manifest(TemplateBundle._read_text(uppercase_path))
+	upper.engine.commit = COMMIT_A.to_upper()
+	upper.bundle_sha256 = sha.to_upper()
+	_write(uppercase_path, JSON.stringify(upper))
 	var uppercase_bundle = TemplateBundle.load_from_directory(
 		"uppercase", uppercase_dir, "4.6.1.stable", "abcdef123")
 	_assert_true(uppercase_bundle.valid, "commit and SHA-256 hex case must not affect bundle validity")
@@ -226,15 +238,17 @@ func _init() -> void:
 		"output validation should reject an invalid bundle SHA-256",
 	)
 
-	# Old single-value version.txt (without commit and sha256) must be rejected.
+	# Even a valid legacy bundle must be rejected.
 	var old_version := _root.path_join("old-version")
 	DirAccess.make_dir_recursive_absolute(old_version)
-	_write(old_version.path_join("godot.js"), "js")
+	_write(old_version.path_join("godot.js"), "// spine-godot-minigame 4.3")
 	_write(old_version.path_join("godot.wasm.br"), "wasm")
-	_write(old_version.path_join("version.txt"), "4.6.1.stable\n")
+	var old_sha := TemplateBundle.compute_bundle_sha256(
+		old_version.path_join("godot.js"), old_version.path_join("godot.wasm.br"))
+	_write(old_version.path_join("version.txt"), "4.6.1.stable %s %s\n" % [COMMIT_A, old_sha])
 	var custom = TemplateBundle.load_from_directory(
 		"addon", old_version, "4.6.1.stable", "abcdef123")
-	_assert_true(not custom.valid, "version.txt without commit and sha256 must be rejected")
+	_assert_true(not custom.valid, "legacy version.txt and JS markers must be rejected")
 
 	# Import two bundles with different commits into the isolated store.
 	var store_root := _root.path_join("isolated-store/v1")
@@ -253,8 +267,8 @@ func _init() -> void:
 		import_paths.append(imported_path)
 		_assert_true(
 			FileAccess.file_exists(
-				imported_path.path_join(TemplateBundle.VERSION_FILE)),
-			"imported template should contain version.txt",
+				imported_path.path_join(TemplateBundle.MANIFEST_FILE)),
+			"imported template should contain template.json",
 		)
 	_assert_true(
 		import_paths.size() == 2 and import_paths[0] != import_paths[1],
@@ -277,7 +291,7 @@ func _init() -> void:
 	)
 
 	# Four-file dlink bundles: the hash covers JS, main WASM, then side WASM,
-	# while version.txt keeps the same three-field format.
+	# and template.json declares the side artifact.
 	var dlink_dir := _root.path_join("dlink-bundle")
 	var dlink_sha := _make_bundle(
 		dlink_dir, "4.7.2.stable", COMMIT_A, "side-brotli-fixture\n")
@@ -298,12 +312,7 @@ func _init() -> void:
 			TemplateBundle.DYNAMIC_LINKING_FILE),
 		"four-file dlink bundle should validate and expose the side module",
 	)
-	_assert_true(
-		TemplateBundle.build_version_file(dlink_dir, "4.7.2.stable", COMMIT_A)
-			== TemplateBundle.format_version_file(
-				"4.7.2.stable", COMMIT_A, dlink_sha),
-		"dlink version.txt must keep the three-field format",
-	)
+	_assert_true(dlink_bundle.manifest.artifacts.size() == 3, "dlink manifest must hash all three files")
 	_write(dlink_dir.path_join(TemplateBundle.DYNAMIC_LINKING_FILE), "tampered\n")
 	var tampered_dlink = TemplateBundle.load_from_directory(
 		"dlink", dlink_dir, "4.7.2.stable", "abcdef123")
@@ -326,7 +335,7 @@ func _init() -> void:
 		"stale", side_without_hash, "4.7.2.stable", "abcdef123")
 	_assert_true(
 		not stale_dlink.valid,
-		"a side module missing from the version.txt hash must be rejected",
+		"a side module missing from the template.json hashes must be rejected",
 	)
 
 	var dlink_zip := _root.path_join("template-dlink.zip")
@@ -351,28 +360,27 @@ func _init() -> void:
 
 	var spine_dir := _root.path_join("spine-bundle")
 	_make_bundle(spine_dir, "4.7.2.stable", COMMIT_A)
-	for version in ["4.2", "4.3", "3.8", "4.30", "4.2\n// spine-godot-minigame 4.3"]:
-		_write(
-			spine_dir.path_join("godot.js"),
-			"var Engine = {};\n// spine-godot-minigame %s\r\n" % version,
-		)
-		var spine_sha := TemplateBundle.compute_bundle_sha256(
-			spine_dir.path_join("godot.js"),
-			spine_dir.path_join("godot.wasm.br"),
-		)
-		TemplateBundle.write_version_file(
-			spine_dir.path_join(TemplateBundle.VERSION_FILE),
-			"4.7.2.stable",
-			COMMIT_A,
-			spine_sha,
-		)
+	var manifest_path := spine_dir.path_join(TemplateBundle.MANIFEST_FILE)
+	var fixture := TemplateBundle.parse_manifest(TemplateBundle._read_text(manifest_path))
+	for key in ["engine", "build", "artifacts", "third_party_modules", "bundle_sha256", "schema_version"]:
+		var incomplete := fixture.duplicate(true)
+		incomplete.erase(key)
+		_assert_true(TemplateBundle.parse_manifest(JSON.stringify(incomplete)).is_empty(), "require " + key)
+	var damaged := fixture.duplicate(true)
+	damaged.artifacts["godot.js"].sha256 = "0".repeat(64)
+	_write(manifest_path, JSON.stringify(damaged))
+	_assert_true(not TemplateBundle.load_from_directory(
+		"bad", spine_dir, "4.7.2.stable", COMMIT_A).valid, "reject individual hash mismatch")
+	for version in ["4.2", "4.3", "3.8", "4.30", ""]:
+		fixture.third_party_modules = {"spine": {"version": version}, "future": {"version": "1.0"}}
+		_write(manifest_path, JSON.stringify(fixture))
 		var spine_bundle = TemplateBundle.load_from_directory(
 			"spine", spine_dir, "4.7.2.stable", "abcdef123")
 		if version in ["4.2", "4.3"]:
 			_assert_true(spine_bundle.valid and spine_bundle.has_spine and spine_bundle.spine_version == version,
 				"read exact runtime from template: " + version)
 		else:
-			_assert_true(not spine_bundle.valid, "reject unknown or conflicting runtime markers")
+			_assert_true(not spine_bundle.valid, "reject unsupported runtime versions")
 	_assert_true(
 		not imported_dlink.has_spine,
 		"regular templates must keep Spine handling disabled",

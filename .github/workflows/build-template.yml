@@ -17,7 +17,7 @@ on:
         description: "Immutable template revision"
         required: true
         type: string
-        default: "5"
+        default: "6"
       publish_release:
         description: "Publish after every validation passes"
         required: true
@@ -205,19 +205,12 @@ jobs:
           node scripts/package_minigame.cjs template-package
           rm -f template-package/godot.wasm template-package/godot.side.wasm
           canonical_version="${GODOT_TAG//-/.}"
-          bundle_sha="$(
-            cat \
-              template-package/godot.js \
-              template-package/godot.wasm.br \
-              template-package/godot.side.wasm.br \
-              | sha256sum | cut -d' ' -f1
-          )"
-          printf '%s %s %s\n' "$canonical_version" "$GODOT_COMMIT" "$bundle_sha" > template-package/version.txt
+          node addons/godot-minigame/editor/build_tools/template_manifest.cjs write template-package "$canonical_version" "$GODOT_COMMIT" "$EMSDK_VERSION" dlink "$TEMPLATE_REVISION"
           find template-package -type f -exec chmod 0644 {} +
           find template-package -type f -exec touch -t 198001010000 {} +
           bundle="godot_minigame_template_${GODOT_TAG}_emsdk-${EMSDK_VERSION}_2d-full_release_abi-${BRIDGE_ABI}_r${TEMPLATE_REVISION}.zip"
           rm -f "$bundle" "${bundle}.sha256"
-          (cd template-package && zip -X -9 "../$bundle" godot.js godot.wasm.br godot.side.wasm.br version.txt)
+          (cd template-package && zip -X -9 "../$bundle" godot.js godot.wasm.br godot.side.wasm.br template.json)
           sha256sum "$bundle" > "${bundle}.sha256"
           echo "path=$bundle" >> "$GITHUB_OUTPUT"
           echo "name=${bundle%.zip}" >> "$GITHUB_OUTPUT"

@@ -2,23 +2,14 @@
 extends RefCounted
 ## A validated, indivisible Godot JavaScript/WASM engine template.
 ##
-## A template bundle directory contains either three files or the dynamic-link
-## four-file form:
-## - godot.js
-## - godot.wasm.br
-## - godot.side.wasm.br (optional)
-## - version.txt  ("<godot_version> <godot_commit> <sha256>\n")
-##
-## The sha256 is the lowercase 64-char SHA-256 of the concatenated bytes of
-## godot.js, godot.wasm.br, and godot.side.wasm.br when present.
-
-const VERSION_FILE := "version.txt"
+## template.json is the only source of build identity and module versions.
+const MANIFEST_FILE := "template.json"
 const DYNAMIC_LINKING_FILE := "godot.side.wasm.br"
 const SPINE_VERSIONS := ["4.2", "4.3"]
 const SCHEMA_VERSION := 1
 const BRIDGE_ABI := 1
 const PROFILE := "2d_full"
-const TARGET := "release"
+const TARGETS := ["release", "debug"]
 
 static var _emscripten_version_regex: RegEx
 static var _emscripten_compare_regex: RegEx
@@ -84,24 +75,6 @@ static func normalize_sha256(value: String) -> String:
 		if "0123456789abcdef".find(str(character)) == -1:
 			return ""
 	return text
-
-
-func _read_spine_version() -> bool:
-	var js := FileAccess.get_file_as_string(javascript_path)
-	if not js.contains("// spine-godot-minigame"):
-		return true
-	var marker := RegEx.new()
-	marker.compile("(?m)^[ \\t]*// spine-godot-minigame([^\\r\\n]*)")
-	for match_result in marker.search_all(js):
-		var version := match_result.get_string(1).strip_edges()
-		if not SPINE_VERSIONS.has(version):
-			error = "Unsupported Spine template version: " + version
-			return false
-		if has_spine and spine_version != version:
-			error = "Conflicting Spine template versions"
-			return false
-		spine_version = version
-	return true
 
 
 static func normalize_emscripten_version(value: String) -> String:
@@ -171,9 +144,10 @@ static func compare_emscripten_versions(left: String, right: String) -> int:
 	return 1 if left_suffix > right_suffix else -1
 
 
-## Computes the combined SHA-256 of the bundle files in their contract order.
+## Verify individual hashes while streaming the combined hash in contract order.
 static func compute_bundle_sha256(
 	js_path: String, wasm_path: String, side_wasm_path: String = "",
+	artifacts: Dictionary = {},
 ) -> String:
 	if not FileAccess.file_exists(js_path) or not FileAccess.file_exists(wasm_path):
 		return ""
@@ -189,6 +163,10 @@ static func compute_bundle_sha256(
 		var file := FileAccess.open(path, FileAccess.READ)
 		if not file:
 			return ""
+		var digest := HashingContext.new()
+		if not artifacts.is_empty() and digest.start(HashingContext.HASH_SHA256) != OK:
+			file.close()
+			return ""
 		var chunk_size := 1024 * 1024
 		while file.get_position() < file.get_length():
 			var remaining := file.get_length() - file.get_position()
@@ -196,78 +174,69 @@ static func compute_bundle_sha256(
 			if chunk.is_empty():
 				file.close()
 				return ""
-			if ctx.update(chunk) != OK:
+			if ctx.update(chunk) != OK or (not artifacts.is_empty() and digest.update(chunk) != OK):
 				file.close()
 				return ""
 		var err := file.get_error()
 		file.close()
 		if err != OK and err != ERR_FILE_EOF:
 			return ""
+		if not artifacts.is_empty() and digest.finish().hex_encode() != normalize_sha256(
+			artifacts[path.get_file()].sha256):
+			return ""
 	return ctx.finish().hex_encode().to_lower()
 
 
-## Parses version.txt in the exact three-token space-separated format:
-##   <godot_version> <godot_commit> <sha256>
-static func parse_version_file(text: String) -> Dictionary:
-	var stripped := text.strip_edges()
-	if stripped.is_empty() or stripped.find("\n") != -1 or stripped.find("\r") != -1:
+static func parse_manifest(text: String) -> Dictionary:
+	var json := JSON.new()
+	if json.parse(text) != OK or not json.data is Dictionary:
 		return {}
-	var tokens := stripped.split(" ", false)
-	if tokens.size() != 3:
+	var data: Dictionary = json.data
+	if data.get("schema_version") != SCHEMA_VERSION:
 		return {}
-	var version := normalize_version(tokens[0])
-	var commit := normalize_commit(tokens[1])
-	var sha256 := normalize_sha256(tokens[2])
-	if version.is_empty() or commit.length() != 40 or sha256.is_empty():
+	if data.has("revision") and (typeof(data.revision) not in [TYPE_INT, TYPE_FLOAT]
+			or data.revision < 0 or data.revision != int(data.revision)):
 		return {}
-	return {
-		"version": version,
-		"commit": commit,
-		"sha256": sha256,
-	}
-
-
-static func format_version_file(version: String, commit: String, sha256: String) -> String:
-	var normalized_version := normalize_version(version)
-	var normalized_commit := normalize_commit(commit)
-	var normalized_sha := normalize_sha256(sha256)
-	if normalized_version.is_empty() or normalized_commit.length() != 40 or normalized_sha.is_empty():
-		return ""
-	return "%s %s %s\n" % [normalized_version, normalized_commit, normalized_sha]
-
-
-static func build_version_file(root: String, version: String, commit: String) -> String:
-	var js_path := root.path_join("godot.js")
-	var br_path := root.path_join("godot.wasm.br")
-	var side_path := root.path_join(DYNAMIC_LINKING_FILE)
-	if not FileAccess.file_exists(side_path):
-		side_path = ""
-	var sha := compute_bundle_sha256(js_path, br_path, side_path)
-	if sha.is_empty():
-		return ""
-	return format_version_file(version, commit, sha)
-
-
-static func write_version_file(
-	path: String, version: String, commit: String, sha256: String,
-) -> Error:
-	var content := format_version_file(version, commit, sha256)
-	if content.is_empty():
-		return ERR_INVALID_DATA
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if not file:
-		return FileAccess.get_open_error()
-	file.store_string(content)
-	var write_error := file.get_error()
-	file.close()
-	if write_error != OK:
-		return write_error
-	var verification := FileAccess.open(path, FileAccess.READ)
-	if not verification:
-		return ERR_CANT_CREATE
-	var size_ok := verification.get_length() == content.to_utf8_buffer().size()
-	verification.close()
-	return OK if size_ok else ERR_FILE_CORRUPT
+	for key in ["engine", "build", "third_party_modules", "artifacts"]:
+		if not data.get(key) is Dictionary:
+			return {}
+	var engine: Dictionary = data.engine
+	if engine.get("name") != "Godot":
+		return {}
+	for key in ["version", "status", "commit"]:
+		if not engine.get(key) is String:
+			return {}
+	if engine.version.split(".").size() != 3 or engine.status.is_empty():
+		return {}
+	for part in engine.version.split("."):
+		if not part.is_valid_int() or part.begins_with("+") or part.begins_with("-"):
+			return {}
+	var version := normalize_version(engine.version + "." + engine.status)
+	var commit := normalize_commit(engine.commit)
+	if version.is_empty() or version != engine.version + "." + engine.status or commit.length() != 40 or engine.commit.length() != 40:
+		return {}
+	var build: Dictionary = data.build
+	if (build.get("platform") != "web" or build.get("minigame") != true
+			or build.get("target") not in ["template_release", "template_debug"]
+			or build.get("threads_enabled") != false or not build.get("dlink_enabled") is bool
+			or not build.get("emscripten_version") is String
+			or normalize_emscripten_version(build.emscripten_version).is_empty()):
+		return {}
+	if not data.get("bundle_sha256") is String or normalize_sha256(data.bundle_sha256).is_empty():
+		return {}
+	var names := ["godot.js", "godot.wasm.br"]
+	if build.dlink_enabled:
+		names.append(DYNAMIC_LINKING_FILE)
+	if data.artifacts.size() != names.size():
+		return {}
+	for name in names:
+		var entry: Variant = data.artifacts.get(name)
+		if not entry is Dictionary or not entry.get("sha256") is String or normalize_sha256(entry.sha256).is_empty():
+			return {}
+	for module in data.third_party_modules.values():
+		if not module is Dictionary or not module.get("version") is String or module.version.strip_edges().is_empty():
+			return {}
+	return data
 
 
 static func load_from_directory(
@@ -281,40 +250,28 @@ static func load_from_directory(
 	var bundle := new()
 	bundle.source = source_name
 	bundle.root_dir = root.simplify_path()
-	bundle.version_path = bundle.root_dir.path_join(VERSION_FILE)
+	bundle.version_path = bundle.root_dir.path_join(MANIFEST_FILE)
 	bundle.priority = source_priority
 
 	if not FileAccess.file_exists(bundle.version_path):
-		bundle.error = "Missing required %s: %s" % [VERSION_FILE, bundle.version_path]
+		bundle.error = "Missing required %s: %s" % [MANIFEST_FILE, bundle.version_path]
 		return bundle
 
-	var raw_text := _read_text(bundle.version_path)
-	var parsed := parse_version_file(raw_text)
-	if parsed.is_empty():
-		bundle.error = "Invalid %s format (expected '<version> <commit> <sha256>'): %s" % [
-			VERSION_FILE, bundle.version_path,
-		]
+	bundle.manifest = parse_manifest(_read_text(bundle.version_path))
+	if bundle.manifest.is_empty():
+		bundle.error = "Invalid template.json (expected schema_version 1): " + bundle.version_path
 		return bundle
-
-	bundle.godot_version = str(parsed.version)
-	bundle.godot_commit = str(parsed.commit)
-	bundle.bundle_sha256 = str(parsed.sha256)
-	bundle.side_wasm_path = bundle.root_dir.path_join(DYNAMIC_LINKING_FILE)
-	bundle.dynamic_linking = FileAccess.file_exists(bundle.side_wasm_path)
-	if not bundle.dynamic_linking:
-		bundle.side_wasm_path = ""
-	bundle.manifest = {
-		"schema": SCHEMA_VERSION,
-		"godot": {
-			"version": bundle.godot_version,
-			"commit": bundle.godot_commit,
-		},
-		"profile": PROFILE,
-		"target": TARGET,
-		"bridgeAbi": BRIDGE_ABI,
-		"sha256": bundle.bundle_sha256,
-		"dynamicLinking": bundle.dynamic_linking,
-	}
+	var engine: Dictionary = bundle.manifest.engine
+	bundle.godot_version = engine.version + "." + engine.status
+	bundle.godot_commit = normalize_commit(engine.commit)
+	bundle.bundle_sha256 = normalize_sha256(bundle.manifest.bundle_sha256)
+	bundle.emscripten_version = bundle.manifest.build.emscripten_version
+	bundle.dynamic_linking = bundle.manifest.build.dlink_enabled
+	if bundle.manifest.third_party_modules.has("spine"):
+		bundle.spine_version = bundle.manifest.third_party_modules.spine.version
+		if bundle.spine_version not in SPINE_VERSIONS or bundle.dynamic_linking:
+			bundle.error = "Expected statically linked Spine 4.2 or 4.3, got " + bundle.spine_version
+			return bundle
 
 	bundle._validate(editor_version, editor_commit, verify_hashes)
 	return bundle
@@ -397,15 +354,14 @@ func _validate(editor_version: String, editor_commit: String, verify_hashes: boo
 	javascript_path = root_dir.path_join("godot.js")
 	wasm_path = root_dir.path_join("godot.wasm.br")
 	side_wasm_path = root_dir.path_join(DYNAMIC_LINKING_FILE)
-	dynamic_linking = FileAccess.file_exists(side_wasm_path)
+	if dynamic_linking != FileAccess.file_exists(side_wasm_path):
+		error = "template.json dlink_enabled does not match godot.side.wasm.br"
+		return
 	if not dynamic_linking:
 		side_wasm_path = ""
 	wasm_encoding = "br"
 	if not FileAccess.file_exists(javascript_path) or not FileAccess.file_exists(wasm_path):
 		error = "Template directory is missing godot.js or godot.wasm.br"
-		return
-
-	if not _read_spine_version():
 		return
 
 	if verify_hashes and not _verify_artifact_hashes():
@@ -416,7 +372,7 @@ func _validate(editor_version: String, editor_commit: String, verify_hashes: boo
 
 
 func _verify_artifact_hashes() -> bool:
-	var actual := compute_bundle_sha256(javascript_path, wasm_path, side_wasm_path)
+	var actual := compute_bundle_sha256(javascript_path, wasm_path, side_wasm_path, manifest.artifacts)
 	if actual.is_empty() or actual != bundle_sha256:
 		valid = false
 		error = "Template bundle SHA-256 mismatch"

@@ -182,7 +182,7 @@ for (const requiredDlinkFile of [
   "godot.js",
   "godot.wasm.br",
   "godot.side.wasm.br",
-  "version.txt",
+  "template.json",
 ]) {
   assert.ok(
     buildWorkflow.includes(requiredDlinkFile),
@@ -202,13 +202,20 @@ assert.ok(
   "CI template builds must use the shared dlink packager",
 );
 assert.ok(
-  !buildWorkflow.includes("template.json") && !buildWorkflow.includes("GODOT_COPYRIGHT.txt"),
-  "the four-file dlink bundle carries identity in version.txt only",
+  !buildWorkflow.includes("version.txt") && !buildWorkflow.includes("GODOT_COPYRIGHT.txt"),
+  "the four-file dlink bundle carries identity in template.json only",
 );
+const spineWorkflow = read(".github/workflows/build-spine.yml");
+assert.ok(!templateReleaseScript.includes('args.version != "4.7.2.stable"'));
+assert.ok(templateReleaseScript.includes("patch_longjmp(source_dir, dlink=not args.spine)"));
+assert.ok(spineWorkflow.includes('default: "4.8.stable"'));
+assert.ok(spineWorkflow.includes('matrix --versions "$GODOT_VERSION"'));
+assert.ok(spineWorkflow.includes('build --version "$GODOT_VERSION"'));
+assert.ok(spineWorkflow.includes('emsdk install "$sdk"'));
 for (const requiredDlinkContract of [
-  'REVISION = 5',
+  'REVISION = 6',
   '"dlink_enabled=yes"',
-  '"bundleFormat": "version_txt_4files"',
+  '"bundleFormat": "template_json_v1"',
   '"-fwasm-exceptions"',
   '"SCsub"',
   'def wasm_opt_flags',
@@ -279,8 +286,8 @@ assert.ok(
 );
 assert.match(
   buildWorkflow,
-  /template_revision:[\s\S]*?default: "5"/,
-  "CI must default to revision 5 so dlink templates have new immutable tags",
+  /template_revision:[\s\S]*?default: "6"/,
+  "CI must default to revision 6 so dlink templates have new immutable tags",
 );
 
 const smokeWorkflow = read(".github/workflows/smoke-test-export.yml");
@@ -352,10 +359,10 @@ assert.ok(releaseScript.includes("git ls-remote --tags origin"));
 assert.ok(releaseScript.includes(".pluginVersion"), "release script must validate support-matrix.json before tagging");
 
 assert.ok(
-  templateBuildScript.includes('TEMPLATE_REVISION="${TEMPLATE_REVISION:-5}"'),
-  "local builds must default to revision 5 for the dlink templates",
+  templateBuildScript.includes('TEMPLATE_REVISION="${TEMPLATE_REVISION:-6}"'),
+  "local builds must default to revision 6 for the dlink templates",
 );
-assert.ok(templateBuildScript.includes("Bundle revision (default: 5)"));
+assert.ok(templateBuildScript.includes("Bundle revision (default: 6)"));
 
 const releaseWorkflow = read(".github/workflows/release-plugin.yml");
 assert.ok(releaseWorkflow.includes("GODOT_COPYRIGHT.txt"));
@@ -380,8 +387,8 @@ assert.ok(templateBuildScript.includes("Expected exactly one packaged web templa
 assert.ok(!templateBuildScript.includes("head -1"), "local builds must reject stale ambiguous artifacts");
 
 for (const requiredContract of [
-  "version.txt",
-  "sha256_bundle",
+  "template.json",
+  "template_manifest.cjs",
   "godot.side.wasm.br",
   "GodotJSWrapper",
   "WebAssembly.Module.imports",

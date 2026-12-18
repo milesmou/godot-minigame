@@ -85,6 +85,12 @@ func _test_catalog() -> void:
 
 func _test_matching() -> void:
 	var catalog := TemplateDownload.load_catalog()
+	for entry in catalog:
+		entry.templateRevision = 5
+	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472).is_empty(),
+		"do not offer pre-manifest downloads")
+	for entry in catalog:
+		entry.templateRevision = 6
 	var latest := TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472)
 	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472, "4.3").is_empty(),
 		"Spine projects must never install a regular template")

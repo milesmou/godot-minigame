@@ -10,6 +10,7 @@ extends RefCounted
 const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
 const CATALOG_PATH := "res://addons/godot-minigame/editor/certified_templates.json"
 const CATALOG_SCHEMA := 1
+const FIRST_MANIFEST_REVISION := 6
 const DOWNLOAD_TIMEOUT_SECONDS := 600.0
 const CATALOG_TIMEOUT_SECONDS := 30.0
 const GITHUB_PROXY_PREFIX := "https://gh-proxy.com/"
@@ -145,6 +146,9 @@ static func find_for_editor(
 	if version.is_empty():
 		return {}
 	for entry in catalog:
+		# Earlier certified archives contain only version.txt. Keep their editor aliases.
+		if int(entry.get("templateRevision", 0)) < FIRST_MANIFEST_REVISION:
+			continue
 		var asset := str(entry.asset)
 		if spine_version.is_empty():
 			if asset.contains("_spine-"):

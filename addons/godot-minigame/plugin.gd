@@ -100,7 +100,10 @@ func _find_local_spine_template() -> String:
 	var version := Exporter.get_godot_version_key()
 	if not version.ends_with(".stable") or not DirAccess.dir_exists_absolute(LOCAL_TEMPLATE_DIR):
 		return ""
+	var parts := version.split(".")
 	var tag := version.trim_suffix(".stable") + "-stable"
+	if parts.size() == 4 and parts[2] == "0":
+		tag = "%s.%s-stable" % [parts[0], parts[1]]
 	var prefix := "godot_minigame_template_%s_spine-" % tag
 	var candidate := ""
 	for version_tag in Exporter.TemplateBundle.SPINE_VERSIONS:

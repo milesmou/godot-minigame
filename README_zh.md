@@ -148,13 +148,13 @@ API 页面列出的是完整的桥接接口，不代表每个宿主都支持全�
 
 ## 官方 spine-godot 与 Spine 模板
 
-Godot 4.7.2 小游戏模板将 Spine 4.2 或 4.3 直接编译进引擎（`dlink_enabled=no`），编辑器和原生平台继续使用官方 GDExtension。`godot-minigame` 不包含官方运行库或引擎。维护者可运行
-`Build Spine Godot Minigame` 工作流分别构建两个版本的模板。
+小游戏 Spine 模板将 Spine 4.2 或 4.3 直接编译进引擎（`dlink_enabled=no`），编辑器和原生平台继续使用官方 GDExtension。`godot-minigame` 不包含官方运行库或引擎。维护者可运行
+`Build Spine Godot Minigame` 工作流，指定 `scripts/minigame_templates.json` 中的 Godot 版本（如 `4.8.stable`），分别构建两个 Spine 版本的模板。可选的 Godot 版本不代表所有组合均已验证。
 
 1. 如使用过旧版 `spine-godot-minigame` 插件，先禁用并关闭编辑器，移出旧插件目录，避免重复注册。把 [官方 spine-godot GDExtension](https://esotericsoftware.com/spine-godot) 的 `bin/` 复制到工程根目录，保留 `res://bin/spine_godot_extension.gdextension`。编辑器和原生导出直接使用官方扩展。
 2. 将 `godot-minigame` ZIP 解压到项目根目录，在项目设置中启用 `godot-minigame` 插件；不需要单独的 `spine-godot-minigame` 插件。
-3. 离线安装时，把 `godot_minigame_template_4.7.2-stable_spine-4.2_release.zip` 或对应的 `_spine-4.3_release.zip` 文件原样放在项目根目录下的 `godot-minigame/`，重开项目后选择 `external`。没有可用的外部模板且只有一个匹配文件时，插件会自动导入。两个版本同时存在或需要切换版本时，请在 `custom_template/release` 指定 ZIP。
-4. 导出小游戏时，`godot-minigame` 读取所选模板 `godot.js` 中的 `// spine-godot-minigame 4.2` 或 `// spine-godot-minigame 4.3` 标记，自动排除官方扩展并附带对应版本的许可证。无标记时按普通模板导出。普通 Web 和原生导出保留官方扩展。请确保编辑器扩展和动画资源与模板的 Spine 版本一致。
+3. 离线安装时，把 `godot_minigame_template_4.8-stable_spine-4.2_release.zip` 或对应的 `_spine-4.3_release.zip` 文件原样放在项目根目录下的 `godot-minigame/`，重开项目后选择 `external`。没有可用的外部模板且只有一个匹配文件时，插件会自动导入。两个版本同时存在或需要切换版本时，请在 `custom_template/release` 指定 ZIP。
+4. 导出小游戏时，`godot-minigame` 读取所选模板 `template.json` 的 `third_party_modules.spine.version`（`4.2` 或 `4.3`），自动排除官方扩展并附带对应版本的许可证。未声明 Spine 时按普通模板导出。旧版 `version.txt` 模板必须重新打包，JS 注释不参与识别。普通 Web 和原生导出保留官方扩展。请确保编辑器扩展和动画资源与模板的 Spine 版本一致。
 
 使用和分发前请阅读 [Spine Runtimes License](https://esotericsoftware.com/spine-runtimes-license)。
 

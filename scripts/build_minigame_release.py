@@ -16,7 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MINIGAME_CONFIG = ROOT / "scripts" / "minigame_templates.json"
 PACK_SCRIPT = ROOT / "scripts" / "package_minigame.cjs"
-REVISION = 5
+MANIFEST_SCRIPT = ROOT / "addons/godot-minigame/editor/build_tools/template_manifest.cjs"
+REVISION = 6
 WASM_OPT_FLAGS = [
     "--all-features",
     "--disable-simd",
@@ -72,9 +73,10 @@ def build_params_hash(profile: dict, version: str) -> str:
         "target": "release",
         "templateRevision": REVISION,
         "bridgeAbi": 1,
-        "bundleFormat": "version_txt_4files",
+        "bundleFormat": "template_json_v1",
         "sconsFlags": scons_build_flags(profile),
         "wasmOptFlags": wasm_opt_flags(version),
+        "manifestScriptSha256": sha256_file(MANIFEST_SCRIPT),
         "packScriptSha256": sha256_file(PACK_SCRIPT),
         "asset": asset_filename(version, sdk),
     }
@@ -106,15 +108,6 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def sha256_bundle(*paths: Path) -> str:
-    h = hashlib.sha256()
-    for path in paths:
-        with path.open("rb") as f:
-            for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                h.update(chunk)
-    return h.hexdigest()
-
-
 def cmd_matrix(args: argparse.Namespace) -> None:
     profile = load_profile()
     versions_map: dict = profile["versions"]
@@ -125,7 +118,7 @@ def cmd_matrix(args: argparse.Namespace) -> None:
         selected = [v.strip() for v in requested.split(",") if v.strip()]
         unknown = [v for v in selected if v not in versions_map]
         if unknown:
-            raise SystemExit(f"Unknown Godot versions in web/minigame.json: {', '.join(unknown)}")
+            raise SystemExit(f"Unknown Godot versions in scripts/minigame_templates.json: {', '.join(unknown)}")
 
     existing_by_key: dict[tuple[str, str], dict] = {}
     if args.existing and Path(args.existing).is_file():
@@ -172,14 +165,14 @@ def cmd_matrix(args: argparse.Namespace) -> None:
     print(json.dumps({"include": items}))
 
 
-def patch_longjmp(source_dir: Path) -> None:
+def patch_longjmp(source_dir: Path, *, dlink: bool) -> None:
     detect = source_dir / "platform" / "web" / "detect.py"
     scsub = source_dir / "platform" / "web" / "SCsub"
     text = detect.read_text(encoding="utf-8")
     # Godot 4.8's dlink build enables Wasm exceptions, which cannot be
-    # combined with Emscripten's longjmp mode. Older dlink builds can still
-    # use the mini-game runtime's Emscripten longjmp path.
-    if "-fwasm-exceptions" in scsub.read_text(encoding="utf-8"):
+    # combined with Emscripten's longjmp mode. Static Spine templates do
+    # not enter that SCsub branch and keep Emscripten longjmp.
+    if dlink and "-fwasm-exceptions" in scsub.read_text(encoding="utf-8"):
         if "SUPPORT_LONGJMP='wasm'" not in text:
             raise RuntimeError(f"Unexpected Web longjmp config with Wasm exceptions in {detect}")
         return
@@ -215,7 +208,7 @@ def cmd_build(args: argparse.Namespace) -> None:
     profile = load_profile()
     version = args.version
     if version not in profile["versions"]:
-        raise SystemExit(f"Version {version} is not configured in web/minigame.json")
+        raise SystemExit(f"Version {version} is not configured in scripts/minigame_templates.json")
     spec = profile["versions"][version]
     sdk = emscripten_version(version)
     emsdk = Path(args.emsdk).resolve()
@@ -237,7 +230,7 @@ def cmd_build(args: argparse.Namespace) -> None:
     with tempfile.TemporaryDirectory(prefix=f"godot-{version}-") as tmp:
         tmp_path = Path(tmp)
         source_dir = download_godot_source(spec["commit"], tmp_path)
-        patch_longjmp(source_dir)
+        patch_longjmp(source_dir, dlink=not args.spine)
 
         # Spine is linked into the engine. Only the generic release uses a side module.
         spine = bool(args.spine)
@@ -275,14 +268,11 @@ def cmd_build(args: argparse.Namespace) -> None:
         subprocess.run(pack_cmd, check=True)
 
         m_version = manifest_version(version)
-        if args.spine:
-            with (stage / "godot.js").open("ab") as glue:
-                glue.write(f"\n// spine-godot-minigame {spine_version}\n".encode("ascii"))
         artifacts = ("godot.js", *(name + ".br" for name in wasm_files))
-        bundle_sha = sha256_bundle(*(stage / name for name in artifacts))
-        (stage / "version.txt").write_text(
-            f"{m_version} {spec['commit']} {bundle_sha}\n", encoding="utf-8"
-        )
+        subprocess.run([
+            "node", str(MANIFEST_SCRIPT), "write", str(stage), m_version, spec["commit"],
+            sdk, spine_version if args.spine else "dlink", str(REVISION),
+        ], check=True)
 
         if args.spine:
             if b"SpineSprite" not in (stage / "godot.wasm").read_bytes():
@@ -291,7 +281,7 @@ def cmd_build(args: argparse.Namespace) -> None:
         else:
             asset_name = asset_filename(version, sdk)
         asset_path = out_dir / asset_name
-        write_template(stage, asset_path, (*artifacts, "version.txt"))
+        write_template(stage, asset_path, (*artifacts, "template.json"))
 
         if args.spine:
             print(f"Built {asset_path} (sha256={sha256_file(asset_path)})")
@@ -412,8 +402,6 @@ def main() -> None:
     p_reused.set_defaults(func=cmd_reused)
 
     args = parser.parse_args()
-    if args.cmd == "build" and args.spine and args.version != "4.7.2.stable":
-        parser.error("Spine builds require --version 4.7.2.stable")
     args.func(args)
 
 

@@ -10,7 +10,7 @@ set -euo pipefail
 #
 # Optional environment variables:
 #   GODOT_MINIGAME_BUILD_DIR  Persistent compiler/source cache.
-#   TEMPLATE_REVISION         Bundle revision (default: 5).
+#   TEMPLATE_REVISION         Bundle revision (default: 6).
 #   DISABLE_3D                Set to 1 for a 2D-only release-profile build.
 #   EDITOR_COMMITS            Space-separated commits reported by the official
 #                             editor builds of this tag when they differ from
@@ -21,7 +21,7 @@ export TZ=UTC
 
 GODOT_TAG="${1:-4.6.1-stable}"
 EMSDK_VERSION="${2:-4.0.3}"
-TEMPLATE_REVISION="${TEMPLATE_REVISION:-5}"
+TEMPLATE_REVISION="${TEMPLATE_REVISION:-6}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONTRACT="${GODOT_MINIGAME_TEMPLATE_CONTRACT:-${SCRIPT_DIR}/../../../support-matrix.json}"
 BUILD_ROOT="${GODOT_MINIGAME_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/godot-mini-game}"
@@ -238,14 +238,6 @@ fi
 node "$PACKAGE_SCRIPT" "$PACKAGE_DIR"
 rm -f "${PACKAGE_DIR}/godot.wasm" "${PACKAGE_DIR}/godot.side.wasm"
 
-sha256_bundle() {
-    if command -v shasum >/dev/null 2>&1; then
-        cat "$1" "$2" "$3" | shasum -a 256 | cut -d' ' -f1
-    else
-        cat "$1" "$2" "$3" | sha256sum | cut -d' ' -f1
-    fi
-}
-
 write_sha256() {
     file_path="$1"
     file_dir="$(dirname "$file_path")"
@@ -260,11 +252,7 @@ write_sha256() {
     ) > "${file_path}.sha256"
 }
 
-BUNDLE_SHA="$(sha256_bundle \
-    "${PACKAGE_DIR}/godot.js" \
-    "${PACKAGE_DIR}/godot.wasm.br" \
-    "${PACKAGE_DIR}/godot.side.wasm.br")"
-printf '%s %s %s\n' "$CANONICAL_VERSION" "$GODOT_COMMIT" "$BUNDLE_SHA" > "${PACKAGE_DIR}/version.txt"
+BUNDLE_SHA="$(node "$SCRIPT_DIR/template_manifest.cjs" write "$PACKAGE_DIR" "$CANONICAL_VERSION" "$GODOT_COMMIT" "$EMSDK_VERSION" dlink "$TEMPLATE_REVISION")"
 
 # Normalize ZIP entry timestamps and keep the member order fixed so rebuilds
 # of identical artifacts produce identical bundle bytes.
@@ -275,7 +263,7 @@ BUNDLE_PATH="${OUTPUT_DIR}/${BUNDLE_NAME}"
 rm -f "$BUNDLE_PATH" "${BUNDLE_PATH}.sha256"
 (
     cd "$PACKAGE_DIR"
-    zip -X -9 "$BUNDLE_PATH" godot.js godot.wasm.br godot.side.wasm.br version.txt
+    zip -X -9 "$BUNDLE_PATH" godot.js godot.wasm.br godot.side.wasm.br template.json
 )
 
 write_sha256 "$BUNDLE_PATH"

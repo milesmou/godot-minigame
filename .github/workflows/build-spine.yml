@@ -1,5 +1,12 @@
 name: Build Spine Godot Minigame
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      godot_version:
+        description: "Godot version from scripts/minigame_templates.json"
+        required: true
+        type: string
+        default: "4.8.stable"
 permissions:
   contents: read
 jobs:
@@ -13,6 +20,8 @@ jobs:
           - spine: "4.3"
             revision: 1ca7201c3649668686c5a091423cdf6d726fc49d
     runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: ${{ inputs.godot_version }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -36,11 +45,12 @@ jobs:
       - run: |
           python3 -m pip install scons zstandard
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
-          ~/emsdk/emsdk install 4.0.11
-          ~/emsdk/emsdk activate 4.0.11
-          python3 scripts/build_minigame_release.py build --version 4.7.2.stable --emsdk ~/emsdk --output dist --spine spine-runtimes
+          sdk=$(python3 scripts/build_minigame_release.py matrix --versions "$GODOT_VERSION" | jq -er '.include | select(length == 1) | .[0].sdk')
+          ~/emsdk/emsdk install "$sdk"
+          ~/emsdk/emsdk activate "$sdk"
+          python3 scripts/build_minigame_release.py build --version "$GODOT_VERSION" --emsdk ~/emsdk --output dist --spine spine-runtimes
       - uses: actions/upload-artifact@v4
         with:
-          name: minigame-spine-template-${{ matrix.spine }}
-          path: dist/godot_minigame_template_4.7.2-stable_spine-${{ matrix.spine }}_release.zip
+          name: minigame-spine-template-${{ inputs.godot_version }}-${{ matrix.spine }}
+          path: dist/godot_minigame_template_*_spine-${{ matrix.spine }}_release.zip
           if-no-files-found: error
