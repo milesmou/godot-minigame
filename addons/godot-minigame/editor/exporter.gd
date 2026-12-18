@@ -2421,7 +2421,14 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 	var direct_callback := "resolve(receiveInstance(mod,inst))"
 	var direct_old := _emscripten_instantiate_plain_old.replace(old_callback, direct_callback)
 	var direct_new := _emscripten_instantiate_plain_new.replace(old_callback, direct_callback)
-	if content.find(direct_old) != -1:
+	# Godot 4.6 release templates keep Emscripten's assertions while using
+	# Godot's direct receiveInstance callback shape.
+	var asserted_direct_old := _emscripten_instantiate_old.replace(old_callback, direct_callback)
+	var asserted_direct_new := _emscripten_instantiate_new.replace(old_callback, direct_callback)
+	if content.find(asserted_direct_old) != -1:
+		content = content.replace(asserted_direct_old, asserted_direct_new)
+		modified = true
+	elif content.find(direct_old) != -1:
 		content = content.replace(direct_old, direct_new)
 		modified = true
 	elif content.find(_emscripten_instantiate_old) != -1:
@@ -2442,8 +2449,9 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 		)
 		modified = true
 	elif (
-		content.find(_emscripten_instantiate_new) == -1
+		content.find(asserted_direct_new) == -1
 		and content.find(direct_new) == -1
+		and content.find(_emscripten_instantiate_new) == -1
 		and content.find(_emscripten_instantiate_plain_new) == -1
 		and content.find(_emscripten_instantiate_6_new) == -1
 		and content.find(_emscripten_instantiate_6_pair_new) == -1

@@ -60,6 +60,7 @@ func _read_json(path: String) -> Dictionary:
 func _replace_instantiate_wasm_block(source: String, replacement: String) -> String:
 	var candidates := [
 		"if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{try{Module[\"instantiateWasm\"](info,(mod,inst)=>{receiveInstance(mod,inst);resolve(mod.exports)})}catch(e){err(`Module.instantiateWasm callback failed with error: ${e}`);reject(e)}})}",
+		"if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{try{Module[\"instantiateWasm\"](info,(mod,inst)=>{resolve(receiveInstance(mod,inst))})}catch(e){err(`Module.instantiateWasm callback failed with error: ${e}`);reject(e)}})}",
 		"if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{Module[\"instantiateWasm\"](info,(mod,inst)=>{receiveInstance(mod,inst);resolve(mod.exports)})})}",
 		"if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{Module[\"instantiateWasm\"](info,(mod,inst)=>{resolve(receiveInstance(mod,inst))})})}",
 		"var instantiateWasm=Module[\"instantiateWasm\"];if(instantiateWasm){return new Promise(resolve=>{instantiateWasm(info,inst=>resolve(receiveInstance(inst)))})}",
@@ -347,6 +348,39 @@ func _init() -> void:
 	_assert_true(
 		exporter._patch_godot_js(assertion_free_engine, "wechat") == OK,
 		"assertion-free patching must be idempotent",
+	)
+
+	# Godot 4.6 release templates retain Emscripten assertions while using
+	# Godot's direct resolve(receiveInstance(...)) callback shape.
+	var asserted_direct_engine := _root.path_join("asserted-direct-engine.js")
+	var asserted_direct_instantiate := "if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{try{Module[\"instantiateWasm\"](info,(mod,inst)=>{resolve(receiveInstance(mod,inst))})}catch(e){err(`Module.instantiateWasm callback failed with error: ${e}`);reject(e)}})}"
+	var asserted_direct := _replace_instantiate_wasm_block(
+		engine_js, asserted_direct_instantiate)
+	_assert_true(
+		asserted_direct.contains(asserted_direct_instantiate),
+		"fixture must use the asserted direct instantiateWasm shape",
+	)
+	_write(asserted_direct_engine, asserted_direct)
+	_assert_true(
+		exporter._patch_godot_js(asserted_direct_engine, "wechat") == OK,
+		"asserted direct-receive engines should patch",
+	)
+	_assert_true(
+		_read(asserted_direct_engine).contains(
+			"try{var instantiateOperation=Module[\"instantiateWasm\"](info,"
+			+ "(mod,inst)=>{resolve(receiveInstance(mod,inst))});"
+			+ "if(instantiateOperation&&typeof instantiateOperation.then===\"function\")"
+			+ "instantiateOperation.catch(reject)}catch(e)"),
+		"asserted direct-receive engines must forward instantiate rejections",
+	)
+	var asserted_direct_syntax: Array = []
+	_assert_true(
+		OS.execute("node", ["--check", asserted_direct_engine], asserted_direct_syntax, true) == 0,
+		"patched asserted direct-receive engine must remain valid JavaScript",
+	)
+	_assert_true(
+		exporter._patch_godot_js(asserted_direct_engine, "wechat") == OK,
+		"asserted direct-receive patching must be idempotent",
 	)
 
 	var unknown_engine := _root.path_join("unknown-engine.js")
