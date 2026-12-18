@@ -223,7 +223,7 @@ def cmd_build(args: argparse.Namespace) -> None:
         import spine_plugin
 
         spine_source = Path(args.spine)
-        spine_plugin.validate_inputs(spine_source)
+        spine_version = spine_plugin.validate_inputs(spine_source)
     out_dir = Path(args.output).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -244,7 +244,7 @@ def cmd_build(args: argparse.Namespace) -> None:
         wasm_files = ("godot.wasm",) if spine else ("godot.wasm", "godot.side.wasm")
         scons_cmd = ["scons", f"-j{args.jobs}", *scons_build_flags(profile, spine=spine)]
         if args.spine:
-            spine_plugin.prepare_module(source_dir, spine_source)
+            spine_plugin.prepare_module(source_dir, spine_source, spine_version)
             scons_cmd.append("custom_modules=../spine_godot")
 
         print("Running:", " ".join(scons_cmd))
@@ -277,7 +277,7 @@ def cmd_build(args: argparse.Namespace) -> None:
         m_version = manifest_version(version)
         if args.spine:
             with (stage / "godot.js").open("ab") as glue:
-                glue.write(b"\n// spine-godot-minigame 4.3\n")
+                glue.write(f"\n// spine-godot-minigame {spine_version}\n".encode("ascii"))
         artifacts = ("godot.js", *(name + ".br" for name in wasm_files))
         bundle_sha = sha256_bundle(*(stage / name for name in artifacts))
         (stage / "version.txt").write_text(
@@ -287,7 +287,7 @@ def cmd_build(args: argparse.Namespace) -> None:
         if args.spine:
             if b"SpineSprite" not in (stage / "godot.wasm").read_bytes():
                 raise RuntimeError("SpineSprite missing from WebAssembly")
-            asset_name = f"godot_minigame_template_{godot_tag(version)}_spine-4.3_release.zip"
+            asset_name = f"godot_minigame_template_{godot_tag(version)}_spine-{spine_version}_release.zip"
         else:
             asset_name = asset_filename(version, sdk)
         asset_path = out_dir / asset_name

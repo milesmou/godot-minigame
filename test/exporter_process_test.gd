@@ -16,7 +16,7 @@ class FixtureExporter extends "res://addons/godot-minigame/editor/exporter.gd":
 
 	func _create_pack_process(executable: String, args: PackedStringArray) -> int:
 		spawn_count += 1
-		spine_requested = args.has(Exporter.SPINE_PACK_ARG)
+		spine_requested = args.has(Exporter.SPINE_PACK_ARG + "4.2")
 		pack_path = args[args.find("--export-pack") + 2] if args.has("--export-pack") else args[-1]
 		spawned_pid = OS.create_process(executable, PackedStringArray([
 			"--headless", "--log-file", args[args.find("--log-file") + 1],
@@ -199,7 +199,7 @@ func _process(_delta: float) -> bool:
 	var success_dir := _root.path_join("success")
 	DirAccess.make_dir_recursive_absolute(success_dir)
 	_assert_true(not successful.spine_requested, "regular packs must omit the Spine flag")
-	err = await successful._export_pck(preset_name, success_dir.path_join("godot.zip"), Callable(), false, true)
+	err = await successful._export_pck(preset_name, success_dir.path_join("godot.zip"), Callable(), false, "4.2")
 	_assert_true(successful.spine_requested, "Spine packs must forward the template flag")
 	_assert_true(err == OK, "normal child completion should still succeed")
 	_assert_true(not FileAccess.file_exists(success_dir.path_join(".godot-pack-export.log")),

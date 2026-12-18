@@ -86,12 +86,17 @@ func _test_catalog() -> void:
 func _test_matching() -> void:
 	var catalog := TemplateDownload.load_catalog()
 	var latest := TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472)
-	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472, true).is_empty(),
+	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472, "4.3").is_empty(),
 		"Spine projects must never install a regular template")
 	var spine := latest.duplicate()
 	spine.asset = "godot_minigame_template_4.7.2-stable_spine-4.3_release.zip"
 	catalog.push_front(spine)
-	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472, true) == spine,
+	var spine42 := spine.duplicate()
+	spine42.asset = spine.asset.replace("4.3_release", "4.2_release")
+	catalog.push_front(spine42)
+	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472, "4.2") == spine42,
+		"Spine 4.2 must not select 4.3")
+	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472, "4.3") == spine,
 		"Spine requires the matching variant")
 	_assert_true(TemplateDownload.find_for_editor(catalog, "4.7.2.stable", COMMIT_472) == latest,
 		"Regular projects must skip Spine")
@@ -185,7 +190,7 @@ func _test_dock() -> void:
 	if bool(status.get("ready", false)):
 		var update := TemplateDownload.find_for_editor(
 			TemplateDownload.load_catalog(), str(status.editor_version),
-			str(status.editor_commit), bool(status.has_spine),
+			str(status.editor_commit), str(status.spine_version),
 		)
 		var newer := int(update.get("templateRevision", 0)) > int(status.template_revision)
 		_assert_true(button.visible == newer, "only offer newer revisions of the installed template type")

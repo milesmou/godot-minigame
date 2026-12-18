@@ -14,7 +14,7 @@ extends RefCounted
 
 const VERSION_FILE := "version.txt"
 const DYNAMIC_LINKING_FILE := "godot.side.wasm.br"
-const SPINE_MARKER := "// spine-godot-minigame 4.3"
+const SPINE_VERSIONS := ["4.2", "4.3"]
 const SCHEMA_VERSION := 1
 const BRIDGE_ABI := 1
 const PROFILE := "2d_full"
@@ -36,7 +36,9 @@ var wasm_path: String = ""
 var side_wasm_path: String = ""
 var wasm_encoding: String = ""
 var dynamic_linking := false
-var has_spine := false
+var spine_version := ""
+var has_spine: bool:
+	get: return not spine_version.is_empty()
 var commit_verified := false
 var valid := false
 var error: String = ""
@@ -84,15 +86,22 @@ static func normalize_sha256(value: String) -> String:
 	return text
 
 
-static func has_spine_marker(js_path: String) -> bool:
-	if not FileAccess.file_exists(js_path):
-		return false
-	var file := FileAccess.open(js_path, FileAccess.READ)
-	if not file:
-		return false
-	var content := file.get_as_text()
-	file.close()
-	return content.contains(SPINE_MARKER)
+func _read_spine_version() -> bool:
+	var js := FileAccess.get_file_as_string(javascript_path)
+	if not js.contains("// spine-godot-minigame"):
+		return true
+	var marker := RegEx.new()
+	marker.compile("(?m)^[ \\t]*// spine-godot-minigame([^\\r\\n]*)")
+	for match_result in marker.search_all(js):
+		var version := match_result.get_string(1).strip_edges()
+		if not SPINE_VERSIONS.has(version):
+			error = "Unsupported Spine template version: " + version
+			return false
+		if has_spine and spine_version != version:
+			error = "Conflicting Spine template versions"
+			return false
+		spine_version = version
+	return true
 
 
 static func normalize_emscripten_version(value: String) -> String:
@@ -365,6 +374,7 @@ func describe() -> Dictionary:
 		"wasm_encoding": wasm_encoding,
 		"dynamic_linking": dynamic_linking,
 		"has_spine": has_spine,
+		"spine_version": spine_version,
 		"commit_verified": commit_verified,
 		"valid": valid,
 		"error": error,
@@ -395,7 +405,8 @@ func _validate(editor_version: String, editor_commit: String, verify_hashes: boo
 		error = "Template directory is missing godot.js or godot.wasm.br"
 		return
 
-	has_spine = has_spine_marker(javascript_path)
+	if not _read_spine_version():
+		return
 
 	if verify_hashes and not _verify_artifact_hashes():
 		return

@@ -36,6 +36,7 @@ for required in \
     "${TEMP_DIR}/addons/godot-minigame/GODOT_COPYRIGHT.txt" \
     "${TEMP_DIR}/addons/godot-minigame/THIRD_PARTY_NOTICES.md" \
     "${TEMP_DIR}/addons/godot-minigame/editor/SPINE_LICENSE.txt" \
+    "${TEMP_DIR}/addons/godot-minigame/editor/SPINE_LICENSE_4.2.txt" \
     "${TEMP_DIR}/addons/godot-minigame/plugin.cfg"; do
     if [ ! -s "$required" ]; then
         echo "Required package file is missing or empty: $required" >&2

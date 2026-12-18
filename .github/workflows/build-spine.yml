@@ -4,6 +4,14 @@ permissions:
   contents: read
 jobs:
   template:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - spine: "4.2"
+            revision: 0cc0803ea7003a51a1939b87262c8bedb4986494
+          - spine: "4.3"
+            revision: 1ca7201c3649668686c5a091423cdf6d726fc49d
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -13,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: EsotericSoftware/spine-runtimes
-          ref: 1ca7201c3649668686c5a091423cdf6d726fc49d
+          ref: ${{ matrix.revision }}
           path: spine-runtimes
           sparse-checkout: |
             spine-cpp
@@ -33,6 +41,6 @@ jobs:
           python3 scripts/build_minigame_release.py build --version 4.7.2.stable --emsdk ~/emsdk --output dist --spine spine-runtimes
       - uses: actions/upload-artifact@v4
         with:
-          name: minigame-spine-template
-          path: dist/godot_minigame_template_4.7.2-stable_spine-4.3_release.zip
+          name: minigame-spine-template-${{ matrix.spine }}
+          path: dist/godot_minigame_template_4.7.2-stable_spine-${{ matrix.spine }}_release.zip
           if-no-files-found: error

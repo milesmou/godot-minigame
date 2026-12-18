@@ -139,13 +139,17 @@ static func find_for_editor(
 	catalog: Array[Dictionary],
 	editor_version: String,
 	editor_commit: String,
-	spine: bool = false,
+	spine_version: String = "",
 ) -> Dictionary:
 	var version := TemplateBundle.normalize_version(editor_version)
 	if version.is_empty():
 		return {}
 	for entry in catalog:
-		if str(entry.asset).contains("_spine-") != spine:
+		var asset := str(entry.asset)
+		if spine_version.is_empty():
+			if asset.contains("_spine-"):
+				continue
+		elif not asset.contains("_spine-%s_" % spine_version):
 			continue
 		if TemplateBundle.normalize_version(str(entry.godotVersion)) != version:
 			continue

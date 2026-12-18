@@ -12,16 +12,16 @@ func _init() -> void:
 	failed = not _test_platform_subdirs() or failed
 	var mini := PackedStringArray(["web", "minigame", "wechat"])
 	var web := PackedStringArray(["web"])
-	failed = ExportFilter.is_spine_template_export(mini) or failed
-	Engine.set_meta(Exporter.SPINE_EXPORT_META, true)
-	failed = not ExportFilter.is_spine_template_export(mini) or failed
-	failed = ExportFilter.is_spine_template_export(web) or failed
+	for version in ["4.2", "4.3"]:
+		Engine.set_meta(Exporter.SPINE_EXPORT_META, version)
+		failed = ExportFilter.spine_export_version(mini) != version or failed
+		failed = not ExportFilter.spine_export_version(web).is_empty() or failed
+		failed = not FileAccess.file_exists(Exporter.SPINE_LICENSES[version]) or failed
 	Engine.remove_meta(Exporter.SPINE_EXPORT_META)
-	failed = ExportFilter.is_spine_template_export(mini) or failed
-	failed = not Exporter.spine_dependency_error(false).is_empty() or failed
+	failed = not ExportFilter.spine_export_version(mini).is_empty() or failed
+	failed = not Exporter.spine_dependency_error("").is_empty() or failed
 	var extension := "res://bin/spine_godot_extension.gdextension"
 	var library := "res://bin/web/libspine_godot.web.template_release.wasm32.wasm"
-	failed = not FileAccess.file_exists(Exporter.SPINE_LICENSE_SOURCE) or failed
 	for platform in ["windows", "linux", "macos", "android", "ios", "web"]:
 		failed = ExportFilter.should_skip(extension, PackedStringArray([platform])) or failed
 		failed = ExportFilter.should_skip(library, PackedStringArray([platform])) or failed

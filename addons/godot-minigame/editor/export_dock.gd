@@ -359,7 +359,7 @@ func _refresh_template_status() -> void:
 		if template_revision > 0:
 			version_note += " / r%d" % template_revision
 		if bool(status.get("has_spine", false)):
-			version_note += " / Spine"
+			version_note += " / Spine " + str(status.spine_version)
 	else:
 		version_note = "编辑器 %s" % ver_key
 	template_status.clear()
@@ -401,7 +401,7 @@ func _offer_newer_revision(status: Dictionary, installed_revision: int) -> void:
 		TemplateDownload.load_catalog(),
 		str(status.get("editor_version", "")),
 		str(status.get("editor_commit", "")),
-		bool(status.get("has_spine", false)),
+		str(status.get("spine_version", "")),
 	)
 	if entry.is_empty() or int(entry.get("templateRevision", 0)) <= installed_revision:
 		return

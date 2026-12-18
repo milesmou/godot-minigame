@@ -76,9 +76,10 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, 
 func _export_file(path: String, _type: String, features: PackedStringArray) -> void:
 	# Godot runs _export_begin before the platform resolves the selected template.
 	# The template is known when save_pack starts visiting project files.
-	var spine := is_spine_template_export(features)
+	var version := spine_export_version(features)
+	var spine := not version.is_empty()
 	if spine and not _spine_license_added:
-		add_file(SPINE_LICENSE_TARGET, FileAccess.get_file_as_bytes(Exporter.SPINE_LICENSE_SOURCE), false)
+		add_file(SPINE_LICENSE_TARGET, FileAccess.get_file_as_bytes(Exporter.SPINE_LICENSES[version]), false)
 		_spine_license_added = true
 	if should_skip(path, features, spine):
 		skip()
@@ -137,12 +138,15 @@ static func is_minigame_export(features: PackedStringArray) -> bool:
 	return features.has("minigame") or OS.get_cmdline_user_args().has(Exporter.MINIGAME_PACK_ARG)
 
 
-static func is_spine_template_export(features: PackedStringArray) -> bool:
+static func spine_export_version(features: PackedStringArray) -> String:
 	if not is_minigame_export(features):
-		return false
-	if OS.get_cmdline_user_args().has(Exporter.SPINE_PACK_ARG):
-		return true
-	return bool(Engine.get_meta(Exporter.SPINE_EXPORT_META, false))
+		return ""
+	var version := str(Engine.get_meta(Exporter.SPINE_EXPORT_META, ""))
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with(Exporter.SPINE_PACK_ARG):
+			version = arg.trim_prefix(Exporter.SPINE_PACK_ARG)
+			break
+	return version if Exporter.SPINE_LICENSES.has(version) else ""
 
 
 static func should_skip(

@@ -112,7 +112,7 @@ of truth for these values in releases, CI, and the website.
 2. **Enable.** Turn on **godot-minigame** in **Project > Project Settings > Plugins**.
    The editor automatically downloads and verifies a missing template on activation.
    To retry, use the button next to **Template → Source** in the mini-game export
-   preset with `default` selected. See [Spine templates](docs/spine.md) for Spine 4.3 setup.
+   preset with `default` selected. See [Spine templates](docs/spine.md) for Spine 4.2 and 4.3 setup.
 3. **Add a Web preset.** In **Project > Export**, add a **Web** preset with any
    name. The standard Web export templates are not needed.
 4. **Export.** In the **Mini Game Export** dock, choose a platform, enter the App

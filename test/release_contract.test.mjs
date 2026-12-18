@@ -14,6 +14,7 @@ assert.ok(
   "Spine integration must live in godot-minigame",
 );
 assert.ok(fs.existsSync(path.join(projectRoot, "addons", "godot-minigame", "editor/SPINE_LICENSE.txt")));
+assert.ok(fs.existsSync(path.join(projectRoot, "addons", "godot-minigame", "editor/SPINE_LICENSE_4.2.txt")));
 const pluginVersion = pluginConfig.match(/^version="([^"]+)"$/m)?.[1];
 
 assert.ok(pluginVersion, "plugin.cfg must declare a version");

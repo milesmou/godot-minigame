@@ -102,13 +102,15 @@ func _find_local_spine_template() -> String:
 		return ""
 	var tag := version.trim_suffix(".stable") + "-stable"
 	var prefix := "godot_minigame_template_%s_spine-" % tag
-	var files := Array(DirAccess.get_files_at(LOCAL_TEMPLATE_DIR))
-	files.sort()
-	for filename in files:
-		var name := str(filename)
-		if name.begins_with(prefix) and name.ends_with(".zip"):
-			return LOCAL_TEMPLATE_DIR.path_join(name)
-	return ""
+	var candidate := ""
+	for version_tag in Exporter.TemplateBundle.SPINE_VERSIONS:
+		var path := LOCAL_TEMPLATE_DIR.path_join(prefix + str(version_tag) + "_release.zip")
+		if FileAccess.file_exists(path):
+			if not candidate.is_empty():
+				push_warning("发现多个 Spine 模板，请在 custom_template/release 指定所需的 ZIP。")
+				return ""
+			candidate = path
+	return candidate
 
 
 func _on_download_default_template() -> void:
