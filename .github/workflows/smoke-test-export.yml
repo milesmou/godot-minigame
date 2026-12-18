@@ -459,9 +459,11 @@ jobs:
           cmp /tmp/export_out/engine/godot.wasm.br <(unzip -p /tmp/godot-minigame-template.zip godot.wasm.br)
           cmp /tmp/export_out/engine/godot.side.wasm.br <(unzip -p /tmp/godot-minigame-template.zip godot.side.wasm.br)
           node -e 'new WebAssembly.Module(require("node:fs").readFileSync("/tmp/export_out/engine/godot.dlink.callbacks.wasm"))'
-          size=$(stat -c%s /tmp/export_out/engine/godot.wasm.br)
-          if [ "$size" -lt 1048576 ] || [ "$size" -gt 15728640 ]; then
-            echo "godot.wasm.br size is outside the supported 1MB..15MB range: $size" >&2
+          main_size=$(stat -c%s /tmp/export_out/engine/godot.wasm.br)
+          side_size=$(stat -c%s /tmp/export_out/engine/godot.side.wasm.br)
+          engine_size=$((main_size + side_size))
+          if [ "$main_size" -le 0 ] || [ "$side_size" -le 0 ] || [ "$engine_size" -lt 1048576 ] || [ "$engine_size" -gt 15728640 ]; then
+            echo "dlink engine size is outside the supported 1MB..15MB range: main=$main_size side=$side_size total=$engine_size" >&2
             exit 1
           fi
 

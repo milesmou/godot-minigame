@@ -323,6 +323,10 @@ assert.ok(smokeWorkflow.includes("engine/godot.side.wasm.br"));
 assert.ok(smokeWorkflow.includes("engine/godot.dlink.callbacks.wasm"));
 assert.ok(smokeWorkflow.includes("EXPECTED_DYNAMIC_LINKING"));
 assert.ok(smokeWorkflow.includes(".template.dynamic_linking == true"));
+assert.ok(
+  smokeWorkflow.includes("engine_size=$((main_size + side_size))"),
+  "the dlink size gate must evaluate both compressed modules together",
+);
 assert.ok(smokeWorkflow.includes("fromJSON(needs.matrix.outputs.export_matrix)"));
 assert.ok(smokeWorkflow.includes(".certified[] as $target"));
 assert.ok(smokeWorkflow.includes("Install certified release template"));

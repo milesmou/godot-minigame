@@ -201,7 +201,7 @@ try {
     fs.writeFileSync(path.join(brokenStage, "godot.js"), [
       'var GodotJSWrapper = { "copyToFS": function () {} };',
       "var wasmImports={a:_godot_js_wrapper_interface_get,b:_godot_js_wrapper_create_cb};",
-      " ".repeat(1024 * 1024),
+      " ".repeat(3 * 1024 * 1024),
     ].join("\n"));
     assert.throws(() => runPackager(brokenStage), /use_closure_compiler=yes/);
   } finally {
