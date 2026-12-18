@@ -30,7 +30,7 @@ def load_profile() -> dict:
         return json.load(f)["minigame"]
 
 
-def scons_build_flags(profile: dict) -> list[str]:
+def scons_build_flags(profile: dict, *, spine: bool = False) -> list[str]:
     flags = [
         "platform=web",
         "target=template_release",
@@ -39,7 +39,7 @@ def scons_build_flags(profile: dict) -> list[str]:
         "lto=full",
         "wasm_simd=no",
         "threads=no",
-        "dlink_enabled=yes",
+        "dlink_enabled=no" if spine else "dlink_enabled=yes",
         "javascript_eval=yes",
     ]
     for mod in sorted(profile["disabled"]):
@@ -205,14 +205,9 @@ def download_godot_source(commit: str, dest_dir: Path) -> Path:
     return extracted
 
 
-def write_template(stage: Path, asset_path: Path) -> None:
+def write_template(stage: Path, asset_path: Path, members: tuple[str, ...]) -> None:
     with zipfile.ZipFile(asset_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for member in (
-            "godot.js",
-            "godot.wasm.br",
-            "godot.side.wasm.br",
-            "version.txt",
-        ):
+        for member in members:
             archive.write(stage / member, arcname=member)
 
 
@@ -244,7 +239,10 @@ def cmd_build(args: argparse.Namespace) -> None:
         source_dir = download_godot_source(spec["commit"], tmp_path)
         patch_longjmp(source_dir)
 
-        scons_cmd = ["scons", f"-j{args.jobs}", *scons_build_flags(profile)]
+        # Spine is linked into the engine. Only the generic release uses a side module.
+        spine = bool(args.spine)
+        wasm_files = ("godot.wasm",) if spine else ("godot.wasm", "godot.side.wasm")
+        scons_cmd = ["scons", f"-j{args.jobs}", *scons_build_flags(profile, spine=spine)]
         if args.spine:
             spine_plugin.prepare_module(source_dir, spine_source)
             scons_cmd.append("custom_modules=../spine_godot")
@@ -259,29 +257,29 @@ def cmd_build(args: argparse.Namespace) -> None:
         stage = tmp_path / "stage"
         stage.mkdir()
         with zipfile.ZipFile(archives[0], "r") as zf:
-            for member in ("godot.js", "godot.wasm", "godot.side.wasm"):
+            for member in ("godot.js", *wasm_files):
                 (stage / member).write_bytes(zf.read(member))
 
         wasm_opt = upstream_bin / ("wasm-opt.exe" if os.name == "nt" else "wasm-opt")
         optimize_flags = wasm_opt_flags(version)
-        for member in ("godot.wasm", "godot.side.wasm"):
+        for member in wasm_files:
             subprocess.run(
                 [str(wasm_opt), str(stage / member), *optimize_flags],
                 env=env,
                 check=True,
             )
         subprocess.run(["node", "--check", str(stage / "godot.js")], check=True)
-        subprocess.run(["node", str(PACK_SCRIPT), str(stage)], check=True)
+        pack_cmd = ["node", str(PACK_SCRIPT), str(stage)]
+        if spine:
+            pack_cmd.append("--static")
+        subprocess.run(pack_cmd, check=True)
 
         m_version = manifest_version(version)
         if args.spine:
             with (stage / "godot.js").open("ab") as glue:
                 glue.write(b"\n// spine-godot-minigame 4.3\n")
-        bundle_sha = sha256_bundle(
-            stage / "godot.js",
-            stage / "godot.wasm.br",
-            stage / "godot.side.wasm.br",
-        )
+        artifacts = ("godot.js", *(name + ".br" for name in wasm_files))
+        bundle_sha = sha256_bundle(*(stage / name for name in artifacts))
         (stage / "version.txt").write_text(
             f"{m_version} {spec['commit']} {bundle_sha}\n", encoding="utf-8"
         )
@@ -293,7 +291,7 @@ def cmd_build(args: argparse.Namespace) -> None:
         else:
             asset_name = asset_filename(version, sdk)
         asset_path = out_dir / asset_name
-        write_template(stage, asset_path)
+        write_template(stage, asset_path, (*artifacts, "version.txt"))
 
         if args.spine:
             print(f"Built {asset_path} (sha256={sha256_file(asset_path)})")

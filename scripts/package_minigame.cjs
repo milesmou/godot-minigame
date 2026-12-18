@@ -11,12 +11,12 @@ if (missingGlue.length > 0) {
 }
 
 const wasm = readFileSync(join(stage, "godot.wasm"));
-const sideWasm = readFileSync(join(stage, "godot.side.wasm"));
+const sideWasm = process.argv[3] === "--static" ? null : readFileSync(join(stage, "godot.side.wasm"));
 const mainModule = new WebAssembly.Module(wasm);
-const sideModule = new WebAssembly.Module(sideWasm);
+const sideModule = sideWasm && new WebAssembly.Module(sideWasm);
 const moduleImports = [
   ...WebAssembly.Module.imports(mainModule),
-  ...WebAssembly.Module.imports(sideModule),
+  ...(sideModule ? WebAssembly.Module.imports(sideModule) : []),
 ];
 const functions = new Set(moduleImports.filter(item => item.kind === "function").map(item => item.name));
 for (const name of ["godot_js_wrapper_interface_get", "godot_js_wrapper_create_cb"]) {
@@ -25,6 +25,15 @@ for (const name of ["godot_js_wrapper_interface_get", "godot_js_wrapper_create_c
     throw new Error(`JavaScriptBridge import missing: ${name}`);
   }
 }
+
+const compressionOptions = {
+  params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+};
+if (!sideModule && WebAssembly.Module.customSections(mainModule, "dylink.0").length) {
+  throw new Error("Static template cannot contain a dynamic-link module");
+}
+writeFileSync(join(stage, "godot.wasm.br"), brotliCompressSync(wasm, compressionOptions));
+if (!sideModule) return;
 
 function readUleb(bytes, start) {
   let value = 0;
@@ -105,10 +114,6 @@ glue += [
 ].join("\n");
 writeFileSync(join(stage, "godot.js"), glue, "utf8");
 
-const compressionOptions = {
-  params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
-};
-writeFileSync(join(stage, "godot.wasm.br"), brotliCompressSync(wasm, compressionOptions));
 writeFileSync(join(stage, "godot.side.wasm.br"), brotliCompressSync(sideWasm, compressionOptions));
 
 if (WebAssembly.Module.exports(sideModule).length === 0) {

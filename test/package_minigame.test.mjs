@@ -46,7 +46,7 @@ function dylinkSection(memorySize, needed = []) {
   return section(0, content);
 }
 
-function makeMainWasm() {
+function makeMainWasm(dynamic = true) {
   const typeSection = section(1, [1, 0x60, 0, 1, 0x7f]);
   const importPayload = [2];
   for (const name of ["a", "b"]) {
@@ -59,7 +59,7 @@ function makeMainWasm() {
   }
   return Uint8Array.from([
     ...wasmMagic,
-    ...dylinkSection(1, ["engine/godot.side.wasm"]),
+    ...(dynamic ? dylinkSection(1, ["engine/godot.side.wasm"]) : []),
     ...typeSection,
     ...section(2, importPayload),
     ...section(3, [1, 0]),
@@ -95,8 +95,8 @@ function makeStage() {
   return stage;
 }
 
-function runPackager(stage) {
-  execFileSync(process.execPath, [packScript, stage], {
+function runPackager(stage, ...flags) {
+  execFileSync(process.execPath, [packScript, stage, ...flags], {
     cwd: projectRoot,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
@@ -168,6 +168,20 @@ try {
     1,
     "re-packing must replace the previous dlink metadata block",
   );
+
+  const staticStage = makeStage();
+  try {
+    fs.unlinkSync(path.join(staticStage, "godot.side.wasm"));
+    assert.throws(() => runPackager(staticStage, "--static"), /dynamic-link module/);
+    const wasm = makeMainWasm(false);
+    fs.writeFileSync(path.join(staticStage, "godot.wasm"), wasm);
+    runPackager(staticStage, "--static");
+    assert.deepEqual(brotliDecompressSync(fs.readFileSync(path.join(staticStage, "godot.wasm.br"))), Buffer.from(wasm));
+    assert.ok(!fs.existsSync(path.join(staticStage, "godot.side.wasm.br")));
+    assert.ok(!fs.readFileSync(path.join(staticStage, "godot.js"), "utf8").includes("__godotDlink"));
+  } finally {
+    fs.rmSync(staticStage, { recursive: true, force: true });
+  }
 
   const brokenStage = makeStage();
   try {

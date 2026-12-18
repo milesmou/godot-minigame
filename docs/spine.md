@@ -1,6 +1,6 @@
 ## Official spine-godot and Spine templates
 
-Godot 4.7.2 and Spine 4.3 are supported. The plugin does not bundle the Spine runtime or engine; maintainers can run the `Build Spine Godot Minigame` workflow to get the Spine mini-game engine template.
+The Godot 4.7.2 mini-game template compiles Spine 4.3 directly into the engine with `dlink_enabled=no`. The plugin does not bundle the Spine runtime or engine; maintainers can run the `Build Spine Godot Minigame` workflow to get the Spine mini-game engine template.
 
 1. Remove the legacy `spine-godot-minigame` plugin if present. Copy the [official spine-godot GDExtension](https://esotericsoftware.com/spine-godot) `bin/` folder to the project root, keeping `res://bin/spine_godot_extension.gdextension`. The editor and native exports use the official extension directly.
 2. Install and enable only the `godot-minigame` plugin.

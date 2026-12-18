@@ -212,8 +212,10 @@ for (const requiredDlinkContract of [
   '"SCsub"',
   'def wasm_opt_flags',
   '"--disable-exception-handling"',
-  '"godot.side.wasm.br"',
-  '"godot.side.wasm"',
+  '"dlink_enabled=no" if spine else "dlink_enabled=yes"',
+  'pack_cmd.append("--static")',
+  '("godot.wasm",) if spine else ("godot.wasm", "godot.side.wasm")',
+  'name + ".br" for name in wasm_files',
 ]) {
   assert.ok(
     templateReleaseScript.includes(requiredDlinkContract),

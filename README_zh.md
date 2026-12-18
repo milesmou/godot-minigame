@@ -148,7 +148,7 @@ API 页面列出的是完整的桥接接口，不代表每个宿主都支持全�
 
 ## 官方 spine-godot 与 Spine 模板
 
-支持 Godot 4.7.2 和 Spine 4.3。`godot-minigame` 不包含官方运行库或引擎。维护者可运行
+Godot 4.7.2 小游戏模板将 Spine 4.3 直接编译进引擎（`dlink_enabled=no`），编辑器和原生平台继续使用官方 GDExtension。`godot-minigame` 不包含官方运行库或引擎。维护者可运行
 `Build Spine Godot Minigame` 工作流获取 Spine 小游戏引擎模板。
 
 1. 如使用过旧版 `spine-godot-minigame` 插件，先禁用并关闭编辑器，移出旧插件目录，避免重复注册。把 [官方 spine-godot GDExtension](https://esotericsoftware.com/spine-godot) 的 `bin/` 复制到工程根目录，保留 `res://bin/spine_godot_extension.gdextension`。编辑器和原生导出直接使用官方扩展。
