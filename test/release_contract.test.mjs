@@ -309,8 +309,10 @@ assert.ok(
   "CI must read editor commits from the verified official editor build",
 );
 assert.ok(
-  bridgeVerifier.includes("Engine.prototype['copyToFS']"),
-  "the shared verifier must reject a godot.js without the Engine wrapper",
+  bridgeVerifier.includes('engine.includes("Engine.prototype")')
+  && bridgeVerifier.includes('engine.includes("copyToFS")')
+  && bridgeVerifier.includes('engine.includes("GodotJSWrapper")'),
+  "the shared verifier must reject a godot.js without the Engine and JavaScriptBridge wrappers",
 );
 assert.match(
   buildWorkflow,

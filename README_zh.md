@@ -83,7 +83,7 @@
 | `4.6.1.stable` | `14d19694e0c8` | [独立下载](https://github.com/milesmou/godot-minigame/releases/tag/templates) |
 
 CI 会把每个已认证版本导出到全部三个平台。插件 `v0.3.4` · Emscripten `4.0.11` · 构建 `full` ·
-`release` · revision `6` · Bridge ABI `1` · template schema `1` · output schema `1`。
+`release` · revision `7` · 静态 `dlink_enabled=no` · Bridge ABI `1` · template schema `1` · output schema `1`。
 [`support-matrix.json`](support-matrix.json) 是 Release、CI 与官网中这些数值的唯一事实源。
 
 > [!TIP]

@@ -53,12 +53,12 @@ export const releaseData = {
     "emscriptenVersion": "4.0.11",
     "profile": "full",
     "target": "release",
-    "templateRevision": 6,
+    "templateRevision": 7,
     "template": {
       "source": "release",
       "releaseTag": "templates",
       "asset": "godot_minigame_template_4.6.1-stable_full_release.zip",
-      "sha256": "a74f13b7ca936a666a7c65786c703678eb9e5790367f92b153834cbd93ca35d8"
+      "sha256": "afc4db8039503822a2dd33eec5c18cad721c363e1c19adfeeca1aea55d7249d9"
     },
     "platforms": {
       "wechat": "automated",
@@ -74,12 +74,12 @@ export const releaseData = {
       "emscriptenVersion": "4.0.11",
       "profile": "full",
       "target": "release",
-      "templateRevision": 6,
+      "templateRevision": 7,
       "template": {
         "source": "release",
         "releaseTag": "templates",
         "asset": "godot_minigame_template_4.6.1-stable_full_release.zip",
-        "sha256": "a74f13b7ca936a666a7c65786c703678eb9e5790367f92b153834cbd93ca35d8"
+        "sha256": "afc4db8039503822a2dd33eec5c18cad721c363e1c19adfeeca1aea55d7249d9"
       },
       "platforms": {
         "wechat": "automated",
@@ -97,12 +97,12 @@ export const releaseData = {
       "emscriptenVersion": "4.0.11",
       "profile": "full",
       "target": "release",
-      "templateRevision": 6,
+      "templateRevision": 7,
       "template": {
         "source": "release",
         "releaseTag": "templates",
         "asset": "godot_minigame_template_4.6.3-stable_full_release.zip",
-        "sha256": "3b92698215b93f25206a2b24846b0d6afd301e2842e08c56aff37352c4de8bb6"
+        "sha256": "d06f7057b2f60de09867925f6edb06faee2d5d8bb242322f7ad5064ce47eed53"
       },
       "platforms": {
         "wechat": "automated",
@@ -117,12 +117,12 @@ export const releaseData = {
       "emscriptenVersion": "4.0.11",
       "profile": "full",
       "target": "release",
-      "templateRevision": 6,
+      "templateRevision": 7,
       "template": {
         "source": "release",
         "releaseTag": "templates",
         "asset": "godot_minigame_template_4.7.2-stable_full_release.zip",
-        "sha256": "82f9652627f29c6f5c31c426698ed2786037e6fd014487037944c9164bfe11e0"
+        "sha256": "72e122ce1b1ee5052c5ec78dbf85e29b5e0b695802df575ebb2f0ee803d5505f"
       },
       "platforms": {
         "wechat": "automated",

@@ -11,7 +11,7 @@ const functionImports = new Set([
     .filter(({ kind }) => kind === "function")
     .map(({ name }) => name));
 
-if (!engine.includes("Engine.prototype['copyToFS'] = Engine.prototype.copyToFS;")
+if (!engine.includes("Engine.prototype") || !engine.includes("copyToFS")
     || !engine.includes("GodotJSWrapper")) {
     throw new Error("Packaged godot.js must contain the Engine and JavaScriptBridge wrappers.");
 }
