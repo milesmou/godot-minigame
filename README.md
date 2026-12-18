@@ -84,7 +84,7 @@ the export stops at preflight instead of failing at runtime.
 | `4.6.1.stable` | `14d19694e0c8` | [Separate download](https://github.com/milesmou/godot-minigame/releases/tag/templates) |
 
 CI exports every certified version to all three platforms. Plugin `v0.3.4` ·
-Emscripten `4.0.11` · build `full` · `release` · revision `4` · Bridge ABI `1` ·
+Emscripten `4.0.11` · build `full` · `release` · revision `5` · Bridge ABI `1` ·
 template schema `1` · output schema `1`. [`support-matrix.json`](support-matrix.json) is the source
 of truth for these values in releases, CI, and the website.
 
@@ -112,7 +112,7 @@ of truth for these values in releases, CI, and the website.
 2. **Enable.** Turn on **godot-minigame** in **Project > Project Settings > Plugins**.
    The editor automatically downloads and verifies a missing template on activation.
    To retry, use the button next to **Template → Source** in the mini-game export
-   preset with `default` selected. For Spine 4.3 on Godot 4.7.2, install the [official extension](https://esotericsoftware.com/spine-godot) in `bin/`, enable `spine-godot-minigame` and select the separate Spine template ZIP under `external`.
+   preset with `default` selected. See [Spine templates](docs/spine.md) for Spine 4.3 setup.
 3. **Add a Web preset.** In **Project > Export**, add a **Web** preset with any
    name. The standard Web export templates are not needed.
 4. **Export.** In the **Mini Game Export** dock, choose a platform, enter the App

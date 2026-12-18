@@ -10,8 +10,9 @@ const DEFAULT_GAME_LOGO := TEMPLATES + "common/images/logo.png"
 const MINIGAME_PACK_ARG := "--godot-mini-game-pack"
 const OMIT_BOOT_SPLASH_ARG := "--godot-mini-game-omit-boot-splash"
 const SPINE_EXTENSION := "res://bin/spine_godot_extension.gdextension"
-const SPINE_ADAPTER := "res://addons/spine-godot-minigame/plugin.cfg"
-const SPINE_MARKER := "// spine-godot-minigame 4.3"
+const SPINE_LICENSE_SOURCE := "res://addons/godot-minigame/editor/SPINE_LICENSE.txt"
+const SPINE_PACK_ARG := "--godot-mini-game-spine"
+const SPINE_EXPORT_META := "godot_minigame_spine_template"
 const DLINK_CALLBACKS_FILE := "engine/godot.dlink.callbacks.wasm"
 const DLINK_METADATA_MARKER := "/* godot-minigame-dlink-meta "
 const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
@@ -185,16 +186,12 @@ static func _legacy_template_store_dirs() -> PackedStringArray:
 	return dirs
 
 
-static func spine_adapter_enabled() -> bool:
-	return ProjectSettings.get_setting("editor_plugins/enabled", PackedStringArray()).has(SPINE_ADAPTER) and FileAccess.file_exists(SPINE_ADAPTER)
-
-
-static func spine_dependency_error() -> String:
-	if spine_adapter_enabled():
+static func spine_dependency_error(has_spine: bool) -> String:
+	if has_spine:
+		if not _is_nonempty_file(SPINE_LICENSE_SOURCE):
+			return "缺少 Spine 许可证文件，请重新安装 godot-minigame 插件。"
 		if not GDExtensionManager.is_extension_loaded(SPINE_EXTENSION) or not ClassDB.class_exists("SpineSprite"):
 			return "请安装与编辑器匹配的官方 spine-godot 4.3 扩展到 res://bin/，重启编辑器后再导出。"
-	elif FileAccess.file_exists(SPINE_EXTENSION):
-		return "检测到官方 spine-godot，请安装并启用 spine-godot-minigame 后再导出小游戏。"
 	return ""
 
 
@@ -207,6 +204,7 @@ static func get_template_status(mode: String = "auto") -> Dictionary:
 		"has_wasm": false,
 		"has_side_wasm": false,
 		"dynamic_linking": false,
+		"has_spine": false,
 		"ready": false,
 		"editor_version": editor_version,
 		"editor_commit": editor_commit,
@@ -224,15 +222,13 @@ static func get_template_status(mode: String = "auto") -> Dictionary:
 
 	var bundle = _select_template_bundle(
 		_template_candidates(mode), editor_version, editor_commit)
-	if bundle and spine_adapter_enabled() and not FileAccess.get_file_as_string(bundle.javascript_path).contains(SPINE_MARKER):
-		result.error = "请更新 spine-godot-minigame 专用模板。"
-		return result
 	if bundle:
 		result.source = bundle.source
 		result.has_js = true
 		result.has_wasm = true
 		result.has_side_wasm = bundle.dynamic_linking
 		result.dynamic_linking = bundle.dynamic_linking
+		result.has_spine = bundle.has_spine
 		result.ready = true
 		result.template_version = bundle.godot_version
 		result.template_directory = bundle.root_dir
@@ -257,8 +253,6 @@ static func get_template_status(mode: String = "auto") -> Dictionary:
 
 
 static func _template_candidates(mode: String = "auto") -> Array:
-	if spine_adapter_enabled():
-		return [{"source": "external", "root": _editor_template_dir(_external_template_store())}]
 	if mode == "upstream":
 		return _project_upstream_candidates()
 	var compiled := {
@@ -324,8 +318,7 @@ static func _compiled_template_store() -> String:
 
 
 static func _external_template_store() -> String:
-	var store := ProjectSettings.globalize_path(ProjectBuildStorage.EXTERNAL_TEMPLATE_STORE)
-	return store.path_join("spine") if spine_adapter_enabled() else store
+	return ProjectSettings.globalize_path(ProjectBuildStorage.EXTERNAL_TEMPLATE_STORE)
 
 
 static func _upstream_template_store() -> String:
@@ -514,11 +507,6 @@ func _import_template_zip_to_store(
 		return mkdir_err
 
 	var js_data := reader.read_file(found_js)
-	if store_root == _external_template_store() and spine_adapter_enabled() and not js_data.get_string_from_utf8().contains(SPINE_MARKER):
-		reader.close()
-		_rm_rf(staging_dir)
-		_log("[color=red]请使用与 spine-godot-minigame 匹配的 Spine 4.3 模板。[/color]")
-		return ERR_INVALID_DATA
 	var js_path := staging_dir.path_join("godot.js")
 	var write_err := _write_buffer(js_path, js_data)
 	if write_err != OK or js_data.is_empty():
@@ -736,7 +724,7 @@ func _export_mini_game_with_pack_impl(
 		_log_template_candidate_errors()
 		return ERR_FILE_NOT_FOUND
 
-	var err := _validate_spine_template(bundle.javascript_path)
+	var err := _validate_spine_template(bundle)
 	if err != OK:
 		return err
 	err = _validate_template_sources(platform)
@@ -768,7 +756,9 @@ func _export_mini_game_with_pack_impl(
 
 	_log("步骤 1/7: 导出资源包 (.pck) ...")
 	var pck_path := staging_dir.path_join("engine/godot.bin")
+	Engine.set_meta(SPINE_EXPORT_META, bool(bundle.has_spine))
 	err = int(export_pck_callback.call(pck_path))
+	Engine.remove_meta(SPINE_EXPORT_META)
 	if err == OK and not _is_nonempty_file(pck_path):
 		err = ERR_FILE_CORRUPT
 	if err != OK:
@@ -901,7 +891,7 @@ func _export_mini_game_impl(
 		_log_template_candidate_errors()
 		return ERR_FILE_NOT_FOUND
 
-	err = _validate_spine_template(bundle.javascript_path)
+	err = _validate_spine_template(bundle)
 	if err != OK:
 		return err
 	err = _validate_template_sources(platform)
@@ -978,6 +968,7 @@ func _export_mini_game_impl(
 			staging_prep_error = run_staging_steps.call()
 			return staging_prep_error,
 		not str(ProjectSettings.get_setting("application/boot_splash/image", "")).is_empty(),
+		bool(bundle.has_spine),
 	)
 	if err != OK:
 		if not _preserve_failed_stage:
@@ -1071,14 +1062,11 @@ func _warn_if_template_lacks_js_bridge(engine_js_path: String) -> bool:
 	return true
 
 
-func _validate_spine_template(js_path: String) -> Error:
-	var problem := spine_dependency_error()
+func _validate_spine_template(bundle) -> Error:
+	var problem := spine_dependency_error(bool(bundle.has_spine))
 	if not problem.is_empty():
 		_log("[color=red]%s[/color]" % problem)
 		return ERR_UNCONFIGURED
-	if FileAccess.get_file_as_string(js_path).contains(SPINE_MARKER) != spine_adapter_enabled():
-		_log("[color=red]模板类型不匹配，请根据 spine-godot-minigame 启用状态选择 Spine 4.3 或普通模板。[/color]")
-		return ERR_INVALID_DATA
 	return OK
 
 
@@ -1937,6 +1925,7 @@ func _export_pck(
 	pck_path: String,
 	on_process_started: Callable = Callable(),
 	omit_boot_splash: bool = false,
+	spine_template: bool = false,
 ) -> Error:
 	if _pack_in_progress or _active_pack_pid > 0:
 		return ERR_BUSY
@@ -1945,7 +1934,8 @@ func _export_pck(
 	_pack_stop_result = OK
 	_preserve_failed_stage = false
 	last_pack_log_path = ""
-	var result := await _export_pck_impl(preset_name, pck_path, on_process_started, omit_boot_splash)
+	var result := await _export_pck_impl(
+		preset_name, pck_path, on_process_started, omit_boot_splash, spine_template)
 	_pack_in_progress = false
 	return result
 
@@ -1955,6 +1945,7 @@ func _export_pck_impl(
 	pck_path: String,
 	on_process_started: Callable,
 	omit_boot_splash: bool,
+	spine_template: bool = false,
 ) -> Error:
 	if _active_pack_pid > 0:
 		return ERR_BUSY
@@ -1982,6 +1973,8 @@ func _export_pck_impl(
 		global_export_pck,
 	]
 	args.append_array(["--", MINIGAME_PACK_ARG])
+	if spine_template:
+		args.append(SPINE_PACK_ARG)
 	if omit_boot_splash:
 		args.append(OMIT_BOOT_SPLASH_ARG)
 

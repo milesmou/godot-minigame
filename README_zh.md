@@ -83,7 +83,7 @@
 | `4.6.1.stable` | `14d19694e0c8` | [独立下载](https://github.com/milesmou/godot-minigame/releases/tag/templates) |
 
 CI 会把每个已认证版本导出到全部三个平台。插件 `v0.3.4` · Emscripten `4.0.11` · 构建 `full` ·
-`release` · revision `4` · Bridge ABI `1` · template schema `1` · output schema `1`。
+`release` · revision `5` · Bridge ABI `1` · template schema `1` · output schema `1`。
 [`support-matrix.json`](support-matrix.json) 是 Release、CI 与官网中这些数值的唯一事实源。
 
 > [!TIP]
@@ -106,7 +106,7 @@ CI 会把每个已认证版本导出到全部三个平台。插件 `v0.3.4` · E
 1. **安装**：从[最新版本](https://github.com/AnranS/godot_for_minigame/releases/latest)的
    **Assets** 下载 `godot_mini_game_vX.Y.Z.zip`（不要下载 GitHub 自动生成的源码压缩包），解压到项目根目录，得到 `addons/godot-minigame/`。
 2. **启用**：在 **项目 > 项目设置 > 插件** 中启用 **godot-minigame**。
-   编辑器会复用已安装的匹配模板，缺失时在后台下载并校验。若下载失败，在小游戏导出预设的 **Template → 来源** 保持 `default`，点击旁边的 **重新下载**。没有匹配的 Spine 模板时请选择 `external` 并指定独立的 Spine 模板 ZIP。
+   编辑器会复用已安装的匹配模板，缺失时在后台下载并校验。若下载失败，在小游戏导出预设的 **Template → 来源** 保持 `default`，点击旁边的 **重新下载**。使用 Spine 时请选择 `external` 并指定匹配的 Spine 模板 ZIP。
 3. **添加 Web 预设**：在 **项目 > 导出** 中添加一个 **Web** 预设，名称随意，不需要下载标准 Web 导出模板。
 4. **导出**：在 **Mini Game Export** 面板中选择平台，填写 App ID（TikTok 填 Client Key）、屏幕方向和 Web 预设，选择专用输出目录（例如 `res://build/wechat`），然后点 **导出**。
    小游戏持久化缓存容量可在对应小游戏导出预设的 **Cache → Max MB** 中设置（默认 64 MiB，仅淘汰缓存目录，不淘汰普通存档）。
@@ -146,15 +146,15 @@ MiniGameSDK.show_toast("Level %s" % level, "success")
 **[查看全部 230 个方法、86 个信号 →](https://anrans.github.io/godot_for_minigame/api/)**
 API 页面列出的是完整的桥接接口，不代表每个宿主都支持全部方法。同名能力会先检查宿主是否支持，支付等平台特有能力按平台分别映射。
 
-## 官方 spine-godot 与小游戏适配插件
+## 官方 spine-godot 与 Spine 模板
 
-支持 Godot 4.7.2 和 Spine 4.3。适配插件不包含官方运行库或引擎。维护者可运行
-`Build Spine Godot Minigame` 工作流，分别获取适配插件和小游戏引擎模板。
+支持 Godot 4.7.2 和 Spine 4.3。`godot-minigame` 不包含官方运行库或引擎。维护者可运行
+`Build Spine Godot Minigame` 工作流获取 Spine 小游戏引擎模板。
 
-1. 如使用过旧版自定义插件，先禁用并关闭编辑器，移出旧版扩展，避免重复注册。把 [官方 spine-godot GDExtension](https://esotericsoftware.com/spine-godot) 的 `bin/` 复制到工程根目录，保留 `res://bin/spine_godot_extension.gdextension`。编辑器和原生导出直接使用官方扩展。
-2. 将 `godot-minigame` 和 `spine-godot-minigame` 两个 ZIP 解压到项目根目录，在项目设置中启用这两个插件。
-3. 离线安装时，把 `godot_minigame_template_4.7.2-stable_spine-4.3_release.zip` 原样放在项目根目录下的 `godot-minigame/`，重开项目。适配插件会自动导入，微信、抖音和 TikTok 均可保留 `default`。也可选 `external` 并在 `custom_template/release` 指定 ZIP。
-4. 导出小游戏时自动排除官方扩展，使用内置 Spine 的专用模板。普通 Web 和原生导出保留官方扩展。请使用相同的 Spine 4.3 资源和场景，并在目标设备上验证动画。
+1. 如使用过旧版 `spine-godot-minigame` 插件，先禁用并关闭编辑器，移出旧插件目录，避免重复注册。把 [官方 spine-godot GDExtension](https://esotericsoftware.com/spine-godot) 的 `bin/` 复制到工程根目录，保留 `res://bin/spine_godot_extension.gdextension`。编辑器和原生导出直接使用官方扩展。
+2. 将 `godot-minigame` ZIP 解压到项目根目录，在项目设置中启用 `godot-minigame` 插件；不需要单独的 `spine-godot-minigame` 插件。
+3. 离线安装时，把 `godot_minigame_template_4.7.2-stable_spine-4.3_release.zip` 原样放在项目根目录下的 `godot-minigame/`，重开项目后选择 `external`。没有可用的外部模板时，插件会自动导入该 ZIP。也可直接在 `custom_template/release` 指定 ZIP。
+4. 导出小游戏时，`godot-minigame` 根据所选模板是否启用 Spine 自动执行对应逻辑：Spine 模板会自动排除项目中的官方扩展并随包附带 Spine 许可证；普通模板保持普通导出逻辑。普通 Web 和原生导出保留官方扩展。请使用相同的 Spine 4.3 资源和场景，并在目标设备上验证动画。
 
 使用和分发前请阅读 [Spine Runtimes License](https://esotericsoftware.com/spine-runtimes-license)。
 

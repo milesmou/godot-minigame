@@ -11,10 +11,12 @@ class FixtureExporter extends "res://addons/godot-minigame/editor/exporter.gd":
 	var worker_mode := "hang"
 	var spawned_pid := -1
 	var spawn_count := 0
+	var spine_requested := false
 	var pack_path := ""
 
 	func _create_pack_process(executable: String, args: PackedStringArray) -> int:
 		spawn_count += 1
+		spine_requested = args.has(Exporter.SPINE_PACK_ARG)
 		pack_path = args[args.find("--export-pack") + 2] if args.has("--export-pack") else args[-1]
 		spawned_pid = OS.create_process(executable, PackedStringArray([
 			"--headless", "--log-file", args[args.find("--log-file") + 1],
@@ -196,7 +198,9 @@ func _process(_delta: float) -> bool:
 	successful.worker_mode = "success"
 	var success_dir := _root.path_join("success")
 	DirAccess.make_dir_recursive_absolute(success_dir)
-	err = await successful._export_pck(preset_name, success_dir.path_join("godot.zip"))
+	_assert_true(not successful.spine_requested, "regular packs must omit the Spine flag")
+	err = await successful._export_pck(preset_name, success_dir.path_join("godot.zip"), Callable(), false, true)
+	_assert_true(successful.spine_requested, "Spine packs must forward the template flag")
 	_assert_true(err == OK, "normal child completion should still succeed")
 	_assert_true(not FileAccess.file_exists(success_dir.path_join(".godot-pack-export.log")),
 		"successful pack should remove its temporary log")

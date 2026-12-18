@@ -358,6 +358,8 @@ func _refresh_template_status() -> void:
 			version_note += " / ABI %d" % bridge_abi
 		if template_revision > 0:
 			version_note += " / r%d" % template_revision
+		if bool(status.get("has_spine", false)):
+			version_note += " / Spine"
 	else:
 		version_note = "编辑器 %s" % ver_key
 	template_status.clear()
@@ -373,9 +375,6 @@ func _refresh_template_status() -> void:
 			template_status.append_text("[color=green]✓ 兼容模板就绪[/color] (旧模板库, %s)" % version_note)
 			_offer_newer_revision(status, template_revision)
 		_:
-			if Exporter.spine_adapter_enabled():
-				template_status.append_text("请选择外部模板并导入匹配的 Spine 小游戏模板 ZIP。")
-				return
 			if uses_external:
 				template_status.append_text("暂无匹配当前编辑器的外部模板。")
 				return
@@ -402,6 +401,7 @@ func _offer_newer_revision(status: Dictionary, installed_revision: int) -> void:
 		TemplateDownload.load_catalog(),
 		str(status.get("editor_version", "")),
 		str(status.get("editor_commit", "")),
+		bool(status.get("has_spine", false)),
 	)
 	if entry.is_empty() or int(entry.get("templateRevision", 0)) <= installed_revision:
 		return

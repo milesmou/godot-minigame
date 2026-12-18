@@ -220,9 +220,6 @@ func _has_valid_export_configuration(preset: EditorExportPreset, _debug: bool) -
 			Exporter.MIN_CACHE_MAX_MB, Exporter.MAX_CACHE_MAX_MB, cache_max_mb,
 		])
 
-	var dependency_error := Exporter.spine_dependency_error()
-	if not dependency_error.is_empty():
-		errors.append(dependency_error)
 	var source_mode := _resolve_template_mode(str(preset.get("template/source")))
 	var custom_template := ""
 	if source_mode == "external":
@@ -237,9 +234,7 @@ func _has_valid_export_configuration(preset: EditorExportPreset, _debug: bool) -
 		var status := Exporter.get_template_status(source_mode)
 		if not bool(status.get("ready", false)):
 			missing_templates = true
-			if Exporter.spine_adapter_enabled():
-				errors.append("请将 template/source 设为 external，在 custom_template/release 选择与编辑器匹配的 Spine 小游戏模板 ZIP。")
-			elif source_mode == "default":
+			if source_mode == "default":
 				errors.append(
 					"未安装当前编辑器 (%s) 的默认模板。可在「Template → 来源」旁下载模板，或切换为 external 选择 ZIP。"
 					% Exporter.get_godot_version_key()

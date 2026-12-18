@@ -28,6 +28,7 @@ async function testSdkIsRegisteredWhereGodotCanFindIt() {
     class FakeBlob {}
     const fallbackCrypto = {};
     const BRIDGE_GLOBAL_NAME = "godotMiniGameBridgeV1";
+    const PlatformRuntime = { global: GameGlobal };
     const _global = GameGlobal;
     ${registrationBlock}
     globalThis.__loaderSdkResult = {

@@ -14,6 +14,7 @@ extends RefCounted
 
 const VERSION_FILE := "version.txt"
 const DYNAMIC_LINKING_FILE := "godot.side.wasm.br"
+const SPINE_MARKER := "// spine-godot-minigame 4.3"
 const SCHEMA_VERSION := 1
 const BRIDGE_ABI := 1
 const PROFILE := "2d_full"
@@ -35,6 +36,7 @@ var wasm_path: String = ""
 var side_wasm_path: String = ""
 var wasm_encoding: String = ""
 var dynamic_linking := false
+var has_spine := false
 var commit_verified := false
 var valid := false
 var error: String = ""
@@ -80,6 +82,17 @@ static func normalize_sha256(value: String) -> String:
 		if "0123456789abcdef".find(str(character)) == -1:
 			return ""
 	return text
+
+
+static func has_spine_marker(js_path: String) -> bool:
+	if not FileAccess.file_exists(js_path):
+		return false
+	var file := FileAccess.open(js_path, FileAccess.READ)
+	if not file:
+		return false
+	var content := file.get_as_text()
+	file.close()
+	return content.contains(SPINE_MARKER)
 
 
 static func normalize_emscripten_version(value: String) -> String:
@@ -351,6 +364,7 @@ func describe() -> Dictionary:
 		"side_wasm_path": side_wasm_path,
 		"wasm_encoding": wasm_encoding,
 		"dynamic_linking": dynamic_linking,
+		"has_spine": has_spine,
 		"commit_verified": commit_verified,
 		"valid": valid,
 		"error": error,
@@ -380,6 +394,8 @@ func _validate(editor_version: String, editor_commit: String, verify_hashes: boo
 	if not FileAccess.file_exists(javascript_path) or not FileAccess.file_exists(wasm_path):
 		error = "Template directory is missing godot.js or godot.wasm.br"
 		return
+
+	has_spine = has_spine_marker(javascript_path)
 
 	if verify_hashes and not _verify_artifact_hashes():
 		return

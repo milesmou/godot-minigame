@@ -183,7 +183,12 @@ func _test_dock() -> void:
 	var button: Button = dock.get_node("TemplateRow/DownloadBtn")
 	var status := Exporter.get_template_status()
 	if bool(status.get("ready", false)):
-		_assert_true(not button.visible, "no download button while a template is ready")
+		var update := TemplateDownload.find_for_editor(
+			TemplateDownload.load_catalog(), str(status.editor_version),
+			str(status.editor_commit), bool(status.has_spine),
+		)
+		var newer := int(update.get("templateRevision", 0)) > int(status.template_revision)
+		_assert_true(button.visible == newer, "only offer newer revisions of the installed template type")
 	else:
 		var expected := TemplateDownload.find_for_editor(
 			TemplateDownload.load_catalog(),

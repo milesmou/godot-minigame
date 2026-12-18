@@ -289,7 +289,6 @@ def cmd_build(args: argparse.Namespace) -> None:
         if args.spine:
             if b"SpineSprite" not in (stage / "godot.wasm").read_bytes():
                 raise RuntimeError("SpineSprite missing from WebAssembly")
-            spine_plugin.package_plugin(out_dir, spine_source)
             asset_name = f"godot_minigame_template_{godot_tag(version)}_spine-4.3_release.zip"
         else:
             asset_name = asset_filename(version, sdk)

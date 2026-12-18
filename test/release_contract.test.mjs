@@ -8,9 +8,12 @@ const read = (relativePath) => fs.readFileSync(path.join(projectRoot, relativePa
 
 const pluginConfig = read("addons/godot-minigame/plugin.cfg");
 const supportMatrix = JSON.parse(read("support-matrix.json"));
-for (const addon of ["godot-minigame", "spine-godot-minigame"]) {
-  assert.ok(!fs.existsSync(path.join(projectRoot, "addons", addon, "editor/engine/godot.wasm.br")));
-}
+assert.ok(!fs.existsSync(path.join(projectRoot, "addons", "godot-minigame", "editor/engine/godot.wasm.br")));
+assert.ok(
+  !fs.existsSync(path.join(projectRoot, "addons", "spine-godot-minigame")),
+  "Spine integration must live in godot-minigame",
+);
+assert.ok(fs.existsSync(path.join(projectRoot, "addons", "godot-minigame", "editor/SPINE_LICENSE.txt")));
 const pluginVersion = pluginConfig.match(/^version="([^"]+)"$/m)?.[1];
 
 assert.ok(pluginVersion, "plugin.cfg must declare a version");
@@ -359,6 +362,7 @@ assert.ok(releaseWorkflow.includes("HTTP 404"), "release existence checks must f
 
 const packageScript = read("scripts/package_plugin.sh");
 assert.ok(packageScript.includes("THIRD_PARTY_NOTICES.md"));
+assert.ok(packageScript.includes("SPINE_LICENSE.txt"));
 assert.ok(packageScript.includes("LICENSE"));
 assert.ok(packageScript.includes("GODOT_COPYRIGHT.txt"));
 assert.ok(packageScript.includes("touch -t 198001010000"));

@@ -8,6 +8,7 @@ const LEGACY_SDK_PATHS: PackedStringArray = [
 ]
 const SDK_AUTOLOAD_SETTING := "autoload/" + SDK_AUTOLOAD
 const TOOL_MENU_DOWNLOAD_DEFAULT := "下载当前版本 Minigame 默认模板"
+const LOCAL_TEMPLATE_DIR := "res://godot-minigame"
 const Exporter = preload("res://addons/godot-minigame/editor/exporter.gd")
 const MiniGameExportPlatform = preload("res://addons/godot-minigame/editor/export_platform.gd")
 const TemplateDownload = preload("res://addons/godot-minigame/editor/template_download.gd")
@@ -30,6 +31,7 @@ func _enter_tree() -> void:
 		var exporter := Exporter.new()
 		exporter.migrate_upstream_template()
 		exporter.migrate_compiled_template()
+		_import_local_spine_template()
 		add_tool_menu_item(TOOL_MENU_DOWNLOAD_DEFAULT, _on_download_default_template)
 		_template_inspector.download_requested.connect(_on_download_default_template)
 		add_inspector_plugin(_template_inspector)
@@ -83,6 +85,32 @@ func _ensure_template() -> void:
 	_download_template(true)
 
 
+func _import_local_spine_template() -> void:
+	var template_path := _find_local_spine_template()
+	if template_path.is_empty():
+		return
+	var exporter := Exporter.new()
+	if Exporter.get_template_status("external").ready:
+		return
+	if exporter.import_external_template(template_path) != OK:
+		push_warning("无法安装 Spine 模板，请检查 " + template_path)
+
+
+func _find_local_spine_template() -> String:
+	var version := Exporter.get_godot_version_key()
+	if not version.ends_with(".stable") or not DirAccess.dir_exists_absolute(LOCAL_TEMPLATE_DIR):
+		return ""
+	var tag := version.trim_suffix(".stable") + "-stable"
+	var prefix := "godot_minigame_template_%s_spine-" % tag
+	var files := Array(DirAccess.get_files_at(LOCAL_TEMPLATE_DIR))
+	files.sort()
+	for filename in files:
+		var name := str(filename)
+		if name.begins_with(prefix) and name.ends_with(".zip"):
+			return LOCAL_TEMPLATE_DIR.path_join(name)
+	return ""
+
+
 func _on_download_default_template() -> void:
 	_download_template(false)
 
@@ -92,27 +120,21 @@ func _download_template(automatic: bool) -> void:
 		return
 	var version := Exporter.get_godot_version_key()
 	var commit := Exporter._editor_commit_string()
-	var problem := Exporter.spine_dependency_error()
-	if not problem.is_empty():
-		_finish_download(automatic, false, problem)
-		return
-	var spine := Exporter.spine_adapter_enabled()
-	var label := version + (" Spine" if spine else "")
-	_template_inspector.set_state(true, false, "正在获取 Godot %s 模板" % label)
-	print("[godot-minigame] 正在获取 Godot %s 引擎模板…" % label)
+	_template_inspector.set_state(true, false, "正在获取 Godot %s 模板" % version)
+	print("[godot-minigame] 正在获取 Godot %s 引擎模板…" % version)
 	var downloader := TemplateDownload.new()
-	var entry := TemplateDownload.find_for_editor(TemplateDownload.load_catalog(), version, commit, spine)
+	var entry := TemplateDownload.find_for_editor(TemplateDownload.load_catalog(), version, commit)
 	if entry.is_empty() or not automatic:
 		var catalog := await downloader.fetch_remote_catalog(self)
 		if not is_inside_tree():
 			return
-		var remote := TemplateDownload.find_for_editor(catalog, version, commit, spine)
+		var remote := TemplateDownload.find_for_editor(catalog, version, commit)
 		if not remote.is_empty():
 			entry = remote
 	if entry.is_empty():
 		var reason := downloader.last_error
 		if reason.is_empty():
-			reason = "没有匹配 Godot %s (%s) 的模板，请选择 external 并指定匹配的 ZIP。" % [label, commit.left(12)]
+			reason = "没有匹配 Godot %s (%s) 的模板，请选择 external 并指定匹配的 ZIP。" % [version, commit.left(12)]
 		_finish_download(automatic, false, reason)
 		return
 
@@ -124,17 +146,12 @@ func _download_template(automatic: bool) -> void:
 		_finish_download(automatic, false, downloader.last_error)
 		return
 	var exporter := Exporter.new()
-	if spine != Exporter.spine_adapter_enabled():
-		err = ERR_SKIP
-	elif spine:
-		err = exporter.import_external_template(zip_path)
-	else:
-		err = exporter.import_upstream_template(zip_path)
+	err = exporter.import_upstream_template(zip_path)
 	DirAccess.remove_absolute(zip_path)
 	if err != OK:
 		_finish_download(automatic, false, "模板安装失败：%s" % error_string(err))
 		return
-	_finish_download(automatic, true, "Godot %s 模板已就绪。" % label)
+	_finish_download(automatic, true, "Godot %s 模板已就绪。" % version)
 
 
 func _finish_download(automatic: bool, success: bool, message: String) -> void:

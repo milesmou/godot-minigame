@@ -349,6 +349,33 @@ func _init() -> void:
 		"imported dlink template should keep validating its four-file hash",
 	)
 
+	var spine_dir := _root.path_join("spine-bundle")
+	_make_bundle(spine_dir, "4.7.2.stable", COMMIT_A)
+	_write(
+		spine_dir.path_join("godot.js"),
+		"var Engine = {};\n%s\n" % TemplateBundle.SPINE_MARKER,
+	)
+	var spine_sha := TemplateBundle.compute_bundle_sha256(
+		spine_dir.path_join("godot.js"),
+		spine_dir.path_join("godot.wasm.br"),
+	)
+	TemplateBundle.write_version_file(
+		spine_dir.path_join(TemplateBundle.VERSION_FILE),
+		"4.7.2.stable",
+		COMMIT_A,
+		spine_sha,
+	)
+	var spine_bundle = TemplateBundle.load_from_directory(
+		"spine", spine_dir, "4.7.2.stable", "abcdef123")
+	_assert_true(
+		spine_bundle.valid and spine_bundle.has_spine,
+		"Spine template marker must enable Spine handling",
+	)
+	_assert_true(
+		not imported_dlink.has_spine,
+		"regular templates must keep Spine handling disabled",
+	)
+
 	exporter._rm_rf(_root)
 	if _failed:
 		quit(1)

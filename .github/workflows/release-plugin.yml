@@ -63,6 +63,7 @@ jobs:
           unzip -l "$archive" | grep 'addons/godot-minigame/LICENSE'
           unzip -l "$archive" | grep 'addons/godot-minigame/GODOT_COPYRIGHT.txt'
           unzip -l "$archive" | grep 'addons/godot-minigame/THIRD_PARTY_NOTICES.md'
+          unzip -l "$archive" | grep 'addons/godot-minigame/editor/SPINE_LICENSE.txt'
           if unzip -Z1 "$archive" | grep -E '/editor/engine/|/(godot\.js|godot\.wasm(\.br)?)$'; then exit 1; fi
           unzip -l "$archive" | grep 'addons/godot-minigame/plugin.cfg'
           test -s "${archive}.sha256"

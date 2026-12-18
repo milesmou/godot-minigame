@@ -9,6 +9,8 @@ const ADDON_PREFIX := "res://addons/godot-minigame/"
 const RUNTIME_PREFIX := ADDON_PREFIX + "runtime/"
 const NATIVE_OS_DIRS := ["windows", "macos", "linux", "android", "ios"]
 const MINIGAME_HOST_DIRS := ["wechat", "bytedance"]
+const SPINE_LICENSE_TARGET := ADDON_PREFIX + "SPINE_LICENSE.txt"
+const LEGACY_SPINE_PREFIX := "res://addons/spine-godot-minigame/"
 
 
 const Exporter = preload("exporter.gd")
@@ -18,6 +20,7 @@ const FONT_TARGET := RUNTIME_PREFIX + "minigame/MiniGameSans.fontdata"
 const FONT_LICENSE := ADDON_PREFIX + "editor/fonts/OFL.txt"
 var _previous_font: Variant
 var _using_default_font := false
+var _spine_license_added := false
 
 
 func _enable_default_font(features: PackedStringArray, preset: EditorExportPreset) -> void:
@@ -54,6 +57,7 @@ func _get_name() -> String:
 
 
 func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, _flags: int) -> void:
+	_spine_license_added = false
 	var preset := get_export_preset()
 	if preset == null:
 		return
@@ -70,7 +74,13 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, 
 
 
 func _export_file(path: String, _type: String, features: PackedStringArray) -> void:
-	if should_skip(path, features):
+	# Godot runs _export_begin before the platform resolves the selected template.
+	# The template is known when save_pack starts visiting project files.
+	var spine := is_spine_template_export(features)
+	if spine and not _spine_license_added:
+		add_file(SPINE_LICENSE_TARGET, FileAccess.get_file_as_bytes(Exporter.SPINE_LICENSE_SOURCE), false)
+		_spine_license_added = true
+	if should_skip(path, features, spine):
 		skip()
 
 
@@ -123,7 +133,30 @@ static func _is_autoload_script(path: String) -> bool:
 	return false
 
 
-static func should_skip(path: String, features: PackedStringArray) -> bool:
+static func is_minigame_export(features: PackedStringArray) -> bool:
+	return features.has("minigame") or OS.get_cmdline_user_args().has(Exporter.MINIGAME_PACK_ARG)
+
+
+static func is_spine_template_export(features: PackedStringArray) -> bool:
+	if not is_minigame_export(features):
+		return false
+	if OS.get_cmdline_user_args().has(Exporter.SPINE_PACK_ARG):
+		return true
+	return bool(Engine.get_meta(Exporter.SPINE_EXPORT_META, false))
+
+
+static func should_skip(
+	path: String,
+	features: PackedStringArray,
+	spine_template: bool = false,
+) -> bool:
+	if path.begins_with(LEGACY_SPINE_PREFIX):
+		return true
+	if spine_template and (
+		path == Exporter.SPINE_EXTENSION
+		or (path.begins_with("res://bin/") and "/libspine_godot." in path)
+	):
+		return true
 	if not path.begins_with(ADDON_PREFIX):
 		return false
 	if not path.begins_with(RUNTIME_PREFIX):
