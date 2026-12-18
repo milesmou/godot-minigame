@@ -84,7 +84,7 @@ the export stops at preflight instead of failing at runtime.
 | `4.6.1.stable` | `14d19694e0c8` | [Separate download](https://github.com/milesmou/godot-minigame/releases/tag/templates) |
 
 CI exports every certified version to all three platforms. Plugin `v0.3.4` ·
-Emscripten `4.0.11` · build `full` · `release` · revision `5` · Bridge ABI `1` ·
+Emscripten `4.0.11` · build `full` · `release` · revision `6` · Bridge ABI `1` ·
 template schema `1` · output schema `1`. [`support-matrix.json`](support-matrix.json) is the source
 of truth for these values in releases, CI, and the website.
 
