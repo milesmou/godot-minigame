@@ -1350,13 +1350,7 @@ class GodotSDK {
   requestPayment(paramsJson, callback) {
     let p;
     try { p = JSON.parse(paramsJson); } catch (_) { callback(false, "Invalid JSON params"); return; }
-    const paymentMethod = PlatformRuntime.platform === "wechat"
-      ? "requestMidasPayment"
-      : PlatformRuntime.platform === "douyin"
-        ? "requestGamePayment"
-        : PlatformRuntime.platform === "tiktok"
-          ? "pay"
-          : "";
+    const paymentMethod = PlatformRuntime.paymentMethod;
     const requestPayment = paymentMethod && _api[paymentMethod];
     if (typeof requestPayment !== "function") {
       callback(false, paymentMethod ? _unsupported(paymentMethod) : "Payment is not supported on this platform");

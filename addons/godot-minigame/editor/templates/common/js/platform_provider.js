@@ -1,12 +1,3 @@
-/**
- * Single source of truth for mini-game platform detection.
- *
- * All common runtime modules consume this provider instead of probing `wx` or
- * `tt` independently. Keeping the selected API and platform name together
- * prevents mixed-provider behaviour and makes a missing host fail with a clear
- * error instead of an undeclared-global ReferenceError.
- */
-
 const BRIDGE_ABI_VERSION = 1;
 const RUNTIME_SCHEMA_VERSION = 1;
 const RUNTIME_BRAND = "godot-mini-game-platform-runtime";
@@ -32,14 +23,6 @@ function _objectOrNull(value) {
     : null;
 }
 
-function _normalisePlatform(value) {
-  const name = String(value || "").toLowerCase();
-  if (name === "wechat" || name === "weixin" || name === "wx") return "wechat";
-  if (name === "douyin" || name === "tt") return "douyin";
-  if (name === "tiktok" || name === "tiktok_native") return "tiktok";
-  return "unknown";
-}
-
 function _callObject(api, methodName) {
   if (!api || typeof api[methodName] !== "function") return null;
   try {
@@ -50,55 +33,19 @@ function _callObject(api, methodName) {
 }
 
 class PlatformProvider {
-  constructor(scope) {
+  constructor({ platform, apiPrefix, host, api, wasmName, paymentMethod, storageBackend }) {
+    this.scope = globalThis;
+    this.global = _objectOrNull(globalThis.GameGlobal) || globalThis;
     this.brand = RUNTIME_BRAND;
     this.schemaVersion = RUNTIME_SCHEMA_VERSION;
     this.abiVersion = BRIDGE_ABI_VERSION;
-    this.scope = scope;
-    this.global = _objectOrNull(scope.GameGlobal) || scope;
-
-    const explicitPlatform = _normalisePlatform(this.global.__platform);
-    const wxApi = _objectOrNull(scope.wx);
-    const ttApi = _objectOrNull(scope.tt);
-    const scopeTtMinis = _objectOrNull(scope.TTMinis);
-    const globalTtMinis = _objectOrNull(this.global.TTMinis);
-    const tiktokApi = _objectOrNull(scopeTtMinis && scopeTtMinis.game)
-      || _objectOrNull(globalTtMinis && globalTtMinis.game);
-
-    if (explicitPlatform === "wechat") {
-      this.platform = "wechat";
-      this.apiPrefix = "wx";
-      this.api = wxApi || EMPTY_API;
-    } else if (explicitPlatform === "douyin") {
-      this.platform = "douyin";
-      this.apiPrefix = "tt";
-      this.api = ttApi || EMPTY_API;
-    } else if (explicitPlatform === "tiktok") {
-      this.platform = "tiktok";
-      this.apiPrefix = "TTMinis.game";
-      this.api = tiktokApi || EMPTY_API;
-    } else if (tiktokApi) {
-      // TTMinis.game is a TikTok-specific signal. TikTok may also expose `wx`
-      // and `tt` compatibility aliases, so this must win every automatic tie.
-      this.platform = "tiktok";
-      this.apiPrefix = "TTMinis.game";
-      this.api = tiktokApi;
-    } else if (ttApi) {
-      // Douyin DevTools / Helium also exposes a `wx` compatibility alias
-      // alongside `tt`, whereas WeChat never defines `tt`.
-      this.platform = "douyin";
-      this.apiPrefix = "tt";
-      this.api = ttApi;
-    } else if (wxApi) {
-      this.platform = "wechat";
-      this.apiPrefix = "wx";
-      this.api = wxApi;
-    } else {
-      this.platform = explicitPlatform;
-      this.apiPrefix = "platform";
-      this.api = EMPTY_API;
-    }
-
+    this.platform = platform;
+    this.apiPrefix = apiPrefix;
+    this.host = host;
+    this.api = _objectOrNull(api) || EMPTY_API;
+    this.wasmName = wasmName;
+    this.paymentMethod = paymentMethod;
+    this.storageBackend = storageBackend;
     this.available = this.api !== EMPTY_API;
     this._cachedSystemInfo = null;
     this._cachedFileSystemManager = null;
@@ -123,23 +70,14 @@ class PlatformProvider {
 
   requireApi(consumer = "mini-game runtime") {
     if (this.available) return this.api;
-    throw new Error(
-      `[PlatformRuntime] ${consumer} requires a WeChat (wx), Douyin (tt), or TikTok (TTMinis.game) mini-game API`,
-    );
+    throw new Error(`[PlatformRuntime] ${consumer} requires ${this.apiPrefix} on ${this.platform}`);
   }
 
-  requirePlatform(expectedPlatform, consumer = "mini-game runtime") {
-    const expected = _normalisePlatform(expectedPlatform);
-    if (expected === "unknown") {
-      throw new Error(`[PlatformRuntime] ${consumer} declared an invalid platform: ${expectedPlatform}`);
-    }
-    this.requireApi(consumer);
+  requirePlatform(expected, consumer = "mini-game runtime") {
     if (this.platform !== expected) {
-      throw new Error(
-        `[PlatformRuntime] ${consumer} requires ${expected}, but detected ${this.platform}`,
-      );
+      throw new Error(`[PlatformRuntime] ${consumer} requires ${expected}, exported for ${this.platform}`);
     }
-    return this.api;
+    return this.requireApi(consumer);
   }
 
   requireCapabilities(capabilityNames, consumer = "mini-game runtime") {
@@ -195,15 +133,7 @@ class PlatformProvider {
   }
 
   getNativeWebAssemblyApis() {
-    const wxWebAssembly = _objectOrNull(this.scope.WXWebAssembly)
-      || _objectOrNull(this.global.WXWebAssembly);
-    const ttWebAssembly = _objectOrNull(this.scope.TTWebAssembly)
-      || _objectOrNull(this.global.TTWebAssembly);
-    const native = this.platform === "wechat"
-      ? wxWebAssembly
-      : this.platform === "douyin" || this.platform === "tiktok"
-        ? ttWebAssembly
-        : null;
+    const native = _objectOrNull(this.scope[this.wasmName]) || _objectOrNull(this.global[this.wasmName]);
     return native ? [native] : [];
   }
 
@@ -236,39 +166,12 @@ class PlatformProvider {
   }
 }
 
-function _isCompatibleRuntime(candidate, scope, runtimeGlobal) {
-  return !!candidate
-    && candidate.brand === RUNTIME_BRAND
-    && candidate.schemaVersion === RUNTIME_SCHEMA_VERSION
-    && candidate.abiVersion === BRIDGE_ABI_VERSION
-    && candidate.scope === scope
-    && candidate.global === runtimeGlobal
-    && typeof candidate.requireApi === "function"
-    && typeof candidate.requirePlatform === "function"
-    && typeof candidate.requireCapabilities === "function"
-    && typeof candidate.getSystemInfo === "function"
-    && typeof candidate.getBridgeInfo === "function";
+function createPlatformRuntime(options) {
+  const runtime = new PlatformProvider(options);
+  _safeSet(runtime.scope, RUNTIME_KEY, runtime);
+  _safeSet(runtime.global, RUNTIME_KEY, runtime);
+  _safeSet(runtime.global, "PlatformRuntime", runtime);
+  return runtime;
 }
 
-const _scope = typeof globalThis === "object" && globalThis
-  ? globalThis
-  : {};
-const _runtimeGlobal = _objectOrNull(_scope.GameGlobal) || _scope;
-let PlatformRuntime = _objectOrNull(_runtimeGlobal[RUNTIME_KEY])
-  || _objectOrNull(_scope[RUNTIME_KEY]);
-
-if (!_isCompatibleRuntime(PlatformRuntime, _scope, _runtimeGlobal)) {
-  PlatformRuntime = new PlatformProvider(_scope);
-}
-
-_safeSet(_scope, RUNTIME_KEY, PlatformRuntime);
-_safeSet(_runtimeGlobal, RUNTIME_KEY, PlatformRuntime);
-_safeSet(_runtimeGlobal, "PlatformRuntime", PlatformRuntime);
-
-export {
-  BRIDGE_ABI_VERSION,
-  PlatformProvider,
-  PlatformRuntime,
-  RUNTIME_BRAND,
-  RUNTIME_SCHEMA_VERSION,
-};
+export { BRIDGE_ABI_VERSION, PlatformProvider, RUNTIME_BRAND, RUNTIME_SCHEMA_VERSION, createPlatformRuntime };

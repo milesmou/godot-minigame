@@ -194,7 +194,7 @@ API 页面列出的是完整的桥接接口，不代表每个宿主都支持全�
 </p>
 
 - **导出**：每次事务只选择微信、抖音或 TikTok Native 之一，解析一个完整引擎模板包，在目标目录之外装配，验证所有受管产物，再在锁内发布。
-- **运行时**：`game.js` 只选择一个 `PlatformRuntime` Provider；Loader 启动修补后的引擎与 PCK，`GodotSDK` 和 `MiniGameSDK` 协商 Bridge ABI。
+- **运行时**：导出器按目标平台复制适配脚本，运行时只检查目标平台的 API 能力。Loader 启动修补后的引擎与 PCK，`GodotSDK` 和 `MiniGameSDK` 协商 Bridge ABI。
 
 发布过程支持进程内失败回滚并记录恢复证据，但它不是跨文件系统的 crash-atomic 原语。完整边界见[架构与版本管理](docs/ARCHITECTURE.md)。
 

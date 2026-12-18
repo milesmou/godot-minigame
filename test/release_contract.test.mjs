@@ -75,7 +75,7 @@ for (const target of supportMatrix.certified) {
   }
 }
 
-const runtimeSource = read("addons/godot-minigame/editor/templates/common/js/platform_runtime.js");
+const runtimeSource = read("addons/godot-minigame/editor/templates/common/js/platform_provider.js");
 const sdkSource = read("addons/godot-minigame/editor/templates/common/js/libs/sdk.js");
 const gdSdkSource = read("addons/godot-minigame/runtime/MiniGameSDK.gd");
 const templateBundleSource = read("addons/godot-minigame/editor/template_bundle.gd");

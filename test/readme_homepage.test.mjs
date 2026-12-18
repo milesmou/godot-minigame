@@ -146,10 +146,10 @@ assertSafePng(architectureEnglishMobile, "assets/export-architecture-mobile.png"
 assertSafePng(architectureChinese, "assets/export-architecture-zh.png", { width: 1440, height: 960 }, 2, 1_350_000);
 assertSafePng(architectureChineseMobile, "assets/export-architecture-zh-mobile.png", { width: 720, height: 1280 }, 2, 950_000);
 assert.match(english, /each transaction selects WeChat, Douyin, or TikTok Native/);
-assert.match(english, /game\.js` selects exactly one `PlatformRuntime` provider/);
+assert.match(english, /The exporter copies the selected platform adapter/);
 assert.match(english, /not a filesystem-wide crash-atomic primitive/);
 assert.match(chinese, /每次事务只选择微信、抖音或 TikTok Native 之一/);
-assert.match(chinese, /game\.js` 只选择一个 `PlatformRuntime` Provider/);
+assert.match(chinese, /导出器按目标平台复制适配脚本/);
 assert.match(chinese, /不是跨文件系统的 crash-atomic/);
 assert.match(english, new RegExp(`${methods.length} methods and ${signals.length} signals`));
 assert.match(chinese, new RegExp(`${methods.length} 个方法、${signals.length} 个信号`));

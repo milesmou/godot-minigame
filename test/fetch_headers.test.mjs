@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-
+import { runtimeSourceFor } from "./runtime_fixture.mjs";
 const projectRoot = path.resolve(import.meta.dirname, "..");
 const commonRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates/common");
 
@@ -17,7 +17,7 @@ async function loadFetchFixture() {
   delete globalThis.PlatformRuntime;
 
   const calls = [];
-  globalThis.GameGlobal = { __platform: "wechat" };
+  globalThis.GameGlobal = {};
   globalThis.wx = {
     getFileSystemManager() { return {}; },
     request(options) {
@@ -31,7 +31,7 @@ async function loadFetchFixture() {
     },
   };
 
-  const runtimeSource = fs.readFileSync(path.join(commonRoot, "js/platform_runtime.js"), "utf8");
+  const runtimeSource = runtimeSourceFor("wechat");
   const runtimeUrl = moduleUrl(runtimeSource);
   const fetchSource = fs.readFileSync(path.join(commonRoot, "fetch.js"), "utf8")
     .replace('"./js/platform_runtime"', JSON.stringify(runtimeUrl));

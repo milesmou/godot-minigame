@@ -58,7 +58,9 @@ func _run() -> void:
 			err == OK
 			and FileAccess.file_exists(output.path_join(".gdignore"))
 			and FileAccess.file_exists(output.path_join(Exporter.OUTPUT_MANIFEST))
-			and FileAccess.file_exists(output.path_join("js/platform_runtime.js"))
+			and FileAccess.file_exists(output.path_join("js/platform_provider.js"))
+			and FileAccess.get_sha256(output.path_join("js/platform_runtime.js"))
+			== FileAccess.get_sha256(Exporter.TEMPLATES + platform + "/platform_runtime.js")
 			and FileAccess.file_exists(output.path_join("engine/godot.bin"))
 			and not FileAccess.file_exists(output.path_join("engine/godot.pck"))
 			and _pack_is_valid_pck_and_excludes_output(output.path_join("engine/godot.bin"), root)

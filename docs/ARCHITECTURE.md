@@ -34,9 +34,11 @@ OutputGuard  engine pack   PlatformRuntime + GodotSDK bridge
   and WASM can no longer be selected from different directories.
 - `editor/output_guard.gd` canonicalizes paths and checks that the destination is
   empty or exporter-owned. Project subdirectories use a `.gdignore` marker.
-- `editor/templates/common/js/platform_runtime.js` selects one first-class provider:
-  WeChat `wx`, Douyin `tt`, or TikTok Native `TTMinis.game`. It owns provider
-  identity and exposes host capabilities.
+- The exporter copies `editor/templates/<platform>/platform_runtime.js` to
+  `js/platform_runtime.js`. Each target binds its own API, WASM namespace,
+  payment method and storage backend. The shared `js/platform_provider.js`
+  checks host capabilities without probing other platforms.
+- 导出器按目标平台复制唯一的适配脚本。运行时只检查该平台的 API 能力，不探测其他平台，也不读取 `__platform`。
 - `editor/templates/common/js/libs/sdk.js` and `runtime/MiniGameSDK.gd` own the versioned
   JavaScript/GDScript Bridge ABI handshake. Lifecycle binding starts only after
   brand, global name, ABI, and required methods match.

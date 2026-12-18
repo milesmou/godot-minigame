@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { runtimeSourceFor } from "./runtime_fixture.mjs";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
 const adapterPath = path.join(projectRoot, "addons/godot-minigame/editor/templates/common/adapter.js");
-const runtimePath = path.join(projectRoot, "addons/godot-minigame/editor/templates/common/js/platform_runtime.js");
+let exportPlatform;
 const webGLDefaults = {
   alpha: false,
   antialias: false,
@@ -59,7 +60,8 @@ function installMiniGameGlobals(platform = "wechat", options = {}) {
   };
   const hostCrypto = { getRandomValues(view) { return view; } };
 
-  globalThis.GameGlobal = { canvas: mainCanvas, crypto: hostCrypto, __platform: platform };
+  exportPlatform = platform;
+  globalThis.GameGlobal = { canvas: mainCanvas, crypto: hostCrypto };
   globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 0);
   globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
   const api = {
@@ -107,7 +109,7 @@ function installMiniGameGlobals(platform = "wechat", options = {}) {
 }
 
 async function loadAdapter() {
-  const runtimeUrl = moduleUrl(fs.readFileSync(runtimePath, "utf8"));
+  const runtimeUrl = moduleUrl(runtimeSourceFor(exportPlatform));
   const idbfsUrl = moduleUrl(fs.readFileSync(
     path.join(projectRoot, "addons/godot-minigame/editor/templates/common/js/idbfs_storage.js"),
     "utf8",

@@ -57,6 +57,20 @@ func _read_json(path: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
+func _replace_instantiate_wasm_block(source: String, replacement: String) -> String:
+	var candidates := [
+		"if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{try{Module[\"instantiateWasm\"](info,(mod,inst)=>{receiveInstance(mod,inst);resolve(mod.exports)})}catch(e){err(`Module.instantiateWasm callback failed with error: ${e}`);reject(e)}})}",
+		"if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{Module[\"instantiateWasm\"](info,(mod,inst)=>{receiveInstance(mod,inst);resolve(mod.exports)})})}",
+		"if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{Module[\"instantiateWasm\"](info,(mod,inst)=>{resolve(receiveInstance(mod,inst))})})}",
+		"var instantiateWasm=Module[\"instantiateWasm\"];if(instantiateWasm){return new Promise(resolve=>{instantiateWasm(info,inst=>resolve(receiveInstance(inst)))})}",
+		"var instantiateWasm=Module[\"instantiateWasm\"];if(instantiateWasm){return new Promise(resolve=>{instantiateWasm(info,(inst,mod)=>resolve(receiveInstance(inst,mod)))})}",
+	]
+	for candidate in candidates:
+		if source.contains(candidate):
+			return source.replace(candidate, replacement)
+	return source
+
+
 func _init() -> void:
 	var exporter := Exporter.new()
 	DirAccess.make_dir_recursive_absolute(_root)
@@ -90,6 +104,9 @@ func _init() -> void:
 		var error := exporter._copy_platform_templates(
 			platform, output, "test-client-key", "landscape")
 		_assert_true(error == OK, "%s templates should render" % platform)
+		var runtime := _read(output.path_join("js/platform_runtime.js"))
+		var source := _read(Exporter.TEMPLATES + platform + "/platform_runtime.js")
+		_assert_true(not runtime.is_empty() and runtime == source, "%s must copy its runtime unchanged" % platform)
 		var contract: Dictionary = Exporter.PLATFORM_CONTRACTS[platform]
 		var expected_contract: Dictionary = expected_contracts[platform]
 		_assert_true(
@@ -198,7 +215,7 @@ func _init() -> void:
 		"ensureFSDirectory: function (path)",
 		"Engine.prototype['copyFSToAdapter']",
 		"Engine.prototype['ensureFSDirectory']",
-		"var instantiateOperation=Module[\"instantiateWasm\"]",
+		"instantiateOperation.catch(reject)",
 		"return operation;",
 		str(imports.eval) + ":_godot_js_disabled",
 		"GodotJSWrapper",
@@ -207,6 +224,11 @@ func _init() -> void:
 		eval_neighbor,
 	]:
 		_assert_true(patched.contains(marker), "patched engine missing: %s" % marker)
+	_assert_true(
+		patched.contains('var instantiateOperation=Module["instantiateWasm"]')
+		or patched.contains("var instantiateOperation=instantiateWasm("),
+		"patched engine must capture the instantiateWasm operation",
+	)
 	_assert_true(
 		patched.contains("GodotAudio.ctx.audioWorklet?1:0")
 		and not patched.contains("function _godot_audio_has_worklet(){return 0}"),
@@ -244,18 +266,18 @@ func _init() -> void:
 	# Emscripten 6 (Godot 4.8) probes globalThis for the host environment and
 	# passes both instance and module to the instantiateWasm callback.
 	var emscripten_6_engine := _root.path_join("patched-emscripten-6.js")
-	var emscripten_6_source := engine_js.replace(
-		"var ENVIRONMENT_IS_WEB=typeof window==\"object\";var ENVIRONMENT_IS_WORKER=typeof WorkerGlobalScope!=\"undefined\";var ENVIRONMENT_IS_NODE=typeof process==\"object\"&&process.versions?.node&&process.type!=\"renderer\";",
-		"var ENVIRONMENT_IS_WEB=!!globalThis.window;var ENVIRONMENT_IS_WORKER=!!globalThis.WorkerGlobalScope;var ENVIRONMENT_IS_NODE=globalThis.process?.versions?.node&&globalThis.process?.type!=\"renderer\";",
-	).replace(
-		"if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{Module[\"instantiateWasm\"](info,(mod,inst)=>{resolve(receiveInstance(mod,inst))})})}",
-		"var instantiateWasm=Module[\"instantiateWasm\"];if(instantiateWasm){return new Promise(resolve=>{instantiateWasm(info,(inst,mod)=>resolve(receiveInstance(inst,mod)))})}",
+	var emscripten_6_env := "var ENVIRONMENT_IS_WEB=!!globalThis.window;var ENVIRONMENT_IS_WORKER=!!globalThis.WorkerGlobalScope;var ENVIRONMENT_IS_NODE=globalThis.process?.versions?.node&&globalThis.process?.type!=\"renderer\";"
+	var emscripten_6_instantiate := "var instantiateWasm=Module[\"instantiateWasm\"];if(instantiateWasm){return new Promise(resolve=>{instantiateWasm(info,(inst,mod)=>resolve(receiveInstance(inst,mod)))})}"
+	var emscripten_6_source := _replace_instantiate_wasm_block(
+		engine_js.replace(
+			"var ENVIRONMENT_IS_WEB=typeof window==\"object\";var ENVIRONMENT_IS_WORKER=typeof WorkerGlobalScope!=\"undefined\";var ENVIRONMENT_IS_NODE=typeof process==\"object\"&&process.versions?.node&&process.type!=\"renderer\";",
+			emscripten_6_env,
+		),
+		emscripten_6_instantiate,
 	)
 	_assert_true(
-		not emscripten_6_source.contains(
-			"var ENVIRONMENT_IS_WEB=typeof window==\"object\"")
-		and emscripten_6_source.contains(
-			"var instantiateWasm=Module[\"instantiateWasm\"]"),
+		emscripten_6_source.contains(emscripten_6_env)
+		and emscripten_6_source.contains(emscripten_6_instantiate),
 		"fixture must exercise Emscripten 6 environment and instantiate anchors",
 	)
 	_write(emscripten_6_engine, emscripten_6_source)
@@ -299,14 +321,12 @@ func _init() -> void:
 	# instantiateWasm path has no try/catch. Rewrite the certified engine into
 	# that shape and require the exporter to forward rejections there too.
 	var assertion_free_engine := _root.path_join("assertion-free-engine.js")
-	var assertion_free := engine_js.replace(
-		"resolve(receiveInstance(mod,inst))", "receiveInstance(mod,inst);resolve(mod.exports)"
-	).replace(
-		"return new Promise((resolve,reject)=>{try{Module[\"instantiateWasm\"](info,(mod,inst)=>{receiveInstance(mod,inst);resolve(mod.exports)})}catch(e){err(`Module.instantiateWasm callback failed with error: ${e}`);reject(e)}})}",
-		"return new Promise((resolve,reject)=>{Module[\"instantiateWasm\"](info,(mod,inst)=>{receiveInstance(mod,inst);resolve(mod.exports)})})}",
-	)
+	var assertion_free_instantiate := "if(Module[\"instantiateWasm\"]){return new Promise((resolve,reject)=>{Module[\"instantiateWasm\"](info,(mod,inst)=>{receiveInstance(mod,inst);resolve(mod.exports)})})}"
+	var assertion_free := _replace_instantiate_wasm_block(
+		engine_js, assertion_free_instantiate)
 	_assert_true(
-		not assertion_free.contains("Module.instantiateWasm callback failed"),
+		assertion_free.contains(assertion_free_instantiate)
+		and not assertion_free.contains("Module.instantiateWasm callback failed"),
 		"fixture must use the assertion-free instantiateWasm shape",
 	)
 	_write(assertion_free_engine, assertion_free)

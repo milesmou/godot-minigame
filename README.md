@@ -197,7 +197,7 @@ the full compatibility table.
 </p>
 
 - **Export** — each transaction selects WeChat, Douyin, or TikTok Native, resolves one complete engine bundle, assembles outside the destination, validates every managed artifact, and publishes under a lock.
-- **Runtime** — `game.js` selects exactly one `PlatformRuntime` provider; the loader starts the patched engine and PCK, while `GodotSDK` and `MiniGameSDK` negotiate the Bridge ABI.
+- **Runtime** — The exporter copies the selected platform adapter. It checks API availability at runtime. The loader starts the patched engine and PCK, while `GodotSDK` and `MiniGameSDK` negotiate the Bridge ABI.
 
 Publishing rolls back in-process failures and records recovery evidence, but it
 is not a filesystem-wide crash-atomic primitive. See

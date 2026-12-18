@@ -255,7 +255,8 @@ MiniGameSDK 调用平台 API 所需的 JavaScriptBridge 接口：用它们导出
 │   │   └── sdk.js         # GDScript ↔ JS 桥
 │   ├── image_loader.js    # 宿主图片加载器
 │   ├── loader.js          # 加载动画 + 启动引擎
-│   ├── platform_runtime.js # wx/tt/TTMinis.game provider 与能力契约
+│   ├── platform_provider.js # 公共 API 能力检查
+│   ├── platform_runtime.js # 导出时复制的目标平台适配脚本
 │   └── worker/
 │       └── position_reporting.js  # 微信 game.json 要求的 worker 目录
 └── images/

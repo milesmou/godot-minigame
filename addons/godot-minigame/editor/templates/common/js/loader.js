@@ -83,9 +83,8 @@ for (const target of [...new Set(_bridgeTargets)]) {
 if (_global.__adapter && _global.__adapter.window) {
   const adapterWindow = _global.__adapter.window;
   if (!adapterWindow.GameGlobal) _safeSet(adapterWindow, "GameGlobal", _global);
-  if (typeof tt !== "undefined" && !adapterWindow.tt) _safeSet(adapterWindow, "tt", tt);
-  if (typeof wx !== "undefined" && !adapterWindow.wx) _safeSet(adapterWindow, "wx", wx);
-  if (typeof TTMinis !== "undefined" && !adapterWindow.TTMinis) _safeSet(adapterWindow, "TTMinis", TTMinis);
+  const hostName = PlatformRuntime.apiPrefix.split(".")[0];
+  if (!adapterWindow[hostName]) _safeSet(adapterWindow, hostName, PlatformRuntime.host);
 }
 
 // Use __adapter.canvas which has properly wrapped addEventListener/getContext,

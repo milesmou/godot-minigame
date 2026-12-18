@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-
+import { runtimeSourceFor } from "./runtime_fixture.mjs";
 const projectRoot = path.resolve(import.meta.dirname, "..");
 const templateRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates");
 
@@ -29,7 +29,7 @@ async function importEntrypoint(entryPlatform, availablePlatform) {
   if (availablePlatform === "tiktok") globalThis.TTMinis = { game: {} };
   globalThis.__entryLoaderCalls = 0;
 
-  const runtimeUrl = moduleUrl(read("common/js/platform_runtime.js"));
+  const runtimeUrl = moduleUrl(runtimeSourceFor(entryPlatform));
   const emptyModuleUrl = moduleUrl("export {};");
   const loaderStubUrl = moduleUrl(`
     export default class Loader {
@@ -52,25 +52,25 @@ for (const platform of ["wechat", "douyin", "tiktok"]) {
 
 await assert.rejects(
   importEntrypoint("wechat", "douyin"),
-  /WeChat entrypoint requires wechat, but detected douyin/,
+  /WeChat entrypoint requires wx on wechat/,
 );
 assert.equal(globalThis.__entryLoaderCalls, 0);
 
 await assert.rejects(
   importEntrypoint("douyin", "wechat"),
-  /Douyin entrypoint requires douyin, but detected wechat/,
+  /Douyin entrypoint requires tt on douyin/,
 );
 assert.equal(globalThis.__entryLoaderCalls, 0);
 
 await assert.rejects(
   importEntrypoint("tiktok", "douyin"),
-  /TikTok entrypoint requires tiktok, but detected douyin/,
+  /TikTok entrypoint requires TTMinis\.game on tiktok/,
 );
 assert.equal(globalThis.__entryLoaderCalls, 0);
 
 await assert.rejects(
   importEntrypoint("douyin", "tiktok"),
-  /Douyin entrypoint requires douyin, but detected tiktok/,
+  /Douyin entrypoint requires tt on douyin/,
 );
 assert.equal(globalThis.__entryLoaderCalls, 0);
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-
+import { runtimeSourceFor } from "./runtime_fixture.mjs";
 const projectRoot = path.resolve(import.meta.dirname, "..");
 const commonRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates/common");
 
@@ -194,7 +194,6 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3, options = {
   }
 
   globalThis.GameGlobal = {
-    __platform: platform,
     __adapter: { canvas: mainCanvas, window: adapterWindow },
     canvas: mainCanvas,
     crypto: hostCrypto,
@@ -239,7 +238,7 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3, options = {
     globalThis.GameGlobal.TTMinis = { game: hostApi };
   }
 
-  const runtimeUrl = moduleUrl(read("js/platform_runtime.js"));
+  const runtimeUrl = moduleUrl(runtimeSourceFor(platform));
   const sdkUrl = moduleUrl(
     replaceSpecifier(read("js/libs/sdk.js"), "../platform_runtime", runtimeUrl),
   );

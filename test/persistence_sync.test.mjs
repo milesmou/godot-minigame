@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
-
+import { runtimeSourceFor } from "./runtime_fixture.mjs";
 const projectRoot = path.resolve(import.meta.dirname, "..");
 const commonRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates/common");
 const exporter = fs.readFileSync(path.join(projectRoot, "addons/godot-minigame/editor/exporter.gd"), "utf8");
@@ -112,7 +112,7 @@ async function fixture({ host = new Map(), platform = "wechat" } = {}) {
   if (platform === "tiktok") globalThis.TTMinis = { game: api };
   else if (platform === "douyin") globalThis.tt = api;
   else globalThis.wx = api;
-  const runtimeUrl = moduleUrl(fs.readFileSync(path.join(commonRoot, "js/platform_runtime.js"), "utf8"));
+  const runtimeUrl = moduleUrl(runtimeSourceFor(platform));
   const sdkSource = fs.readFileSync(path.join(commonRoot, "js/libs/sdk.js"), "utf8")
     .replace('"../platform_runtime"', JSON.stringify(runtimeUrl));
   const { GodotSDK } = await import(moduleUrl(sdkSource));
@@ -583,7 +583,7 @@ await test("instrumented FS dirty tracking skips idle ticks, hashes only mutated
     rmdir(o) { complete(o, () => { host.delete(o.dirPath); }); },
   };
   globalThis.wx = { env: { USER_DATA_PATH: "/host-data" }, getFileSystemManager: () => manager };
-  const runtimeUrl = moduleUrl(fs.readFileSync(path.join(commonRoot, "js/platform_runtime.js"), "utf8"));
+  const runtimeUrl = moduleUrl(runtimeSourceFor("wechat"));
   const sdkSource = fs.readFileSync(path.join(commonRoot, "js/libs/sdk.js"), "utf8")
     .replace('"../platform_runtime"', JSON.stringify(runtimeUrl));
   const { GodotSDK } = await import(moduleUrl(sdkSource));

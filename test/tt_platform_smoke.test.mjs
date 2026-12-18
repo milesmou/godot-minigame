@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-
+import { runtimeSourceFor } from "./runtime_fixture.mjs";
 const projectRoot = path.resolve(import.meta.dirname, "..");
 const commonRoot = path.join(projectRoot, "addons/godot-minigame/editor/templates/common");
 
@@ -44,7 +44,7 @@ function installByteDanceGlobals(platform) {
   let ttAliasStorageInfoCalls = 0;
   let batteryInfoCalls = 0;
   let batteryInfoSyncCalls = 0;
-  globalThis.GameGlobal = { canvas, __platform: platform };
+  globalThis.GameGlobal = { canvas };
   globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 0);
   globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
   const api = {
@@ -118,7 +118,7 @@ function installByteDanceGlobals(platform) {
 async function testByteDanceAdapterFetchLoaderAndSdkImports(platform) {
   const counters = installByteDanceGlobals(platform);
 
-  const runtimeUrl = moduleUrl(read("js/platform_runtime.js"));
+  const runtimeUrl = moduleUrl(runtimeSourceFor(platform));
   const idbfsUrl = moduleUrl(read("js/idbfs_storage.js"));
 
   const adapterUrl = moduleUrl(
@@ -252,7 +252,7 @@ for (const platform of ["douyin", "tiktok"]) {
     listener: {},
   });
 
-  const runtimeUrl = moduleUrl(read("js/platform_runtime.js"));
+  const runtimeUrl = moduleUrl(runtimeSourceFor("douyin"));
   const idbfsUrl = moduleUrl(read("js/idbfs_storage.js"));
   const adapterSource = replaceSpecifier(
     replaceSpecifier(read("adapter.js"), "./js/platform_runtime", runtimeUrl),

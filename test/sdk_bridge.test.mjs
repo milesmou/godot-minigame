@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { runtimeSourceFor } from "./runtime_fixture.mjs";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
 const sdkSourcePath = path.join(projectRoot, "addons/godot-minigame/editor/templates/common/js/libs/sdk.js");
-const runtimeSourcePath = path.join(projectRoot, "addons/godot-minigame/editor/templates/common/js/platform_runtime.js");
 
 function moduleUrl(source) {
   return `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}#${Date.now()}-${Math.random()}`;
@@ -28,7 +28,7 @@ async function loadSdkWithApi(api, platform = "wechat", options = {}) {
   if (options.wxAlias) globalThis.wx = options.wxAlias;
   if (options.ttAlias) globalThis.tt = options.ttAlias;
 
-  const runtimeUrl = moduleUrl(fs.readFileSync(runtimeSourcePath, "utf8"));
+  const runtimeUrl = moduleUrl(runtimeSourceFor(platform));
   const source = fs.readFileSync(sdkSourcePath, "utf8")
     .replace('"../platform_runtime"', JSON.stringify(runtimeUrl));
   return import(moduleUrl(source));

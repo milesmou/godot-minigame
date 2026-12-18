@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { runtimeSourceFor } from "./runtime_fixture.mjs";
 
 // MiniGameSDK.gd and sdk.js are maintained by hand. The runtime handshake only
 // checks REQUIRED_BRIDGE_METHODS, so every other GDScript call must be proven
@@ -9,7 +10,7 @@ const projectRoot = path.resolve(import.meta.dirname, "..");
 const addonRoot = path.join(projectRoot, "addons/godot-minigame");
 const gdSource = fs.readFileSync(path.join(addonRoot, "runtime/MiniGameSDK.gd"), "utf8");
 const sdkSource = fs.readFileSync(path.join(addonRoot, "editor/templates/common/js/libs/sdk.js"), "utf8");
-const runtimeSource = fs.readFileSync(path.join(addonRoot, "editor/templates/common/js/platform_runtime.js"), "utf8");
+const runtimeSource = runtimeSourceFor("wechat");
 
 const moduleUrl = (source) => `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}#${Math.random()}`;
 

@@ -1,12 +1,5 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-
-const projectRoot = path.resolve(import.meta.dirname, "..");
-const runtimePath = path.join(
-  projectRoot,
-  "addons/godot-minigame/editor/templates/common/js/platform_runtime.js",
-);
+import { runtimeSourceFor } from "./runtime_fixture.mjs";
 
 function moduleUrl(source) {
   return `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}#${Date.now()}-${Math.random()}`;
@@ -17,7 +10,7 @@ async function loadRuntime({
   ttApi,
   tiktokApi,
   gameGlobalTiktokApi,
-  explicitPlatform,
+  platform = "wechat",
   cachedRuntime,
   wxWebAssembly,
   ttWebAssembly,
@@ -30,7 +23,7 @@ async function loadRuntime({
   delete globalThis.TTWebAssembly;
   delete globalThis.__godotMiniGamePlatformRuntime;
   delete globalThis.PlatformRuntime;
-  globalThis.GameGlobal = explicitPlatform ? { __platform: explicitPlatform } : {};
+  globalThis.GameGlobal = {};
   if (cachedRuntime) {
     globalThis.__godotMiniGamePlatformRuntime = cachedRuntime;
     globalThis.GameGlobal.__godotMiniGamePlatformRuntime = cachedRuntime;
@@ -43,7 +36,7 @@ async function loadRuntime({
   if (ttWebAssembly) globalThis.TTWebAssembly = ttWebAssembly;
   if (gameGlobalTtWebAssembly) globalThis.GameGlobal.TTWebAssembly = gameGlobalTtWebAssembly;
 
-  const source = fs.readFileSync(runtimePath, "utf8");
+  const source = runtimeSourceFor(platform);
   return import(moduleUrl(source));
 }
 
@@ -76,7 +69,7 @@ async function testWxOnlyDetection() {
 
 async function testTtOnlyDetection() {
   const ttApi = makeApi();
-  const { PlatformRuntime } = await loadRuntime({ ttApi });
+  const { PlatformRuntime } = await loadRuntime({ platform: "douyin", ttApi });
 
   assert.equal(PlatformRuntime.platform, "douyin");
   assert.equal(PlatformRuntime.apiPrefix, "tt");
@@ -85,7 +78,7 @@ async function testTtOnlyDetection() {
   assert.equal(PlatformRuntime.getBridgeInfo().platform, "douyin");
   assert.throws(
     () => PlatformRuntime.requirePlatform("wechat", "WeChat entrypoint"),
-    /requires wechat, but detected douyin/,
+    /requires wechat, exported for douyin/,
   );
 }
 
@@ -96,7 +89,7 @@ async function testTiktokOnlyDetection() {
     onHide() {},
   };
   const ttWebAssembly = { instantiate() {} };
-  const { PlatformRuntime } = await loadRuntime({ tiktokApi, ttWebAssembly });
+  const { PlatformRuntime } = await loadRuntime({ platform: "tiktok", tiktokApi, ttWebAssembly });
 
   assert.equal(PlatformRuntime.platform, "tiktok");
   assert.equal(PlatformRuntime.apiPrefix, "TTMinis.game");
@@ -112,7 +105,7 @@ async function testGameGlobalTiktokDetection() {
   const wxApi = makeApi();
   const ttApi = makeApi();
   const { PlatformRuntime } = await loadRuntime({
-    wxApi,
+    platform: "tiktok", wxApi,
     ttApi,
     gameGlobalTiktokApi,
   });
@@ -129,88 +122,54 @@ async function testNeitherProviderHasADescriptiveFailure() {
   const { PlatformRuntime } = await loadRuntime();
 
   assert.equal(PlatformRuntime.available, false);
-  assert.equal(PlatformRuntime.platform, "unknown");
-  assert.equal(PlatformRuntime.apiPrefix, "platform");
+  assert.equal(PlatformRuntime.platform, "wechat");
+  assert.equal(PlatformRuntime.apiPrefix, "wx");
   assert.equal(PlatformRuntime.capabilities.canvas, false);
   assert.throws(
     () => PlatformRuntime.requireApi("adapter"),
     (error) => error instanceof Error
       && !(error instanceof ReferenceError)
-      && error.message.includes("TikTok (TTMinis.game)"),
+      && error.message.includes("requires wx on wechat"),
   );
 }
 
-async function testExplicitPlatformBreaksATwoProviderTie() {
-  const wxApi = makeApi();
-  const ttApi = makeApi();
-  const { PlatformRuntime } = await loadRuntime({
-    wxApi,
-    ttApi,
-    explicitPlatform: "douyin",
-  });
-
-  assert.equal(PlatformRuntime.platform, "douyin");
-  assert.equal(PlatformRuntime.api, ttApi);
-}
-
-async function testMixedProvidersHaveStablePrecedence() {
-  const wxApi = makeApi();
-  const ttApi = makeApi();
-  const tiktokApi = makeApi();
-
-  const automatic = await loadRuntime({ wxApi, ttApi, tiktokApi });
-  assert.equal(automatic.PlatformRuntime.platform, "tiktok");
-  assert.equal(automatic.PlatformRuntime.api, tiktokApi);
-
-  const byteDanceOnly = await loadRuntime({ ttApi, tiktokApi });
-  assert.equal(byteDanceOnly.PlatformRuntime.platform, "tiktok");
-  assert.equal(byteDanceOnly.PlatformRuntime.api, tiktokApi);
-
-  // Douyin DevTools and runtime expose a `wx` compatibility alias alongside `tt`.
-  // Automatic detection must choose Douyin (`tt`) over the `wx` shim.
-  const douyinWithWxAlias = await loadRuntime({ wxApi, ttApi });
-  assert.equal(douyinWithWxAlias.PlatformRuntime.platform, "douyin");
-  assert.equal(douyinWithWxAlias.PlatformRuntime.api, ttApi);
-
-  const explicit = await loadRuntime({
-    wxApi,
-    ttApi,
-    tiktokApi,
-    explicitPlatform: "tiktok",
-  });
-  assert.equal(explicit.PlatformRuntime.platform, "tiktok");
-  assert.equal(explicit.PlatformRuntime.api, tiktokApi);
-}
-
-async function testExplicitPlatformDoesNotFallBackToTheWrongApi() {
-  const { PlatformRuntime } = await loadRuntime({
-    wxApi: makeApi(),
-    explicitPlatform: "douyin",
-  });
-
-  assert.equal(PlatformRuntime.platform, "douyin");
-  assert.equal(PlatformRuntime.available, false);
-  assert.throws(() => PlatformRuntime.requireApi("test"), /TikTok \(TTMinis\.game\)/);
-
-  const explicitTiktok = await loadRuntime({
-    ttApi: makeApi(),
-    explicitPlatform: "tiktok",
-  });
-  assert.equal(explicitTiktok.PlatformRuntime.platform, "tiktok");
-  assert.equal(explicitTiktok.PlatformRuntime.available, false);
-  assert.throws(() => explicitTiktok.PlatformRuntime.requireApi("test"), /TikTok \(TTMinis\.game\)/);
+async function testOnlyExportedHostIsRead() {
+  const hosts = { wechat: "wx", douyin: "tt", tiktok: "TTMinis" };
+  for (const [platform, name] of Object.entries(hosts)) {
+    const api = makeApi();
+    const other = Object.keys(hosts).find(key => key !== platform);
+    globalThis.GameGlobal = { __platform: other };
+    try {
+      for (const key of [...Object.values(hosts), "WXWebAssembly", "TTWebAssembly"]) {
+        const expected = key === name || key === (platform === "wechat" ? "WXWebAssembly" : "TTWebAssembly");
+        Object.defineProperty(globalThis, key, {
+          configurable: true,
+          get() {
+            assert.ok(expected, "unexpected host access: " + key);
+            return key === "TTMinis" ? { game: api } : api;
+          },
+        });
+      }
+      const { PlatformRuntime } = await import(moduleUrl(runtimeSourceFor(platform)));
+      assert.equal(PlatformRuntime.platform, platform);
+      assert.equal(PlatformRuntime.api, api);
+      assert.deepEqual(PlatformRuntime.getNativeWebAssemblyApis(), [api]);
+    } finally {
+      for (const key of [...Object.values(hosts), "WXWebAssembly", "TTWebAssembly"]) delete globalThis[key];
+    }
+  }
 }
 
 async function testNativeWebAssemblySelectionSupportsBothByteDanceIdentities() {
   const ttWebAssembly = { instantiate() {} };
-  const douyin = await loadRuntime({ ttApi: makeApi(), ttWebAssembly });
+  const douyin = await loadRuntime({ platform: "douyin", ttApi: makeApi(), ttWebAssembly });
   assert.deepEqual(douyin.PlatformRuntime.getNativeWebAssemblyApis(), [ttWebAssembly]);
 
-  const tiktok = await loadRuntime({ tiktokApi: makeApi(), ttWebAssembly });
+  const tiktok = await loadRuntime({ platform: "tiktok", tiktokApi: makeApi(), ttWebAssembly });
   assert.deepEqual(tiktok.PlatformRuntime.getNativeWebAssemblyApis(), [ttWebAssembly]);
 
   const gameGlobalTtWebAssembly = { instantiate() {} };
-  const nested = await loadRuntime({ tiktokApi: makeApi(), gameGlobalTtWebAssembly });
+  const nested = await loadRuntime({ platform: "tiktok", tiktokApi: makeApi(), gameGlobalTtWebAssembly });
   assert.deepEqual(nested.PlatformRuntime.getNativeWebAssemblyApis(), [gameGlobalTtWebAssembly]);
 }
 
@@ -231,6 +190,7 @@ async function testSystemInfoSupportsEitherPlatformApi() {
   assert.deepEqual(modern.PlatformRuntime.getSystemInfo(), { windowWidth: 320, pixelRatio: 2 });
 
   const legacy = await loadRuntime({
+    platform: "douyin",
     ttApi: { getSystemInfoSync() { return { platform: "devtools", windowHeight: 700 }; } },
   });
   assert.equal(legacy.PlatformRuntime.capabilities.windowInfo, true);
@@ -285,9 +245,7 @@ await testTtOnlyDetection();
 await testTiktokOnlyDetection();
 await testGameGlobalTiktokDetection();
 await testNeitherProviderHasADescriptiveFailure();
-await testExplicitPlatformBreaksATwoProviderTie();
-await testMixedProvidersHaveStablePrecedence();
-await testExplicitPlatformDoesNotFallBackToTheWrongApi();
+await testOnlyExportedHostIsRead();
 await testNativeWebAssemblySelectionSupportsBothByteDanceIdentities();
 await testCapabilityFailureListsEveryMissingRequirement();
 await testSystemInfoSupportsEitherPlatformApi();

@@ -276,7 +276,8 @@ If a file has already been patched, the patch is skipped.
 │   │   └── sdk.js         # GDScript ↔ JS bridge
 │   ├── image_loader.js    # host image loader
 │   ├── loader.js          # loading screen + engine startup
-│   ├── platform_runtime.js # wx/tt/TTMinis.game provider + capability contract
+│   ├── platform_provider.js # shared API capability checks
+│   ├── platform_runtime.js # target-specific adapter copied at export
 │   └── worker/
 │       └── position_reporting.js  # required by game.json → workers.path
 └── images/

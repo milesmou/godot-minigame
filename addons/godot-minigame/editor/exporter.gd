@@ -65,7 +65,7 @@ const COMMON_TEMPLATE_MAPPINGS := {
 	"js/image_loader.js": "js/image_loader.js",
 	"js/idbfs_storage.js": "js/idbfs_storage.js",
 	"js/loader.js": "js/loader.js",
-	"js/platform_runtime.js": "js/platform_runtime.js",
+	"js/platform_provider.js": "js/platform_provider.js",
 	"js/worker/position_reporting.js": "js/worker/position_reporting.js",
 }
 
@@ -1080,7 +1080,7 @@ func _validate_template_sources(platform: String) -> Error:
 	for src_rel in COMMON_TEMPLATE_MAPPINGS:
 		required.append(TEMPLATES + "common/" + str(src_rel))
 	var platform_dir := TEMPLATES + platform + "/"
-	for filename in ["game.js", "game.json.template", "project.config.json.template"]:
+	for filename in ["game.js", "platform_runtime.js", "game.json.template", "project.config.json.template"]:
 		required.append(platform_dir + filename)
 	if bool(PLATFORM_CONTRACTS[platform].requires_private_config):
 		required.append(platform_dir + "project.private.config.json.template")
@@ -1127,6 +1127,7 @@ static func _required_output_files(
 		"js/libs/godot.js",
 		"js/libs/sdk.js",
 		"js/loader.js",
+		"js/platform_provider.js",
 		"js/platform_runtime.js",
 		"js/worker/position_reporting.js",
 		"project.config.json",
@@ -3085,16 +3086,17 @@ func _copy_common_templates(output_dir: String) -> Error:
 	var common := TEMPLATES + "common/"
 	for src_rel in COMMON_TEMPLATE_MAPPINGS:
 		var dst_rel: String = str(COMMON_TEMPLATE_MAPPINGS[src_rel])
-		var src_path: String = common + src_rel
-		var dst_path: String = output_dir.path_join(dst_rel)
-		var copy_result := _copy_file_with_sha256(src_path, dst_path)
-		var err: Error = int(copy_result.get("error", ERR_CANT_CREATE))
+		var err := _copy_runtime_script(common + src_rel, output_dir, dst_rel)
 		if err != OK:
 			return err
-		_staged_artifacts[dst_rel] = {
-			"size": int(copy_result.size),
-			"sha256": str(copy_result.sha256),
-		}
+	return OK
+
+
+func _copy_runtime_script(source: String, output_dir: String, target: String) -> Error:
+	var copy := _copy_file_with_sha256(source, output_dir.path_join(target))
+	if copy.error != OK:
+		return copy.error
+	_staged_artifacts[target] = {"size": copy.size, "sha256": copy.sha256}
 	return OK
 
 
@@ -3153,7 +3155,10 @@ func _copy_platform_templates(
 			if entry.count(anchor) != 1:
 				return ERR_INVALID_DATA
 			entry = entry.replace(anchor, anchor + "\n" + "\n".join(imports))
-	var err := _write_text_recorded(output_dir, "game.js", entry)
+	var err := _copy_runtime_script(plat_dir + "platform_runtime.js", output_dir, "js/platform_runtime.js")
+	if err != OK:
+		return err
+	err = _write_text_recorded(output_dir, "game.js", entry)
 	if err != OK:
 		return err
 
