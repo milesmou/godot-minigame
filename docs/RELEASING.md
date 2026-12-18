@@ -99,6 +99,10 @@ ZIP therefore contains four files:
 - `godot.side.wasm.br`;
 - `template.json` (schema 1, including engine, build, third-party modules, artifact and bundle hashes).
 
+Dlink builds also enable `use_closure_compiler=yes`. Godot's unminified dlink
+JavaScript payload exceeds the 4 MB native main-package limits, so publishing is
+gated on the compressed, production-sized Closure output.
+
 The bundle SHA-256 covers the concatenated `godot.js`, `godot.wasm.br`, and
 `godot.side.wasm.br` bytes in that order. Local and CI template builds default
 to revision 6; `scripts/build_minigame_release.py` computes the same hash and

@@ -4,6 +4,7 @@ const { brotliCompressSync, constants } = require("node:zlib");
 
 const stage = process.argv[2];
 let glue = readFileSync(join(stage, "godot.js"), "utf8");
+const MAX_DLINK_GLUE_BYTES = 1024 * 1024;
 const requiredGlue = ["GodotJSWrapper", "copyToFS", "godot_js_wrapper_interface_get", "godot_js_wrapper_create_cb"];
 const missingGlue = requiredGlue.filter(marker => !glue.includes(marker));
 if (missingGlue.length > 0) {
@@ -12,6 +13,11 @@ if (missingGlue.length > 0) {
 
 const wasm = readFileSync(join(stage, "godot.wasm"));
 const sideWasm = process.argv[3] === "--static" ? null : readFileSync(join(stage, "godot.side.wasm"));
+if (sideWasm && Buffer.byteLength(glue, "utf8") > MAX_DLINK_GLUE_BYTES) {
+  throw new Error(
+    `Dlink godot.js exceeds ${MAX_DLINK_GLUE_BYTES} bytes; build with use_closure_compiler=yes before packaging`,
+  );
+}
 const mainModule = new WebAssembly.Module(wasm);
 const sideModule = sideWasm && new WebAssembly.Module(sideWasm);
 const moduleImports = [

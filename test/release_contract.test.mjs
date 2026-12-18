@@ -150,9 +150,14 @@ for (const requiredFlag of [
   "wasm_simd=no",
   "threads=no",
   "dlink_enabled=yes",
+  "use_closure_compiler=yes",
 ]) {
   assert.ok(buildWorkflow.includes(requiredFlag), `template build must include ${requiredFlag}`);
 }
+assert.ok(
+  templateBuildScript.includes("use_closure_compiler=yes"),
+  "the local and reusable template builder must enable Closure for dlink builds",
+);
 assert.ok(!buildWorkflow.includes("use_exceptions=yes"), "unsupported pseudo-profile flags must not return");
 assert.ok(
   verifier.includes("VALIDATE_FLAGS=(--disable-simd)"),
@@ -228,6 +233,7 @@ assert.ok(spineWorkflow.includes('emsdk install "$sdk"'));
 for (const requiredDlinkContract of [
   'REVISION = 6',
   '"dlink_enabled=yes"',
+  '"use_closure_compiler=yes"',
   '"bundleFormat": "template_json_v1"',
   '"-fwasm-exceptions"',
   '"SCsub"',

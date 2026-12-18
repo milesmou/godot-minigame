@@ -43,6 +43,8 @@ def scons_build_flags(profile: dict, *, spine: bool = False) -> list[str]:
         "dlink_enabled=no" if spine else "dlink_enabled=yes",
         "javascript_eval=yes",
     ]
+    if not spine:
+        flags.append("use_closure_compiler=yes")
     for mod in sorted(profile["disabled"]):
         flags.append(f"module_{mod}_enabled=no")
     return flags

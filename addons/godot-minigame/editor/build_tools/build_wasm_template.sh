@@ -191,6 +191,7 @@ echo "Compiling the mini-game Web template..."
         threads=no \
         dlink_enabled=yes \
         javascript_eval=yes \
+        use_closure_compiler=yes \
         module_webrtc_enabled=no \
         module_webxr_enabled=no \
         module_openxr_enabled=no \
