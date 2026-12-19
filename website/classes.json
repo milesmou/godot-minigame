@@ -1,0 +1,135 @@
+{
+  "disable_2d": {
+    "AnimatedSprite2D": "动画精灵",
+    "Sprite2D": "精灵",
+    "Camera2D": "相机",
+    "CPUParticles2D": "CPU 粒子",
+    "GPUParticles2D": "GPU 粒子",
+    "Line2D": "线条",
+    "Polygon2D": "多边形",
+    "MultiMeshInstance2D": "多重网格",
+    "MeshInstance2D": "网格",
+    "PointLight2D": "点光源",
+    "DirectionalLight2D": "平行光",
+    "LightOccluder2D": "遮光体",
+    "CanvasModulate": "画布调色",
+    "BackBufferCopy": "后缓冲复制",
+    "Path2D": "路径",
+    "PathFollow2D": "路径跟随",
+    "RemoteTransform2D": "远程变换",
+    "Skeleton2D": "骨架",
+    "Bone2D": "骨骼"
+  },
+  "disable_physics_2d": {
+    "RayCast2D": "射线检测",
+    "ShapeCast2D": "形状检测",
+    "DampedSpringJoint2D": "阻尼弹簧",
+    "GrooveJoint2D": "滑槽关节",
+    "PinJoint2D": "销关节"
+  },
+  "disable_navigation_2d": {
+    "NavigationAgent2D": "导航代理",
+    "NavigationObstacle2D": "导航障碍",
+    "NavigationLink2D": "导航连接"
+  },
+  "disable_3d": {
+    "Sprite3D": "精灵",
+    "AnimatedSprite3D": "动画精灵",
+    "Label3D": "文字",
+    "CPUParticles3D": "CPU 粒子",
+    "GPUParticles3D": "GPU 粒子",
+    "Decal": "贴花",
+    "DirectionalLight3D": "平行光",
+    "OmniLight3D": "全向光",
+    "SpotLight3D": "聚光灯",
+    "ReflectionProbe": "反射探针",
+    "VoxelGI": "体素全局光照",
+    "FogVolume": "局部雾",
+    "WorldEnvironment": "世界环境",
+    "MultiMeshInstance3D": "多重网格",
+    "LightmapGI": "烘焙光照",
+    "Path3D": "路径",
+    "PathFollow3D": "路径跟随",
+    "RemoteTransform3D": "远程变换",
+    "SpringArm3D": "弹簧臂"
+  },
+  "disable_physics_3d": {
+    "VehicleBody3D": "车身",
+    "VehicleWheel3D": "车轮",
+    "RayCast3D": "射线检测",
+    "ShapeCast3D": "形状检测",
+    "PinJoint3D": "销关节",
+    "HingeJoint3D": "铰链",
+    "SliderJoint3D": "滑动关节",
+    "ConeTwistJoint3D": "锥形扭转关节"
+  },
+  "disable_navigation_3d": {
+    "NavigationAgent3D": "导航代理",
+    "NavigationObstacle3D": "导航障碍",
+    "NavigationLink3D": "导航连接"
+  },
+  "disable_advanced_gui": {
+    "RichTextLabel": "富文本",
+    "Tree": "树形列表",
+    "CodeEdit": "代码编辑",
+    "GraphEdit": "图编辑器",
+    "FileDialog": "文件对话框",
+    "SubViewportContainer": "子视口容器"
+  },
+  "controls": {
+    "ItemList": "项目列表",
+    "TextureButton": "纹理按钮",
+    "TextureProgressBar": "纹理进度条",
+    "NinePatchRect": "九宫格",
+    "AspectRatioContainer": "比例容器",
+    "GridContainer": "网格布局",
+    "HFlowContainer": "水平流式布局",
+    "VFlowContainer": "垂直流式布局"
+  },
+  "video": {
+    "VideoStreamPlayer": "视频播放器"
+  },
+  "animation": {
+    "AnimationTree": "动画树",
+    "AnimationNodeBlendSpace1D": "一维混合空间",
+    "AnimationNodeBlendSpace2D": "二维混合空间",
+    "AnimationNodeBlendTree": "混合树",
+    "AnimationNodeStateMachine": "状态机",
+    "AnimationNodeTimeScale": "时间缩放",
+    "AnimationNodeOneShot": "单次播放",
+    "AnimationNodeTransition": "过渡"
+  },
+  "effects": {
+    "AudioEffectReverb": "混响",
+    "AudioEffectChorus": "合唱",
+    "AudioEffectDelay": "延迟",
+    "AudioEffectDistortion": "失真",
+    "AudioEffectCompressor": "压缩",
+    "AudioEffectPanner": "声像",
+    "AudioEffectPhaser": "移相",
+    "AudioEffectPitchShift": "变调",
+    "AudioEffectRecord": "录音",
+    "AudioEffectSpectrumAnalyzer": "频谱分析",
+    "AudioEffectEQ6": "六段均衡器",
+    "AudioEffectEQ10": "十段均衡器"
+  },
+  "network": {
+    "HTTPRequest": "HTTP 请求",
+    "PacketPeerUDP": "UDP 数据包",
+    "TCPServer": "TCP 服务器",
+    "UDPServer": "UDP 服务器"
+  },
+  "textures": {
+    "GradientTexture1D": "一维渐变",
+    "GradientTexture2D": "二维渐变",
+    "CurveTexture": "曲线纹理",
+    "CurveXYZTexture": "三通道曲线"
+  },
+  "noise": {
+    "NoiseTexture2D": "二维噪声",
+    "NoiseTexture3D": "三维噪声"
+  },
+  "camera": {
+    "CameraTexture": "摄像头纹理"
+  }
+}

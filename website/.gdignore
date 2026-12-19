@@ -1,2 +1,1 @@
-# Keep the documentation website and its generated assets out of Godot's
-# resource scanner and exported PCK.
+# Keep the static website out of Godot's project scan.

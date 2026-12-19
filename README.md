@@ -2,8 +2,7 @@
 
 Godot 4 小游戏导出插件与引擎模板构建仓库。当前源码版本为 `0.3.6`，用于把 Godot 工程导出为
 微信小游戏、抖音小游戏和 TikTok Mini Game Native 工程。
-
-仓库同时维护插件源码、模板构建脚本、GitHub Actions、认证清单与文档站：
+仓库同时维护插件源码、模板构建脚本、GitHub Actions、认证清单、[编译配置网站](https://milesmou.github.io/godot-minigame/)与文档：
 `addons/godot-minigame/` 包含编辑器插件、三个原生导出平台、运行时适配层和 `MiniGameSDK`；
 `scripts/` 负责模板构建、认证同步与本地打包；`.github/workflows/` 负责测试和模板发布；
 `support-matrix.json` 与 `certified_templates.json` 定义平台契约、Godot 提交、模板版本和哈希。
@@ -189,6 +188,7 @@ MiniGameSDK.show_toast("Level %s" % level, "success")
 | `Release Minigame Templates` | 在 GitHub Actions 中编译全部模板，合并并发布到 `templates` Release |
 | `Build Mini-Game WASM Template` | 手动构建指定 Godot 标签、Emscripten 版本和 revision 的单个模板 |
 | `Build Spine Godot Minigame` | 构建 Spine 4.2 与 4.3 静态模板 |
+| `Deploy Website to GitHub Pages` | 将 `website/` 中的编译配置静态站点发布到 GitHub Pages |
 
 模板发布工作流由 `templates-vX.Y.Z` 标签或手动触发。它会读取现有 `templates.json`，复用未变化
 的资产，在 Ubuntu runner 上安装 Emscripten SDK、SCons 与校验工具，编译新模板，更新

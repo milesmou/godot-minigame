@@ -12,16 +12,6 @@ function readJson(relativePath) {
   return JSON.parse(read(relativePath));
 }
 
-function generatedArray(source, name) {
-  const prefix = `export const ${name} = `;
-  const start = source.indexOf(prefix);
-  assert.notEqual(start, -1, `missing generated ${name}`);
-  const valueStart = start + prefix.length;
-  const end = source.indexOf(" as const;", valueStart);
-  assert.notEqual(end, -1, `unterminated generated ${name}`);
-  return JSON.parse(source.slice(valueStart, end));
-}
-
 function assertRelativeLinksExist(markdown, sourceName) {
   const references = [
     ...Array.from(markdown.matchAll(/\[[^\]]*\]\(([^)]+)\)/g), (match) => match[1]),
@@ -50,9 +40,6 @@ const certified = readJson("addons/godot-minigame/editor/certified_templates.jso
 const exportPlatformSource = read("addons/godot-minigame/editor/export_platform.gd");
 const exporterSource = read("addons/godot-minigame/editor/exporter.gd");
 const sdkSource = read("addons/godot-minigame/runtime/MiniGameSDK.gd");
-const generatedApi = read("website/app/api/api-data.generated.ts");
-const methods = generatedArray(generatedApi, "apiMethods");
-const signals = generatedArray(generatedApi, "apiSignals");
 
 assert.ok(!existsSync(new URL("README_zh.md", root)), "the legacy README_zh.md must stay removed");
 assert.ok(readme.split("\n").length <= 240, "Chinese homepage should stay concise");
@@ -147,10 +134,8 @@ assert.match(readme, /GitHub Actions/);
 
 const sourceMethodCount = sdkSource.match(/^func\s+[a-z][A-Za-z0-9_]*\(/gm)?.length ?? 0;
 const sourceSignalCount = sdkSource.match(/^signal\s+[A-Za-z0-9_]+\(/gm)?.length ?? 0;
-assert.equal(methods.length, sourceMethodCount, "generated API method count must match MiniGameSDK.gd");
-assert.equal(signals.length, sourceSignalCount, "generated API signal count must match MiniGameSDK.gd");
-assert.ok(readme.includes(`${methods.length} 个公开方法和`));
-assert.ok(readme.includes(`${signals.length} 个信号`));
+assert.ok(readme.includes(`${sourceMethodCount} 个公开方法和`));
+assert.ok(readme.includes(`${sourceSignalCount} 个信号`));
 for (const identifier of ["login_completed", "login", "storage_set", "storage_get", "show_toast"]) {
   assert.ok(sdkSource.includes(identifier));
   assert.ok(readme.includes(identifier));

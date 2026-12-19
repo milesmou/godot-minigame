@@ -398,10 +398,11 @@ assert.ok(
 
 const deployWorkflow = read(".github/workflows/deploy-pages.yml");
 assert.ok(deployWorkflow.includes("pull_request:"), "website changes must be tested on pull requests");
-assert.ok(deployWorkflow.includes('"addons/godot-minigame/runtime/MiniGameSDK.gd"'));
-assert.ok(deployWorkflow.includes('"addons/godot-minigame/plugin.cfg"'));
-assert.ok(deployWorkflow.includes('"support-matrix.json"'));
-assert.ok(deployWorkflow.includes("run: npm test"), "rendered website assertions must gate deployment");
+assert.ok(deployWorkflow.includes('"website/**"'), "static website changes must trigger validation");
+assert.ok(!deployWorkflow.includes("MiniGameSDK.gd"), "Pages deployment must not depend on plugin source");
+assert.ok(deployWorkflow.includes("test -s"), "the static website files must be validated before deployment");
+assert.ok(deployWorkflow.includes("path: website"), "Pages must publish the static website root directly");
+assert.ok(!deployWorkflow.includes("npm "), "the migrated website must remain a zero-build deployment");
 assert.ok(
   deployWorkflow.includes("if: github.event_name != 'pull_request'"),
   "pull requests may validate but must not deploy Pages",

@@ -34,8 +34,8 @@ template.
 
 ## 1. Update the template contract
 
-Template builds follow the static Minigame configuration from
-`godot-compile-config`:
+Template builds follow the static Minigame configuration migrated into
+`website/` from `godot-compile-config`:
 
 - `optimize=size_extra`
 - `lto=full`

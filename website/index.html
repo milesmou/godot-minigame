@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Godot 引擎编译配置</title>
+  <link rel="icon" type="image/png" href="./icon.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="workspace">
+    <aside class="sidebar" aria-label="编译配置">
+      <div class="sidebar-header">
+        <div class="brand">
+          <img src="./icon.png" width="20" height="20" alt="" draggable="false">
+          <h2>编译配置</h2>
+        </div>
+        <div class="profile-actions">
+          <button id="new-profile" type="button">＋ 新建</button>
+          <button id="delete-profile" type="button" class="danger-text" aria-label="删除配置" disabled>－ 删除</button>
+        </div>
+      </div>
+      <nav id="profile-list" aria-label="配置列表"></nav>
+      <div id="profile-menu" popover="auto" role="menu" aria-label="配置操作">
+        <button type="button" role="menuitem">重命名 <kbd>F2</kbd></button>
+      </div>
+      <div class="sidebar-actions">
+        <button id="import" type="button">导入配置</button>
+        <button id="export" type="button">导出配置</button>
+        <input id="import-file" type="file" accept=".json,.gdbuild,application/json" hidden>
+      </div>
+    </aside>
+    <main id="editor">
+      <section class="configuration" aria-label="编译设置">
+        <div class="settings">
+          <label>引擎版本 <select id="engine-version"></select></label>
+          <label>目标平台 <select id="export-target"></select></label>
+          <label>构建类型
+            <select id="build-target">
+              <option value="template_release">Release</option>
+              <option value="template_debug">Debug</option>
+            </select>
+          </label>
+          <label id="arch-field">目标架构 <select id="build-arch"></select></label>
+        </div>
+        <div id="build-options" class="build-options" aria-label="可自定义构建参数"></div>
+      </section>
+      <section class="modules" aria-label="功能裁剪">
+        <div id="analysis" role="status" hidden></div>
+        <p id="unavailable-options" role="status" hidden></p>
+        <div class="module-scroll">
+          <div id="module-grid" class="module-grid"></div>
+          <p id="no-modules" hidden>没有可显示的模块或类型</p>
+        </div>
+      </section>
+      <footer>
+        <span id="status" class="status" role="status"></span>
+        <div class="footer-actions">
+          <button id="copy-scons" type="button">复制 scons 命令</button>
+          <button id="download-custom-py" type="button">下载 custom.py</button>
+          <button id="download-gdbuild" type="button">下载 .gdbuild</button>
+          <button id="download-agent-spec" type="button" title="导出供 Agent 执行的纯文本编译规格（含引擎源码、工具链、构建参数、裁剪配置与最终产物打包规范）">导出 Agent 参数</button>
+        </div>
+      </footer>
+    </main>
+    <main id="empty-state" class="empty-state" hidden>
+      <h2>暂无编译配置</h2>
+      <p>新建或导入一份配置开始。</p>
+      <p id="empty-status" role="status"></p>
+    </main>
+  </div>
+  <dialog id="type-dialog" aria-labelledby="type-title">
+    <div class="dialog-header">
+      <h2 id="type-title"></h2>
+      <output id="type-count"></output>
+    </div>
+    <div class="filters">
+      <input id="type-search" type="search" placeholder="搜索类型或中文说明" aria-label="搜索模块内类型" autofocus>
+    </div>
+    <div id="type-hint"></div>
+    <div id="type-options" class="type-options"></div>
+    <div class="dialog-actions">
+      <label class="check"><input id="type-all" type="checkbox">保留当前列表</label>
+      <button id="type-cancel" type="button">取消</button>
+      <button id="type-apply" type="button" class="primary">应用</button>
+    </div>
+  </dialog>
+  <dialog id="options-dialog" aria-labelledby="options-dialog-title">
+    <form method="dialog" class="dialog-header">
+      <h2 id="options-dialog-title">参数说明</h2>
+      <button aria-label="关闭参数说明" title="关闭">×</button>
+    </form>
+    <div id="options-dialog-body" class="options-dialog-body"></div>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form method="dialog">
+      <h2 id="delete-title">删除配置</h2>
+      <p id="delete-description"></p>
+      <p id="delete-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button value="cancel" autofocus>取消</button>
+        <button id="confirm-delete" type="button" class="danger">删除配置</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

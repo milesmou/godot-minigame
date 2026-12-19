@@ -4,17 +4,11 @@ on:
   pull_request:
     paths:
       - "website/**"
-      - "addons/godot-minigame/runtime/MiniGameSDK.gd"
-      - "addons/godot-minigame/plugin.cfg"
-      - "support-matrix.json"
       - ".github/workflows/deploy-pages.yml"
   push:
     branches: [main]
     paths:
       - "website/**"
-      - "addons/godot-minigame/runtime/MiniGameSDK.gd"
-      - "addons/godot-minigame/plugin.cfg"
-      - "support-matrix.json"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -33,29 +27,38 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: website/package-lock.json
+          persist-credentials: false
 
-      - name: Install dependencies
-        working-directory: website
-        run: npm ci
+      - name: Validate static website
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in \
+            website/index.html \
+            website/app.js \
+            website/build-profile.js \
+            website/catalog.js \
+            website/class-editor.js \
+            website/godot-options.js \
+            website/style.css \
+            website/icon.png \
+            website/classes.json \
+            website/minigame.json \
+            website/profile-options.json
+          do
+            test -s "$file"
+          done
 
-      - name: Build and test the static website
-        working-directory: website
-        env:
-          NEXT_PUBLIC_BASE_PATH: /godot_for_minigame
-        run: npm test
+      - name: Configure Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
-          path: website/dist/client
+          path: website
 
   deploy:
     if: github.event_name != 'pull_request'

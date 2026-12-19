@@ -1,0 +1,5 @@
+[
+  "accesskit", "sdl", "module_openxr_enabled", "module_camera_enabled", "wayland", "x11", "pulseaudio", "alsa",
+  "rendering_device", "forward_plus_renderer", "forward_mobile_renderer", "vulkan",
+  "d3d12", "metal", "opengl3", "module_text_server_fb_enabled", "module_freetype_enabled", "graphite"
+]
