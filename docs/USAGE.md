@@ -216,6 +216,10 @@ generated from `support-matrix.json`; it only offers a template whose version an
 source commit both match the editor. If GitHub is unreachable, the log links the
 release page.
 
+The plugin ships this manifest, not an engine bundle. The folder named
+`editor/templates/` contains JavaScript platform adapters and page assets used
+to assemble an export; it is not a Godot engine template.
+
 The Godot 4.6.3 r1 and 4.7.2 r1 release templates were built with
 `javascript_eval=no`, which removes the JavaScriptBridge interface that
 MiniGameSDK needs to call platform APIs: exports with them log a red warning

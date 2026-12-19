@@ -26,10 +26,11 @@
 > [!IMPORTANT]
 > **GitHub Releases are for engine templates only.** The `v0.3.6` plugin source
 > is distributed from this repository and is not attached to any Release. The
-> editor ships with the revision 7 static template catalog for Godot `4.6.1`,
-> `4.6.3`, and `4.7.2`. `dlink` is disabled: every certified full template
-> contains only `template.json`, `godot.js`, and `godot.wasm.br`, and is
-> downloaded and verified automatically.
+> plugin contains the exporter, runtime adapters, and a certified-template
+> manifest, but no engine binaries. The editor downloads the revision 7 static
+> templates for Godot `4.6.1`, `4.6.3`, and `4.7.2` and verifies their hashes.
+> `dlink` is disabled: every certified full template contains only
+> `template.json`, `godot.js`, and `godot.wasm.br`.
 
 ## Why Godot Mini Game
 

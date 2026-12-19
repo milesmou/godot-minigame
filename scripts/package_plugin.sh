@@ -67,7 +67,19 @@ done
 mkdir -p "$(dirname "$OUTPUT_ZIP")"
 rm -f "$OUTPUT_ZIP" "${OUTPUT_ZIP}.sha256"
 cd "${TEMP_DIR}"
-find addons -type f ! -path '*/editor/engine/*' -print | LC_ALL=C sort | zip -X -9 "$OUTPUT_ZIP" -@
+# Engine templates are distributed separately. Keep the plugin archive limited
+# to the exporter, runtime adapters, and the certified-template manifest.
+find addons -type f \
+    ! -path '*/editor/engine/*' \
+    ! -path '*/upstream_templates/*' \
+    ! -path '*/external_templates/*' \
+    ! -name 'godot.js' \
+    ! -name 'godot.wasm' \
+    ! -name 'godot.wasm.br' \
+    ! -name 'godot.side.wasm.br' \
+    ! -name 'template.json' \
+    ! -name 'godot_minigame_template_*.zip' \
+    -print | LC_ALL=C sort | zip -X -9 "$OUTPUT_ZIP" -@
 
 # Record only the archive basename. Downloaded checksum files must not contain
 # a maintainer workstation or GitHub runner absolute path.

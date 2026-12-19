@@ -25,6 +25,13 @@ the `main` source archive. `scripts/package_plugin.sh` may create a local
 installation ZIP for manual testing or another distribution channel, but that
 archive is never uploaded by this repository's release workflows.
 
+The plugin tree and any locally packaged ZIP may contain the exporter, platform
+adapters, build helpers, and `certified_templates.json` metadata. They must not
+contain an extracted or archived engine bundle: no `godot.js`, `godot.wasm*`,
+`godot_minigame_template_*.zip`, or engine `template.json`. The
+`editor/templates/` directory holds runtime adapter assets and is not an engine
+template.
+
 ## 1. Update the template contract
 
 Template builds follow the static Minigame configuration from

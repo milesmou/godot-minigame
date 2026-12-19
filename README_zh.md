@@ -31,9 +31,9 @@
 
 > [!IMPORTANT]
 > **GitHub Releases 只发布引擎模板。** `v0.3.6` 插件源码直接从本仓库获取，不再向
-> Release 上传插件压缩包。插件内置 Godot `4.6.1`、`4.6.3`、`4.7.2` 的 revision 7
-> 静态模板目录；`dlink` 已关闭，认证 full 模板只包含 `template.json`、`godot.js`
-> 与 `godot.wasm.br`，由编辑器自动下载并校验。
+> Release 上传插件压缩包。插件只包含导出器、运行时适配层和认证模板清单，不包含引擎模板二进制。
+> 编辑器按清单下载并校验 Godot `4.6.1`、`4.6.3`、`4.7.2` 的 revision 7 静态模板；
+> `dlink` 已关闭，认证 full 模板只包含 `template.json`、`godot.js` 与 `godot.wasm.br`。
 
 ## 为什么选择 Godot Mini Game
 

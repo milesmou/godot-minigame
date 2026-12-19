@@ -5,10 +5,27 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relativePath) => fs.readFileSync(path.join(projectRoot, relativePath), "utf8");
+const walkFiles = (directory) => fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+  const entryPath = path.join(directory, entry.name);
+  return entry.isDirectory() ? walkFiles(entryPath) : [entryPath];
+});
 
 const pluginConfig = read("addons/godot-minigame/plugin.cfg");
 const supportMatrix = JSON.parse(read("support-matrix.json"));
-assert.ok(!fs.existsSync(path.join(projectRoot, "addons", "godot-minigame", "editor/engine/godot.wasm.br")));
+const bundledAddonFiles = walkFiles(path.join(projectRoot, "addons", "godot-minigame"))
+  .map((file) => path.relative(projectRoot, file).replaceAll("\\", "/"));
+for (const bundledFile of bundledAddonFiles) {
+  assert.doesNotMatch(
+    bundledFile,
+    /(?:^|\/)(?:editor\/engine|upstream_templates|external_templates)\//,
+    "the plugin source must not contain installed engine templates",
+  );
+  assert.doesNotMatch(
+    bundledFile,
+    /(?:^|\/)(?:godot\.js|godot\.wasm|godot\.wasm\.br|godot\.side\.wasm\.br|template\.json|godot_minigame_template_[^/]+\.zip)$/,
+    "engine template binaries and bundles must be distributed outside the plugin",
+  );
+}
 assert.ok(
   !fs.existsSync(path.join(projectRoot, "addons", "spine-godot-minigame")),
   "Spine integration must live in godot-minigame",
@@ -413,6 +430,20 @@ assert.ok(
 );
 
 const packageScript = read("scripts/package_plugin.sh");
+for (const excludedTemplateArtifact of [
+  "*/upstream_templates/*",
+  "*/external_templates/*",
+  "godot.js",
+  "godot.wasm.br",
+  "godot.side.wasm.br",
+  "template.json",
+  "godot_minigame_template_*.zip",
+]) {
+  assert.ok(
+    packageScript.includes(excludedTemplateArtifact),
+    `plugin packaging must exclude ${excludedTemplateArtifact}`,
+  );
+}
 assert.ok(packageScript.includes("THIRD_PARTY_NOTICES.md"));
 assert.ok(packageScript.includes("SPINE_LICENSE.txt"));
 assert.ok(packageScript.includes("LICENSE"));

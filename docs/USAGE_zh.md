@@ -197,6 +197,9 @@ backup，并拒绝继续发布。此时先关闭 Godot 与平台工具，完整�
 `support-matrix.json` 生成，只收录版本号和源码提交都与编辑器一致的模板。无法访问 GitHub
 时，日志会给出 Release 页面链接。
 
+插件只携带这份清单，不携带引擎模板本身。`editor/templates/` 中存放的是导出时组装工程
+所需的 JavaScript 平台适配层和页面资源，不是 Godot 引擎模板。
+
 Godot 4.6.3 r1 和 4.7.2 r1 的发行模板使用 `javascript_eval=no` 构建，移除了
 MiniGameSDK 调用平台 API 所需的 JavaScriptBridge 接口：用它们导出时日志会给出红色警告，
 `MiniGameSDK.is_mini_game` 始终为 `false`。插件 v0.3.2 固定了修复后的 r2 模板，
