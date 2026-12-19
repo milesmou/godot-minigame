@@ -8,12 +8,12 @@ import { sitePath } from "./site-path";
 type Language = "zh" | "en";
 
 const REPO = "https://github.com/AnranS/godot_for_minigame";
-const RELEASE = `${REPO}/releases/latest`;
+const SOURCE_REPO = "https://github.com/milesmou/godot-minigame";
+const TEMPLATE_RELEASE = `${SOURCE_REPO}/releases/tag/templates`;
 const PROMO_RELEASE = `${REPO}/releases/tag/promo-video-1`;
 const VERSION = releaseData.pluginVersion;
 const BRIDGE_ABI = releaseData.bridgeAbi;
 const EMSCRIPTEN_VERSION = releaseData.reference.emscriptenVersion;
-const PACKAGE_FILENAME = "godot_mini_game_vX.Y.Z.zip";
 const METHODS = apiCounts.methods;
 const SIGNALS = apiCounts.signals;
 
@@ -23,7 +23,7 @@ const shortVersion = (version: string) => version.replace(/\.stable$/, "");
 const CERTIFIED = [...releaseData.certified].reverse().map((row) => ({
   version: shortVersion(row.godotVersion),
   commit: row.godotCommit.slice(0, 9),
-  releaseUrl: "releaseTag" in row.template ? `https://github.com/milesmou/godot-minigame/releases/tag/${row.template.releaseTag}` : RELEASE,
+  releaseUrl: "releaseTag" in row.template ? `${SOURCE_REPO}/releases/tag/${row.template.releaseTag}` : TEMPLATE_RELEASE,
 }));
 const LATEST = CERTIFIED[0].version;
 const VERSION_LIST = releaseData.certified.map((row) => shortVersion(row.godotVersion)).join(" · ");
@@ -41,12 +41,12 @@ const copy = {
     menu: "打开导航",
     badgeTag: "新",
     badge: `已支持 Godot ${LATEST}`,
-    eyebrow: "Godot 4.x 小游戏导出插件 · 开源",
+    eyebrow: `Godot 4.x 小游戏导出插件 · v${VERSION} · 开源`,
     heroA: "把 Godot 游戏，",
     heroB: "发布到微信、|抖音与 TikTok",
     heroBody:
       "在 Godot 编辑器里**一键导出**小游戏工程。小游戏引擎单独下载，适配层与 SDK 随插件提供，**不用装 Node.js、Emscripten，也不用下载 Web 导出模板**。",
-    download: `下载 v${VERSION}`,
+    getPlugin: "获取插件源码",
     quickStart: "快速开始教程",
     watchVideo: "观看 71 秒介绍视频",
     videoKicker: "介绍视频",
@@ -105,8 +105,8 @@ const copy = {
     flowTitle: "四步完成第一次导出",
     flowBody: "不需要额外的编译环境。第一次接入，建议跟着快速开始教程走一遍。",
     steps: [
-      ["01", "下载插件", "从 Release 的 Assets 下载插件压缩包，不要下载 GitHub 自动生成的源码包。", PACKAGE_FILENAME],
-      ["02", "解压并启用", "解压到项目根目录，在“项目设置 → 插件”中启用 Godot Mini Game Export。", "res://addons/godot-minigame/"],
+      ["01", "获取插件源码", "从主仓库复制插件目录；GitHub Releases 只发布引擎模板，不发布插件压缩包。", "源码 → addons/godot-minigame/"],
+      ["02", "复制并启用", "把插件目录放入项目根目录，在“项目设置 → 插件”中启用 Godot Mini Game Export。", "res://addons/godot-minigame/"],
       ["03", "添加 Web 预设", "在“项目 → 导出”中添加一个 Web 预设，名称随意，不需要下载官方导出模板。", "项目 → 导出 → Web"],
       ["04", "导出并运行", "在小游戏导出面板选择平台，填写 AppID 和输出目录，导出后用开发者工具打开。", "MiniGameExport → 导出小游戏"],
     ],
@@ -142,7 +142,7 @@ const copy = {
     faqTitle: "常见问题",
     faqs: [
       ["支持哪些 Godot 版本？", `目前认证 ${VERSION_LIST}。已认证版本在导出面板点“下载模板”即可。不在列表里的版本，可以按使用文档编译一份完全匹配的模板。`],
-      ["需要自己安装 Emscripten 吗？", "日常使用不需要。Release 已带预编译引擎；只有构建自定义 Godot 版本模板时才需要完整编译环境。"],
+      ["需要自己安装 Emscripten 吗？", "日常使用不需要。认证模板 Release 提供预编译引擎；只有构建自定义 Godot 版本模板时才需要完整编译环境。"],
       ["为什么不能直接使用 Godot 官方 Web 模板？", "小游戏真机的 WXWebAssembly 对 SIMD、异常处理 Tag 与线程支持有限，官方模板可能在真机编译阶段失败。"],
       ["导出后还需要做什么？", "用对应平台工具完成应用标识、域名、隐私、审核与真机验证配置。"],
       ["支持分包吗？", "支持主包与引擎分包拆分：主包只放启动代码，引擎与游戏资源放在 engine 分包并在启动时自动加载，SDK 也提供 load_subpackage() 与 pre_download_subpackage()。目前每次导出只生成一个资源包，暂不支持把游戏资源拆成多个自定义分包。"],
@@ -167,12 +167,12 @@ const copy = {
     menu: "Open navigation",
     badgeTag: "New",
     badge: `Godot ${LATEST} supported`,
-    eyebrow: "Open-source mini-game exporter for Godot 4.x",
+    eyebrow: `Open-source mini-game exporter for Godot 4.x · v${VERSION}`,
     heroA: "Ship your Godot game",
     heroB: "to WeChat, Douyin & TikTok",
     heroBody:
       "Export a mini-game project **in one click** from the Godot editor. Download the matching mini-game engine separately. There is **no Node.js, Emscripten, or Web export template to install**.",
-    download: `Download v${VERSION}`,
+    getPlugin: "Get plugin source",
     quickStart: "Quick start guide",
     watchVideo: "Watch the 71-second intro",
     videoKicker: "Intro video",
@@ -231,8 +231,8 @@ const copy = {
     flowTitle: "Your first export in four steps",
     flowBody: "No build environment needed. For a first run, follow the quick start guide; every step has a screenshot.",
     steps: [
-      ["01", "Download", "Get the plugin archive from the Release assets, not GitHub's source archive.", PACKAGE_FILENAME],
-      ["02", "Extract & enable", "Extract it into the project root and enable Godot Mini Game Export under Project Settings → Plugins.", "res://addons/godot-minigame/"],
+      ["01", "Get the source", "Copy the plugin directory from the main repository. GitHub Releases contain engine templates, not the plugin.", "source → addons/godot-minigame/"],
+      ["02", "Copy & enable", "Place the addon in your project root and enable Godot Mini Game Export under Project Settings → Plugins.", "res://addons/godot-minigame/"],
       ["03", "Add a Web preset", "Add a Web preset in Project → Export with any name. No official export templates needed.", "Project → Export → Web"],
       ["04", "Export & run", "Choose a platform in the dock, enter the App ID and output folder, export, then open it in DevTools.", "MiniGameExport → Export"],
     ],
@@ -420,7 +420,7 @@ export default function Home() {
             </h1>
             <p className="hero-body"><Rich text={t.heroBody} /></p>
             <div className="hero-actions">
-              <a className="button button-primary" href={RELEASE} target="_blank" rel="noreferrer">{t.download}<span>↓</span></a>
+              <a className="button button-primary" href={SOURCE_REPO} target="_blank" rel="noreferrer">{t.getPlugin}<span>↗</span></a>
               <a className="button button-secondary" href={sitePath("/quick-start/")}>{t.quickStart}<span>→</span></a>
             </div>
             <a className="hero-video-link" href="#video"><i aria-hidden="true" />{t.watchVideo}</a>
@@ -597,7 +597,7 @@ export default function Home() {
           </div>
           <div className="workflow-actions reveal">
             <a className="button button-primary" href={sitePath("/quick-start/")}>{t.flowGuide}<span>→</span></a>
-            <a className="button button-secondary" href={RELEASE} target="_blank" rel="noreferrer">{t.download}<span>↓</span></a>
+            <a className="button button-secondary" href={SOURCE_REPO} target="_blank" rel="noreferrer">{t.getPlugin}<span>↗</span></a>
           </div>
         </div>
       </section>
@@ -731,7 +731,7 @@ export default function Home() {
           <h2><Phrases text={t.finalTitle} /></h2>
           <p>{t.finalBody}</p>
           <div className="hero-actions">
-            <a className="button button-light" href={RELEASE} target="_blank" rel="noreferrer">{t.download}<span>↓</span></a>
+            <a className="button button-light" href={SOURCE_REPO} target="_blank" rel="noreferrer">{t.getPlugin}<span>↗</span></a>
             <a className="button button-dark-outline" href={REPO} target="_blank" rel="noreferrer">GitHub<span>↗</span></a>
           </div>
         </div>
@@ -740,7 +740,7 @@ export default function Home() {
       <footer>
         <div className="container footer-main">
           <div><a className="brand" href="#top"><span className="brand-mark"><img src={asset("/godot.svg")} alt="" /></span><span>Godot <b>Mini Game</b></span></a><p>{t.footer}</p></div>
-          <nav aria-label="Footer navigation"><a href={sitePath("/quick-start/")}>{t.nav[4]}</a><a href={sitePath("/guide/")}>{t.nav[5]}</a><a href={sitePath("/changelog/")}>{t.nav[6]}</a><a href={sitePath("/api/")}>API</a><a href="#sponsor">{t.sponsorNav}</a><a href={REPO} target="_blank" rel="noreferrer">GitHub</a><a href={RELEASE} target="_blank" rel="noreferrer">Releases</a><a href={docsLink} target="_blank" rel="noreferrer">Docs</a><a href={`${REPO}/issues`} target="_blank" rel="noreferrer">Issues</a></nav>
+          <nav aria-label="Footer navigation"><a href={sitePath("/quick-start/")}>{t.nav[4]}</a><a href={sitePath("/guide/")}>{t.nav[5]}</a><a href={sitePath("/changelog/")}>{t.nav[6]}</a><a href={sitePath("/api/")}>API</a><a href="#sponsor">{t.sponsorNav}</a><a href={REPO} target="_blank" rel="noreferrer">GitHub</a><a href={TEMPLATE_RELEASE} target="_blank" rel="noreferrer">Templates</a><a href={docsLink} target="_blank" rel="noreferrer">Docs</a><a href={`${REPO}/issues`} target="_blank" rel="noreferrer">Issues</a></nav>
         </div>
         <div className="container footer-bottom"><span>© 2026 {t.copyright}</span><span>{t.notAffiliated}</span></div>
       </footer>

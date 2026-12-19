@@ -97,7 +97,12 @@ for (const readme of [english, chinese]) {
   assert.match(readme, /assets\/banner-dark-v2\.png/);
   assert.match(readme, /assets\/banner-light\.png/);
   assert.doesNotMatch(readme, /assets\/banner(?:-light)?\.svg/);
-  assert.match(readme, /releases\/latest/);
+  assert.match(readme, /releases\/tag\/templates/);
+  assert.doesNotMatch(
+    readme,
+    /godot_mini_game_v|Download v|下载 v/,
+    "README must install plugin source and leave GitHub Releases for engine templates",
+  );
   assert.match(readme, /smoke-test-export\.yml/);
   assert.match(readme, /<h1 align="center">Godot Mini Game<\/h1>/);
   assert.doesNotMatch(readme, /```mermaid/);

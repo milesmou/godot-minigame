@@ -33,15 +33,22 @@
 | `ttmg` DevTool | 0.4.1-beta.wasm1 | 通过 `ttmg dev` 编译与调试 TikTok Native 工程 |
 
 日常导出不需要 Node.js、Brotli CLI、Emscripten 或 Godot 标准 Web 模板。
-Release 已包含经过验证的 Brotli 引擎包。自行编译时需要构建工具，见第 5 节和第 12 节。
+引擎模板 Release 包含经过验证的 Brotli 引擎包。自行编译时需要构建工具，见第 5 节和第 12 节。
 
 ---
 
 ## 2. 安装与启用
 
-### 方式 A：下载 Release
+### 从源码安装
 
-从 [Releases 页](https://github.com/AnranS/godot_for_minigame/releases) 下载最新 `godot_mini_game_v*.zip`，解压后把 `addons/godot-minigame/` 放到项目根目录：
+GitHub Releases 只发布引擎模板，不发布插件本身。克隆仓库后把插件目录复制到项目中：
+
+```bash
+git clone https://github.com/milesmou/godot-minigame.git
+cp -r godot-minigame/addons/godot-minigame your_project/addons/
+```
+
+安装后的目录应如下：
 
 ```
 your_project/
@@ -51,7 +58,6 @@ your_project/
         ├── plugin.cfg
         ├── plugin.gd
         ├── editor/
-        │   ├── engine/           # 预编译引擎（必须保留）
         │   ├── templates/
         │   ├── exporter.gd
         │   ├── export_platform.gd
@@ -60,12 +66,8 @@ your_project/
             └── MiniGameSDK.gd
 ```
 
-### 方式 B：克隆仓库
-
-```bash
-git clone https://github.com/AnranS/godot_for_minigame.git
-cp -r godot_for_minigame/addons/godot-minigame your_project/addons/
-```
+引擎模板由编辑器自动下载并校验。维护者可以运行 `scripts/package_plugin.sh`
+生成仅供本地测试或其它分发渠道使用的安装 ZIP；该压缩包不会上传到 GitHub Release。
 
 ### 启用插件
 

@@ -1,160 +1,153 @@
-# Release process
+# Engine template release process
 
-Godot Mini Game releases are built from immutable Git tags. The tag workflow
-runs the complete JavaScript, GDScript, WeChat, Douyin, and TikTok export matrix before
-it is allowed to publish GitHub Release assets.
+GitHub Releases are the distribution channel for Godot Mini Game **engine
+templates only**. Do not attach plugin archives or checksum files for the
+plugin to a Release. The plugin is installed from the repository source; its
+version fields identify a compatible source revision but do not create a
+GitHub Release.
 
-## 1. Choose and apply the version
+## Release channels
 
-Use a new semantic version. Never move or reuse an existing tag, including a
-tag whose workflow failed.
+- **`templates`** is the canonical aggregate release used by the editor's
+  certified-template catalog. It contains every configured full template and
+  the `templates.json` manifest. It must be the latest GitHub Release so
+  `releases/latest` and download fallbacks resolve to validated engine assets.
+- **Revision releases** can be produced by **Build Mini-Game WASM Template**.
+  Each release contains one immutable template ZIP and its `.sha256`, with a
+  versioned tag that includes the Godot version, Emscripten version, ABI, and
+  template revision.
+- **Build Spine Godot Minigame** currently uploads workflow artifacts. Add a
+  stable release channel only after its revision and license contract is
+  explicitly versioned in the certified catalog.
 
-Update the version in all release-facing sources:
+The plugin source itself is obtained by cloning the repository or downloading
+the `main` source archive. `scripts/package_plugin.sh` may create a local
+installation ZIP for manual testing or another distribution channel, but that
+archive is never uploaded by this repository's release workflows.
 
-- `addons/godot-minigame/plugin.cfg`
-- `support-matrix.json`
-- `website/package.json`
-- the root package version entries in `website/package-lock.json`
-- the compatibility rows in `README.md` and `README_zh.md`
+## 1. Update the template contract
 
-Then regenerate derived website data:
+Template builds follow the static Minigame configuration from
+`godot-compile-config`:
 
-```bash
-cd website
-npm run generate:data
-cd ..
-```
+- `optimize=size_extra`
+- `lto=full`
+- `wasm_simd=no`
+- `threads=no`
+- `javascript_eval=yes`
+- `dlink_enabled=no`
 
-When a certified row uses a release template, pin the ZIP's SHA-256 in
-`template.sha256` (each template release publishes it as `<asset>.sha256`) and
-regenerate the catalog the dock downloads from:
+The build patches `platform/web/detect.py` to Emscripten longjmp mode and does
+not enable Closure. A certified static ZIP contains exactly:
 
-```bash
-node scripts/sync_certified_templates.mjs
-```
+- `godot.js`
+- `godot.wasm.br`
+- `template.json`
 
-`test/certified_templates.test.mjs` fails while the shipped catalog is stale,
-and CI checks every pinned hash when it installs a release template.
+`template.json` uses schema 1 and records the exact engine identity, build
+flags, third-party modules, artifact hashes, and a bundle SHA-256 over the
+concatenated `godot.js` and `godot.wasm.br` bytes. Official static builds must
+not ship `godot.side.wasm.br`.
 
-`support-matrix.json` is authoritative for the project-validated Godot version,
-source commit, editor commits, Emscripten version, template revision, ABI, and
-schema tuple. Do not publish a version while a certified row still pins a
-template from a different bundle format or its `certified_templates.json` entry
-is stale.
+After a template changes:
 
-Per-platform validation lives under `platformContracts`. A certified row's
-`platforms.* = automated` value means the exporter smoke job is generated; it
-does **not** mean the package has passed platform DevTools or a real device.
+1. Pin the new ZIP filename and SHA-256 in `support-matrix.json`.
+2. Run `node scripts/sync_certified_templates.mjs`.
+3. Run `test/certified_templates.test.mjs` and
+   `test/release_contract.test.mjs`.
+4. Confirm the new revision is recorded in `template.json`, the shipped
+   catalog, README compatibility data, and generated website data.
 
-## 2. Validate the exact release source
+Do not point a certified row at a bundle with a different format or a stale
+catalog entry. `support-matrix.json` is authoritative for the Godot version,
+source commit, editor commits, Emscripten version, revision, ABI, and schema
+tuple.
 
-Run the project contracts and website checks:
+## 2. Validate the template bundle
 
-```bash
-./scripts/test.sh
-
-NEXT_PUBLIC_BASE_PATH=/godot_for_minigame npm --prefix website test
-./scripts/package_plugin.sh
-```
-
-The test runner requires Node.js 22+ and the exact Godot editor listed in
-`support-matrix.json`. Set `NODE_BIN` or `GODOT_BIN` when they are not on PATH.
-It runs GDScript tests in a temporary project with the committed Web preset,
-without replacing a developer's `export_presets.cfg`. It prints the editor and
-bundled template versions first and warns when they differ, then runs every
-suite and lists all failures at the end instead of stopping at the first one.
-JavaScript-only checks can also run directly with `node --test test/*.test.mjs`
-on a fresh checkout.
-
-TikTok Native is a beta target with an additional release gate. Export a fresh
-TikTok package from the release candidate, then:
-
-1. complete `ttmg setup`/`ttmg login`, run `ttmg init` inside the fresh export
-   with its Client Key, then compile/debug it through `ttmg dev` using the
-   pinned version declared in `support-matrix.json` (currently
-   `0.4.1-beta.wasm1`), and require CI's
-   offline package precheck through `ttmg-pack.checkPkgs` to pass; Native
-   `ttmg build` is currently a placeholder and is not a release gate;
-2. run it on a TikTok client 43.4.0 or newer;
-3. verify boot, `TTWebAssembly`, both generated subpackages, input, audio,
-   networking, persistence, and login;
-4. record the DevTool and device evidence with the release notes.
-
-The TikTok HTML runtime is outside the v0.3 release scope. Do not substitute an
-HTML preview for the Native DevTool and real-device gate.
-
-Build engine templates with `javascript_eval=yes` to include the
-JavaScriptBridge object interface required by MiniGameSDK. TikTok's exporter
-stubs `_godot_js_eval` during export and preserves the object interface. The
-Godot 4.6.3 r1 and 4.7.2 r1 release templates used `javascript_eval=no` and
-lack that interface. Publish the repaired templates under new r2 tags, then
-update their pins and regenerate the catalog.
-
-Full-module release templates follow the static Minigame configuration from
-`godot-compile-config`: `optimize=size_extra`, `lto=full`, `wasm_simd=no`,
-`threads=no`, `javascript_eval=yes`, and `dlink_enabled=no`. The build patches
-`platform/web/detect.py` to Emscripten longjmp mode and does not enable Closure.
-The template ZIP contains three files:
-
-- `godot.js`;
-- `godot.wasm.br` (post-processed with the static `wasm-opt` feature flags);
-- `template.json` (schema 1, including engine, build, third-party modules, artifact and bundle hashes).
-
-The bundle SHA-256 covers the concatenated `godot.js` and `godot.wasm.br` bytes
-in that order. Local and CI template builds default to revision 7;
-`scripts/build_minigame_release.py` computes the same hash and records
-`bundleFormat: template_json_v1` in its build manifest. Four-file dlink bundles
-remain supported by the importer and verifier for external templates, but
-official GitHub full templates are static and must not ship
-`godot.side.wasm.br`.
-
-To rebuild every configured full template on GitHub, manually dispatch
-**Release Minigame Templates** with `force_rebuild` enabled. The workflow
-compiles all versions in `scripts/minigame_templates.json`, publishes only
-after every build succeeds, and replaces the assets in the `templates`
-release.
-
-When the engine template changes, also validate the original artifact produced
-locally or by **Build Mini-Game WASM Template**:
+Validate the original artifact produced locally or by **Build Mini-Game WASM
+Template**:
 
 ```bash
 ./scripts/verify_wasm_template.sh /absolute/path/to/template-bundle.zip
 ```
 
-The verifier accepts the static three-file ZIP or a legacy four-file dlink ZIP.
-For static bundles it requires no `dylink.0` section, checks the JavaScriptBridge
-imports in the single WASM module, and validates the compressed bundle hash.
+For static bundles the verifier requires the exact three-file set, rejects a
+`dylink.0` section and linkable side module, checks the JavaScriptBridge and
+Engine wrappers, and verifies the compressed bundle hash. The importer and
+verifier remain able to read legacy four-file dlink bundles for external
+templates, but official GitHub templates are static.
 
-Commit the complete release source, push `main`, and wait for **Smoke Test
-Export** and **Deploy Website to GitHub Pages** to succeed.
-
-## 3. Create the immutable tag
-
-With a clean working tree on the tested `main` commit, run:
+Run the repository tests before publishing:
 
 ```bash
-./scripts/release_plugin.sh X.Y.Z
+./scripts/test.sh
 ```
 
-The script verifies version agreement, rebuilds the reproducible install ZIP,
-refuses existing local or remote tags, and pushes `vX.Y.Z`. It does not upload
-assets itself.
+The runner requires Node.js 22+ and the exact Godot editor listed in
+`support-matrix.json`. Set `NODE_BIN` or `GODOT_BIN` when needed. For
+JavaScript-only validation:
 
-The tag-triggered **Release Plugin** workflow reruns the full export matrix,
-verifies the ZIP and checksum, refuses an existing Release, and publishes:
+```bash
+node --test test/*.test.mjs
+```
 
-- `godot_mini_game_vX.Y.Z.zip`
-- `godot_mini_game_vX.Y.Z.zip.sha256`
+Certified matrix rows marked `automated` are exercised by **Smoke Test Export**
+for WeChat, Douyin, and TikTok Native. TikTok remains Beta. Before treating a
+TikTok template revision as production-ready, complete `ttmg setup`/`ttmg
+login`, run `ttmg init` with the real Client Key, compile with the pinned
+`ttmg dev`, pass the package precheck, and verify the exported game on a
+TikTok 43.4.0+ device.
 
-## 4. Verify the published result
+## 3. Publish the aggregate templates release
 
-Confirm that the Release is neither a draft nor prerelease, both assets exist,
-and the uploaded ZIP digest matches the local reproducible package. Check that
-`releases/latest` resolves to the new plugin release: the README and the
-website use it as the plugin download link. Engine template releases are
-published with `--latest=false` so they never take it over. Finally,
-open the public homepage and API reference to verify that they point to the new
-release.
+Commit the complete template and catalog source, push `main`, and wait for
+**Smoke Test Export** to succeed.
 
-If a tag workflow fails before creating a Release, fix the cause on `main` and
-publish a new patch version. Do not delete or retarget the failed tag.
+Then run **Release Minigame Templates** with `force_rebuild` enabled. The
+workflow:
+
+1. resolves every configured template in `scripts/minigame_templates.json`;
+2. compiles and validates the full matrix on GitHub runners;
+3. publishes only after every build succeeds;
+4. preserves assets that did not need rebuilding;
+5. regenerates `templates.json`; and
+6. uploads engine-template assets to the `templates` Release and marks it as
+   latest.
+
+The release must contain only template ZIPs, their `.sha256` files, and
+`templates.json`. Never upload `godot_mini_game_v*.zip` to this or any other
+GitHub Release.
+
+Revision-specific publishing through **Build Mini-Game WASM Template** follows
+the same model: the Release contains only the validated template ZIP and
+checksum, uses a new immutable template tag, and never publishes plugin code.
+
+## 4. Verify the published templates
+
+Confirm that:
+
+- `templates` is neither a draft nor a prerelease;
+- no plugin ZIP is attached to any Release;
+- the Release contains the expected Godot versions and `templates.json`;
+- each bundled `template.json` reports schema 1, the intended revision, and
+  `build.dlink_enabled=false` for official static templates;
+- each ZIP digest matches its certified SHA-256; and
+- `releases/latest` resolves to an engine-template Release rather than plugin
+  source or a plugin archive.
+
+If a template workflow fails, fix the template source on `main` and publish a
+new revision. Never replace a validated asset under an existing revision tag.
+
+## Plugin source version
+
+`pluginVersion` remains release-facing metadata for source compatibility,
+tests, and website data. When the plugin source changes:
+
+- update `addons/godot-minigame/plugin.cfg` and `support-matrix.json`;
+- update the website package version and generated site data;
+- update the compatibility rows in `README.md` and `README_zh.md`; and
+- keep plugin source installation separate from the template Release channel.
+
+Do not create a plugin Release, upload a plugin archive, or make a plugin ZIP
+the target of `releases/latest`.

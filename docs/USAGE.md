@@ -33,16 +33,24 @@ This guide walks through every step from install to store submission, and docume
 | `ttmg` DevTool | 0.4.1-beta.wasm1 | Compile and debug TikTok Native packages with `ttmg dev` |
 
 Normal export needs no Node.js, Brotli CLI, Emscripten, or standard Godot Web
-template. A Release already contains a validated Brotli engine bundle. Custom
-builds use the build tools described in sections 5 and 12.
+template. Engine-template Releases contain validated Brotli engine bundles.
+Custom builds use the build tools described in sections 5 and 12.
 
 ---
 
 ## 2. Install & Enable
 
-### Option A: Download a release
+### Install from source
 
-Grab the latest `godot_mini_game_v*.zip` from [Releases](https://github.com/AnranS/godot_for_minigame/releases), unzip into your project:
+GitHub Releases publish engine templates, not the plugin. Clone the repository
+and copy the addon into your project:
+
+```bash
+git clone https://github.com/milesmou/godot-minigame.git
+cp -r godot-minigame/addons/godot-minigame your_project/addons/
+```
+
+The expected layout is:
 
 ```
 your_project/
@@ -52,8 +60,7 @@ your_project/
         ├── plugin.cfg
         ├── plugin.gd
         ├── editor/
-        │   ├── engine/           # pre-compiled engine (keep it)
-        │   ├── templates/
+            │   ├── templates/
         │   ├── exporter.gd
         │   ├── export_platform.gd
         │   └── export_dock.gd / .tscn
@@ -61,12 +68,9 @@ your_project/
             └── MiniGameSDK.gd
 ```
 
-### Option B: Clone the repo
-
-```bash
-git clone https://github.com/AnranS/godot_for_minigame.git
-cp -r godot_for_minigame/addons/godot-minigame your_project/addons/
-```
+Engine templates are downloaded and verified by the editor. Maintainers can
+create a local installation ZIP with `scripts/package_plugin.sh`; that archive
+is intentionally not attached to a GitHub Release.
 
 ### Enable
 

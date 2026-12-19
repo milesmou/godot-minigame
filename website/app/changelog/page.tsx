@@ -1,5 +1,5 @@
 import { sitePath } from "../site-path";
-import { Callout, DocsShell, REPO, Section, VERSION, styles } from "../docs-shell";
+import { Callout, DocsShell, SOURCE_REPO, Section, VERSION, styles } from "../docs-shell";
 
 const toc = [
   { id: "v0-3-6", label: "v0.3.6 · 静态 r7 模板" },
@@ -77,7 +77,7 @@ const runtimeRows = [
 function ReleaseMeta({ tag, date, latest = false }: { tag: string; date: string; latest?: boolean }) {
   return (
     <div className={styles.releaseHead}>
-      <a className={styles.releaseTag} href={`${REPO}/releases/tag/${tag}`} target="_blank" rel="noreferrer">
+      <a className={styles.releaseTag} href={`${SOURCE_REPO}/tree/${tag}`} target="_blank" rel="noreferrer">
         {tag} ↗
       </a>
       {latest ? <span className={styles.releaseLatest}>最新</span> : null}
@@ -332,9 +332,9 @@ export default function ChangelogPage() {
         </ul>
 
         <div className={styles.nextGrid}>
-          <a href={`${REPO}/releases/latest`} target="_blank" rel="noreferrer">
-            <strong>下载最新 v{VERSION} ↗</strong>
-            <span>从 GitHub Releases 获取完整可复现插件压缩包与 SHA-256 校验文件。</span>
+          <a href={`${SOURCE_REPO}/tree/v${VERSION}`} target="_blank" rel="noreferrer">
+            <strong>查看当前源码 v{VERSION} ↗</strong>
+            <span>插件源码保留在 Git 标签中；GitHub Releases 仅发布经过校验的引擎模板。</span>
           </a>
           <a href={sitePath("/quick-start/")}>
             <strong>快速开始 →</strong>

@@ -1,11 +1,10 @@
 import { apiMethods, apiSignals } from "../api/api-data.generated";
 import { releaseData } from "../site-data.generated";
 import { sitePath } from "../site-path";
-import { Callout, Code, DocsShell, GUIDE_ZH, RELEASE, Section, Shot, VERSION, certifiedTemplates, styles } from "../docs-shell";
+import { Callout, Code, DocsShell, GUIDE_ZH, SOURCE_REPO, Section, Shot, VERSION, certifiedTemplates, styles } from "../docs-shell";
 
 const { reference } = releaseData;
 const tiktok = releaseData.platformContracts.tiktok;
-const PACKAGE = `godot_mini_game_v${VERSION}.zip`;
 
 const toc = [
   { id: "prepare", label: "开始前准备" },
@@ -79,7 +78,7 @@ export default function QuickStartPage() {
     <DocsShell
       current="quick-start"
       title="快速开始：把 Godot 游戏跑进小游戏开发者工具"
-      lead="从下载插件到在开发者工具里看到游戏画面，按顺序走一遍大约 10 分钟。微信、抖音和 TikTok 只有最后的运行步骤不同。本页截图都来自插件的真实导出和微信开发者工具运行结果。"
+      lead="从源码安装插件到在开发者工具里看到游戏画面，按顺序走一遍大约 10 分钟。微信、抖音和 TikTok 只有最后的运行步骤不同。本页截图都来自插件的真实导出和微信开发者工具运行结果。"
       meta={[`插件 v${VERSION}`, `Godot ${certifiedTemplates.map((template) => template.version.replace(".stable", "")).join(" / ")}`, "微信 · 抖音 · TikTok"]}
       toc={toc}
     >
@@ -120,15 +119,18 @@ export default function QuickStartPage() {
           </table>
         </div>
         <Callout title="不需要额外的编译环境">
-          <p>日常导出不需要安装 Node.js、Emscripten 或 Brotli，也不需要下载 Godot 官方 Web 导出模板。插件已经带好小游戏兼容的引擎。只有 TikTok 调试要用 Node.js 安装 <code>ttmg</code>。</p>
+          <p>日常导出不需要安装 Node.js、Emscripten 或 Brotli，也不需要下载 Godot 官方 Web 导出模板。插件会从引擎模板 Release 自动下载并校验兼容引擎。只有 TikTok 调试要用 Node.js 安装 <code>ttmg</code>。</p>
         </Callout>
       </Section>
 
-      <Section id="install" step="01" title="安装插件">
+      <Section id="install" step="01" title="安装插件源码">
         <ol>
-          <li>打开 <a href={RELEASE} target="_blank" rel="noreferrer">GitHub Releases 的最新版本</a>，在 Assets 里下载 <code>{PACKAGE}</code>。不要下载 GitHub 自动生成的 Source code 压缩包。</li>
-          <li>把压缩包解压到 Godot 项目根目录，确认目录结构如下：</li>
+          <li>打开插件<a href={SOURCE_REPO} target="_blank" rel="noreferrer">主仓库源码</a>，克隆仓库或下载 <code>main</code> 分支源码。GitHub Releases 只发布引擎模板，不提供插件压缩包。</li>
+          <li>把 <code>addons/godot-minigame/</code> 复制到 Godot 项目根目录，确认目录结构如下：</li>
         </ol>
+        <Code label="从源码安装">{`git clone https://github.com/milesmou/godot-minigame.git
+mkdir -p your_project/addons
+cp -R godot-minigame/addons/godot-minigame your_project/addons/`}</Code>
         <Code label="项目目录">{`your_project/
 ├── project.godot
 └── addons/

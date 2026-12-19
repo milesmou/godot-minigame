@@ -137,6 +137,7 @@ jobs:
 
           if gh release view templates --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload templates release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit templates --repo "$GITHUB_REPOSITORY" --latest=true
             # Remove stale assets no longer referenced in release-assets/
             while IFS= read -r existing_asset; do
               [ -n "$existing_asset" ] || continue
@@ -150,5 +151,5 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --title "Minigame Prebuilt Templates" \
               --notes "Prebuilt full-module Godot Minigame engine templates and templates.json manifest." \
-              --latest=false
+              --latest=true
           fi

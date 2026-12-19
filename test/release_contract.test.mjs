@@ -297,12 +297,12 @@ for (const source of [buildWorkflow, templateBuildScript]) {
   );
 }
 assert.ok(
-  buildWorkflow.includes("--latest=false"),
-  "template releases must not take over releases/latest from the plugin",
+  buildWorkflow.includes("--latest=true"),
+  "validated engine-template releases must be eligible for releases/latest",
 );
 assert.ok(
-  read(".github/workflows/release-plugin.yml").includes("make_latest: true"),
-  "plugin releases must own releases/latest",
+  !fs.existsSync(path.join(projectRoot, ".github", "workflows", "release-plugin.yml")),
+  "GitHub Releases must publish engine templates, never the plugin itself",
 );
 assert.ok(
   buildWorkflow.includes("scripts/official_editor_commit.sh"),
@@ -390,12 +390,10 @@ assert.ok(
   "pull requests may validate but must not deploy Pages",
 );
 
-const releaseScript = read("scripts/release_plugin.sh");
-assert.ok(!releaseScript.includes("--clobber"), "published release assets must be immutable");
-assert.ok(!releaseScript.includes("gh release upload"), "the tag workflow must be the only release publisher");
-assert.ok(releaseScript.includes('git rev-parse --verify "refs/tags/$TAG"'));
-assert.ok(releaseScript.includes("git ls-remote --tags origin"));
-assert.ok(releaseScript.includes(".pluginVersion"), "release script must validate support-matrix.json before tagging");
+assert.ok(
+  !fs.existsSync(path.join(projectRoot, "scripts", "release_plugin.sh")),
+  "the repository must not retain a plugin release publisher",
+);
 
 assert.ok(
   templateBuildScript.includes('TEMPLATE_REVISION="${TEMPLATE_REVISION:-7}"'),
@@ -403,11 +401,16 @@ assert.ok(
 );
 assert.ok(templateBuildScript.includes("Bundle revision (default: 7)"));
 
-const releaseWorkflow = read(".github/workflows/release-plugin.yml");
-assert.ok(releaseWorkflow.includes("GODOT_COPYRIGHT.txt"));
-assert.ok(releaseWorkflow.includes("sha256sum -c"), "release CI must verify its published checksum");
-assert.ok(releaseWorkflow.includes("gh api"));
-assert.ok(releaseWorkflow.includes("HTTP 404"), "release existence checks must fail closed on network/auth errors");
+const aggregateTemplateReleaseWorkflow = read(".github/workflows/release-templates.yml");
+assert.ok(
+  aggregateTemplateReleaseWorkflow.includes("gh release edit templates")
+  && aggregateTemplateReleaseWorkflow.includes("--latest=true"),
+  "the aggregate engine-template release must remain releases/latest",
+);
+assert.ok(
+  aggregateTemplateReleaseWorkflow.includes("manifest") && aggregateTemplateReleaseWorkflow.includes("templates.json"),
+  "the aggregate release must publish its engine-template manifest",
+);
 
 const packageScript = read("scripts/package_plugin.sh");
 assert.ok(packageScript.includes("THIRD_PARTY_NOTICES.md"));

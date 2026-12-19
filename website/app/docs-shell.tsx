@@ -4,7 +4,8 @@ import { sitePath } from "./site-path";
 import styles from "./docs.module.css";
 
 export const REPO = "https://github.com/AnranS/godot_for_minigame";
-export const RELEASE = `${REPO}/releases/latest`;
+export const SOURCE_REPO = "https://github.com/milesmou/godot-minigame";
+export const TEMPLATE_RELEASE = `${SOURCE_REPO}/releases/tag/templates`;
 export const VERSION = releaseData.pluginVersion;
 export const GUIDE_ZH = `${REPO}/blob/main/docs/USAGE_zh.md`;
 export { styles };
@@ -14,7 +15,7 @@ export { styles };
 export const certifiedTemplates = releaseData.certified.map((row) => ({
   version: row.godotVersion,
   commit: row.godotCommit,
-  releaseUrl: "releaseTag" in row.template ? `https://github.com/milesmou/godot-minigame/releases/tag/${row.template.releaseTag}` : RELEASE,
+  releaseUrl: "releaseTag" in row.template ? `${SOURCE_REPO}/releases/tag/${row.template.releaseTag}` : TEMPLATE_RELEASE,
 }));
 
 type DocsPage = "quick-start" | "guide" | "changelog";

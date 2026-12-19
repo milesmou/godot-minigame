@@ -46,7 +46,8 @@ test("exports a complete static homepage", async () => {
   assert.match(html, /TikTok Mini Game/);
   assert.doesNotMatch(html, /architecture-stage-head|transaction publish|atomic publish|>CLI</);
   assert.match(html, new RegExp(`v${versionPattern}`));
-  assert.match(html, /godot_mini_game_vX\.Y\.Z\.zip/);
+  assert.match(html, /addons\/godot-minigame/);
+  assert.doesNotMatch(html, /godot_mini_game_v[\dX]/);
   assert.doesNotMatch(html, /v0\.1\.1|v0\.2\.1|4\.3–4\.6/);
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape/);
 });
@@ -82,7 +83,9 @@ test("exports the quick start with real screenshots", async () => {
   const html = await readFile(new URL("../dist/client/quick-start/index.html", import.meta.url), "utf8");
 
   assert.match(html, /快速开始/);
-  assert.match(html, new RegExp(`godot_mini_game_v${versionPattern}\\.zip`));
+  assert.match(html, /从源码安装插件/);
+  assert.match(html, /addons\/godot-minigame/);
+  assert.doesNotMatch(html, /godot_mini_game_v[\dX]/);
   for (const id of ["prepare", "install", "enable", "preset", "dock", "export", "run", "sdk", "troubleshoot"]) {
     assert.match(html, new RegExp(`id="${id}"`), `quick start section ${id}`);
   }
