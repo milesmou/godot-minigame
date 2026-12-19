@@ -203,17 +203,6 @@ wabt 等工具。模板构建入口是 `scripts/build_minigame_release.py`。
 - 模板必须与 Godot 编辑器版本和提交精确匹配，不能跨版本复用。
 - 自动导出测试不等于平台开发者工具编译或真机验收；微信、抖音和 TikTok 发布前都应在目标平台完成验证。
 
-## 文档
-
-| 文档 | 内容 |
-|---|---|
-| [中文使用指南](docs/USAGE_zh.md) | 安装、导出选项、SDK、平台流程与常见问题 |
-| [架构与版本管理](docs/ARCHITECTURE.md) | 导出事务、模板身份、运行时与 Bridge 边界 |
-| [发布流程](docs/RELEASING.md) | 模板编译、认证、资产不可变规则与 Release 发布 |
-| [Spine 模板](docs/spine.md) | Spine 4.2 与 4.3 静态模板的构建和使用 |
-| [`support-matrix.json`](support-matrix.json) | 平台、Godot 版本、模板与 CI 的机器可读契约 |
-| [GitHub Issues](https://github.com/milesmou/godot-minigame/issues) | 问题报告与功能建议 |
-
 ## 许可证
 
 插件代码使用 [MIT 许可证](LICENSE)。独立分发的 Godot 引擎保留上游版权声明，详见

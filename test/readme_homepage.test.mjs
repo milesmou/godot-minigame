@@ -41,6 +41,15 @@ const exporterSource = read("addons/godot-minigame/editor/exporter.gd");
 const sdkSource = read("addons/godot-minigame/runtime/MiniGameSDK.gd");
 
 assert.ok(!existsSync(new URL("README_zh.md", root)), "the legacy README_zh.md must stay removed");
+for (const legacyDoc of [
+  "docs/ARCHITECTURE.md",
+  "docs/RELEASING.md",
+  "docs/spine.md",
+  "docs/USAGE.md",
+  "docs/USAGE_zh.md",
+]) {
+  assert.ok(!existsSync(new URL(legacyDoc, root)), `${legacyDoc} must stay removed`);
+}
 assert.ok(readme.split("\n").length <= 240, "Chinese homepage should stay concise");
 assert.match(readme, /^# Godot Mini Game$/m);
 assert.match(readme, /当前源码版本为 `0\.3\.6`/);
@@ -56,6 +65,7 @@ assert.doesNotMatch(
   "README must describe the current native export platforms, not the retired dock screenshots",
 );
 assert.doesNotMatch(readme, /website\/public\/screenshots/);
+assert.doesNotMatch(readme, /^## 文档$/m);
 
 assert.match(readme, /GitHub Releases 只发布引擎模板/);
 assert.match(readme, /不再保留插件版本 Release 或标签/);
@@ -135,10 +145,6 @@ for (const identifier of ["login_completed", "login", "storage_set", "storage_ge
 }
 
 for (const reference of [
-  "docs/USAGE_zh.md",
-  "docs/ARCHITECTURE.md",
-  "docs/RELEASING.md",
-  "docs/spine.md",
   "support-matrix.json",
   "scripts/test.sh",
   "build_minigame_release.py",
