@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/AnranS/godot_for_minigame/releases/latest">Download v0.3.5</a></strong> ·
+  <strong><a href="https://github.com/AnranS/godot_for_minigame/releases/latest">Download v0.3.6</a></strong> ·
   <a href="https://anrans.github.io/godot_for_minigame/quick-start/">Quick start</a> ·
   <a href="https://anrans.github.io/godot_for_minigame/guide/">Integration guide</a> ·
   <a href="https://anrans.github.io/godot_for_minigame/api/">API reference</a> ·
@@ -83,7 +83,7 @@ the export stops at preflight instead of failing at runtime.
 | `4.6.3.stable` (official editor) | `35e80b3a8822` | One-click download in the dock ([release](https://github.com/milesmou/godot-minigame/releases/tag/templates)) |
 | `4.6.1.stable` | `14d19694e0c8` | [Separate download](https://github.com/milesmou/godot-minigame/releases/tag/templates) |
 
-CI exports every certified version to all three platforms. Plugin `v0.3.5` ·
+CI exports every certified version to all three platforms. Plugin `v0.3.6` ·
 Emscripten `4.0.11` · build `full` · `release` · revision `7` · static `dlink_enabled=no` · Bridge ABI `1` ·
 template schema `1` · output schema `1`. [`support-matrix.json`](support-matrix.json) is the source
 of truth for these values in releases, CI, and the website.

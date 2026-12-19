@@ -96,7 +96,8 @@ jobs:
         run: |
           set -euo pipefail
           url="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
-          curl -fsSL -o /tmp/godot.zip "$url"
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+            --connect-timeout 30 --max-time 180 -o /tmp/godot.zip "$url"
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x "/tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64"
           sudo mv "/tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
@@ -121,7 +122,8 @@ jobs:
           set -euo pipefail
           catalog=addons/godot-minigame/editor/certified_templates.json
           url=$(jq -r '.repository as $repo | .templates[0] | "https://github.com/\($repo)/releases/download/\(.releaseTag)/\(.asset)"' "$catalog")
-          curl -fsSL -o /tmp/unit-template.zip "$url"
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+            --connect-timeout 30 --max-time 180 -o /tmp/unit-template.zip "$url"
           echo "$(jq -r '.templates[0].sha256' "$catalog")  /tmp/unit-template.zip" | sha256sum -c -
           dest=$(jq -r '.templates[0] | "godot-minigame/upstream_templates/\(.godotVersion)/\(.godotCommit)"' "$catalog")
           mkdir -p "$dest"
@@ -167,7 +169,8 @@ jobs:
         run: |
           set -euo pipefail
           url="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
-          curl -fsSL -o /tmp/godot.zip "$url"
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+            --connect-timeout 30 --max-time 180 -o /tmp/godot.zip "$url"
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x "/tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64"
           sudo mv "/tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
@@ -189,7 +192,8 @@ jobs:
         run: |
           set -euo pipefail
           template_repository="$(jq -er '.repository | select(test("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"))' addons/godot-minigame/editor/certified_templates.json)"
-          curl -fsSL \
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+            --connect-timeout 30 --max-time 180 \
             -o /tmp/godot-minigame-template.zip \
             "https://github.com/${template_repository}/releases/download/${TEMPLATE_RELEASE_TAG}/${TEMPLATE_ASSET}"
           # The plugin's one-click download trusts this pin, so CI checks it too.

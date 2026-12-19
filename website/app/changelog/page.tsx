@@ -2,7 +2,7 @@ import { sitePath } from "../site-path";
 import { Callout, DocsShell, REPO, Section, VERSION, styles } from "../docs-shell";
 
 const toc = [
-  { id: "v0-3-5", label: "v0.3.5 · 静态 r7 模板" },
+  { id: "v0-3-6", label: "v0.3.6 · 静态 r7 模板" },
   { id: "v0-3-4", label: "v0.3.4 · 性能优化" },
   { id: "bench-wechat", label: "微信开发者工具实测" },
   { id: "bench-douyin", label: "抖音开发者工具实测" },
@@ -95,11 +95,11 @@ export default function ChangelogPage() {
       meta={[`当前最新 v${VERSION}`, "微信 & 抖音双开发者工具实测", "Godot 4.6.3 导出压测"]}
       toc={toc}
     >
-      <Section id="v0-3-5" step="NEW" title="v0.3.5 · 静态 r7 模板、Spine 与持久化升级">
-        <ReleaseMeta tag="v0.3.5" date="2026-12-19" latest />
+      <Section id="v0-3-6" step="NEW" title="v0.3.6 · 静态 r7 模板、Spine 与持久化升级">
+        <ReleaseMeta tag="v0.3.6" date="2026-12-19" latest />
         <ul>
           <li>
-            Godot <code>4.6.1</code>、<code>4.6.3</code>、<code>4.7.2</code> 的认证 full
+            为 GitHub Actions 的 Godot 与模板下载加入超时、限时与重试，避免瞬时网络故障中断发布。Godot <code>4.6.1</code>、<code>4.6.3</code>、<code>4.7.2</code> 的认证 full
             模板升级到 <code>r7</code>：改用 <code>template.json</code> 三文件静态模板，显式关闭{" "}
             <code>dlink</code>，并在下载后校验模板包与引擎文件的 SHA-256。
           </li>

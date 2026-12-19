@@ -108,13 +108,13 @@ test("exports the integration guide with the compatibility overview", async () =
   assert.match(html, /43\.4\.0/);
 });
 
-test("exports the changelog page with v0.3.5 release notes and v0.3.4 benchmark tables", async () => {
+test("exports the changelog page with v0.3.6 release notes and v0.3.4 benchmark tables", async () => {
   const html = await readFile(new URL("../dist/client/changelog/index.html", import.meta.url), "utf8");
 
   assert.match(html, /更新日志与性能 Benchmark/);
   assert.match(html, new RegExp(`v${versionPattern}`));
   for (const id of [
-    "v0-3-5",
+    "v0-3-6",
     "v0-3-4",
     "bench-wechat",
     "bench-douyin",

@@ -325,6 +325,11 @@ assert.ok(smokeWorkflow.includes("js/libs/godot.js"));
 assert.ok(!smokeWorkflow.includes("engine/godot.js"));
 assert.ok(smokeWorkflow.includes("test/*.test.mjs"), "CI must execute every JavaScript test file");
 assert.ok(smokeWorkflow.includes("test/*_test.gd"), "CI must execute every GDScript test file");
+assert.ok(
+  smokeWorkflow.includes("--retry 5 --retry-delay 5 --retry-all-errors")
+  && !smokeWorkflow.includes("curl -fsSL -o"),
+  "CI downloads must retry transient network failures with bounded timeouts",
+);
 assert.ok(smokeWorkflow.includes("validate_flags=(--disable-simd)"));
 assert.ok(
   !smokeWorkflow.includes("--enable-exception-handling"),
