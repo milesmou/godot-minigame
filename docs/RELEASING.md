@@ -153,7 +153,7 @@ tests, and website data. When the plugin source changes:
 
 - update `addons/godot-minigame/plugin.cfg` and `support-matrix.json`;
 - update the website package version and generated site data;
-- update the compatibility rows in `README.md` and `README_zh.md`; and
+- update the compatibility rows in `README.md`; and
 - keep plugin source installation separate from the template Release channel.
 
 Do not create a plugin Release, upload a plugin archive, or make a plugin ZIP

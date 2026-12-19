@@ -1,141 +1,123 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark-v2.png" />
-    <img src="assets/banner-light.png" width="720" alt="A Godot project exported through Godot Mini Game to WeChat, Douyin, and TikTok Mini Games" />
+    <img src="assets/banner-light.png" width="720" alt="Godot Mini Game：将 Godot 工程导出为微信、抖音与 TikTok 小游戏" />
   </picture>
 </p>
 
-<h1 align="center">Godot Mini Game</h1>
+# Godot Mini Game
+
+> 将同一个 Godot 4 工程导出为微信、抖音和 TikTok Native 小游戏。
 
 <p align="center">
-  <strong>Ship one Godot project to WeChat, Douyin, and TikTok Mini Games without assembling a Web toolchain.</strong>
+  <a href="https://github.com/milesmou/godot-minigame/releases/tag/templates"><img alt="引擎模板 revision 7 静态构建" src="https://img.shields.io/badge/模板-revision%207%20静态-2f81f7?style=flat-square" /></a>
+  <a href="https://github.com/milesmou/godot-minigame/actions/workflows/smoke-test-export.yml"><img alt="导出测试状态" src="https://img.shields.io/github/actions/workflow/status/milesmou/godot-minigame/smoke-test-export.yml?branch=main&label=导出测试&style=flat-square" /></a>
+  <img alt="已认证 Godot 4.6.1、4.6.3 与 4.7.2" src="https://img.shields.io/badge/Godot-4.6.1%20%7C%204.6.3%20%7C%204.7.2-478CBF?logo=godot-engine&logoColor=white&style=flat-square" />
+  <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/github/license/milesmou/godot-minigame?style=flat-square" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/milesmou/godot-minigame/releases/tag/templates"><img alt="Engine templates r7" src="https://img.shields.io/badge/engine%20templates-r7%20static-2f81f7?style=flat-square" /></a>
-  <a href="https://github.com/milesmou/godot-minigame/actions/workflows/smoke-test-export.yml"><img alt="Export tests" src="https://img.shields.io/github/actions/workflow/status/milesmou/godot-minigame/smoke-test-export.yml?branch=main&label=export%20tests&style=flat-square" /></a>
-  <img alt="Godot 4.6.1, 4.6.3, and 4.7.2" src="https://img.shields.io/badge/Godot-4.6.1%20%7C%204.6.3%20%7C%204.7.2-478CBF?logo=godot-engine&logoColor=white&style=flat-square" />
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/milesmou/godot-minigame?style=flat-square" /></a>
-</p>
-
-<p align="center">
-  <strong><a href="https://github.com/milesmou/godot-minigame">Install from source</a></strong> ·
-  <a href="#quick-start">Quick start</a> · <a href="https://github.com/milesmou/godot-minigame/releases/tag/templates">Engine templates</a> · <a href="docs/USAGE.md">Usage guide</a> · <a href="https://anrans.github.io/godot_for_minigame/api/">API reference</a> · <a href="https://github.com/AnranS/godot_for_minigame/releases/tag/promo-video-1">Intro video</a> · <a href="#support">Sponsor</a> · <a href="README_zh.md">简体中文</a>
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#支持的平台">支持的平台</a> ·
+  <a href="#引擎模板与发布">引擎模板</a> ·
+  <a href="#minigamesdk">MiniGameSDK</a> ·
+  <a href="#文档">文档</a> ·
+  <a href="#开发与验证">开发</a>
 </p>
 
 > [!IMPORTANT]
-> **GitHub Releases are for engine templates only.** The `v0.3.6` plugin source
-> is distributed from this repository and is not attached to any Release. The
-> plugin contains the exporter, runtime adapters, and a certified-template
-> manifest, but no engine binaries. The editor downloads the revision 7 static
-> templates for Godot `4.6.1`, `4.6.3`, and `4.7.2` and verifies their hashes.
-> `dlink` is disabled: every certified full template contains only
-> `template.json`, `godot.js`, and `godot.wasm.br`.
+> GitHub Releases 只发布引擎模板，不发布插件源码包，也不再保留插件版本标签。插件源码从
+> `main` 分支获取；当前源码版本为 `0.3.6`，仅作为兼容性与构建元数据。
+>
+> 插件只包含导出器、运行时适配层和认证模板清单
+> [`certified_templates.json`](addons/godot-minigame/editor/certified_templates.json)，
+> 不包含引擎模板二进制。引擎模板由导出面板按清单下载并校验 SHA-256。
 
-## Why Godot Mini Game
+## 项目内容
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Export where you build</h3>
-      <p>Choose a host in the <strong>Mini Game Export</strong> dock and export from Godot. You do not need to install Node.js, Emscripten, Brotli, or the standard Godot Web export templates.</p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>An engine matched to your editor</h3>
-      <p>Every certified template is locked to one Godot version, source commit, profile, and toolchain. A mismatch stops at preflight instead of becoming a runtime failure.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>One runtime, three hosts</h3>
-      <p><code>MiniGameSDK</code> provides 230 methods and 86 signals across <code>wx</code>, <code>tt</code>, and <code>TTMinis.game</code>, with capability checks and safe editor-side calls.</p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Safe day-to-day re-exports</h3>
-      <p>The exporter builds into staging, validates the selected target, and backs up the previous output before publishing. Failed or cancelled runs attempt to restore that backup.</p>
-    </td>
-  </tr>
-</table>
+- **编辑器内导出**：在 **Mini Game Export** 面板选择平台即可完成预检、PCK 构建、模板装配和发布，日常导出不需要安装 Node.js、Emscripten 或 Brotli。
+- **精确定位引擎版本**：每份认证模板绑定 Godot 版本、源码提交、构建配置和工具链；不匹配时会直接终止，不会留到运行时才报错。
+- **三个平台共用运行时**：`MiniGameSDK` 通过 `wx`、`tt` 与 `TTMinis.game` 暴露统一接口，并按宿主能力执行安全检查。
+- **可控的重复导出**：新产物先在暂存目录生成并验证，再替换正式输出；进程内失败会尝试恢复旧目录。
 
-## See it in action
+## 支持的平台
 
-<p align="center">
-  <img src="website/public/screenshots/godot-editor-dock.webp" width="560" alt="The Mini Game Export dock in the Godot editor with WeChat selected" />
-  <img src="website/public/screenshots/wechat-simulator.webp" width="176" alt="The exported Godot demo running in the WeChat DevTools simulator" />
-</p>
-<p align="center"><sub>Build and export from Godot, then open the result in the platform DevTools.</sub></p>
+| 平台 | 运行时 API | `game.json` 分包字段 | 状态 |
+|---|---|---|---|
+| 微信小游戏 | `wx` | `subpackages` | 支持 |
+| 抖音小游戏 | `tt` | `subPackages` | 支持 |
+| TikTok Mini Game Native | `TTMinis.game` | `subpackages` | Beta，要求客户端 `43.4.0+` |
 
-<p align="center">
-  <a href="https://github.com/AnranS/godot_for_minigame/releases/tag/promo-video-1"><img src="assets/promo-cover-en.jpg" width="560" alt="Watch the 71-second Godot Mini Game introduction video" /></a>
-</p>
+TikTok Native 使用固定版本 `ttmg` `0.4.1-beta.wasm1`。首次使用先执行 `ttmg setup` 和
+`ttmg login`，再在导出目录中用同一个 Client Key 执行 `ttmg init`，最后运行
+`ttmg dev`。跳过 `ttmg init` 会报 `Missing clientKey`。
 
-## Quick start
+> [!WARNING]
+> CI 中的自动化只覆盖目标解析、导出和产物契约，不等同于平台开发者工具编译或真机认证。
+> TikTok Native 仍为 Beta，每次发布都必须用 `ttmg` 编译并完成真机验证。
 
-1. **Install the plugin source.** Clone this repository or download the `main` source archive, then copy `addons/godot-minigame/` into your project. Keep the directory name unchanged so Godot discovers it.
-2. **Enable it.** Open **Project > Project Settings > Plugins** and enable **godot-minigame**. A missing certified template is downloaded and verified automatically. To retry, keep **Template → Source** on `default` and use the download action beside it.
-3. **Add a Web preset.** Open **Project > Export**, add a **Web** preset, and give it any name. Standard Godot Web export templates are not required.
-4. **Export.** In **Mini Game Export**, choose a platform, enter its App ID (TikTok uses a Client Key), select the Web preset and a dedicated output folder such as `res://build/wechat`, then click **Export**.
-5. **Run the result.** Open the output folder in WeChat or Douyin DevTools. For TikTok, run `ttmg setup` and `ttmg login` once, then `ttmg init` in the export folder with the same Client Key and start with `ttmg dev`. Skipping `ttmg init` fails with `Missing clientKey`.
+## 快速开始
 
-**[Open the step-by-step guide with screenshots →](https://anrans.github.io/godot_for_minigame/quick-start/)**
+### 1. 安装插件源码
 
-Set the persistent cache budget under **Cache → Max MB** in the mini-game export
-preset. The default is 64 MiB; eviction applies only to cache directories, never
-ordinary saves.
-
-<details>
-<summary>Install from source for development</summary>
+克隆仓库，并把插件目录复制到自己的 Godot 项目。目录名需保持为
+`addons/godot-minigame/`。
 
 ```bash
 git clone https://github.com/milesmou/godot-minigame.git
 mkdir -p your_project/addons
-cp -R godot-minigame/addons/godot-minigame your_project/addons/godot-minigame
+cp -R godot-minigame/addons/godot-minigame your_project/addons/
 ```
 
-</details>
+也可以直接下载 `main` 分支源码包后复制 `addons/godot-minigame/`。仓库不提供插件 Release
+或官方插件 ZIP；`scripts/package_plugin.sh` 仅用于生成本地测试归档。
 
-## Supported Godot versions
+### 2. 启用并准备 Web 预设
 
-Each engine template matches exactly one Godot editor. If the editor version,
-source commit, or toolchain differs, export stops at preflight.
+1. 打开 **项目 > 项目设置 > 插件**，启用 **godot-minigame**。
+2. 确认 `MiniGameSDK` 已注册为 Autoload，编辑器中出现 **Mini Game Export** 面板。
+3. 打开 **项目 > 导出**，添加一个 **Web** 预设，名称任意；不需要单独安装 Godot 标准 Web 导出模板。
+4. 缺失认证模板时，插件会自动下载并校验。需要重试时，将 **Template → 来源** 保持为
+   `default`，然后使用下载按钮。
 
-| Godot editor | Source commit | Revision 7 static template |
+### 3. 导出并运行
+
+在 **Mini Game Export** 中选择平台，填写 App ID（TikTok 填写 Client Key），选择 Web
+预设和独立输出目录，例如 `res://build/wechat`，然后点击 **导出**。
+
+- 微信与抖音产物可直接用对应开发者工具打开。
+- TikTok 产物按前文顺序执行 `ttmg init` 与 `ttmg dev`。
+
+小游戏持久化缓存容量由导出预设的 **Cache → Max MB** 控制，默认 `64 MiB`。缓存淘汰只作用于
+缓存目录，不会删除普通存档。
+
+## 引擎模板与发布
+
+GitHub 上的唯一 Release 是
+[`templates`](https://github.com/milesmou/godot-minigame/releases/tag/templates)，其中只保存各
+Godot 版本的引擎模板与 `templates.json`。当前没有插件 Release，也没有插件版本标签。
+
+插件自动提供给已认证编辑器的模板如下：
+
+| Godot 编辑器 | 源码提交 | 模板 |
 |---|---|---|
-| **`4.7.2.stable`** (latest) | `ed1daf0bf001` | One-click download in the dock ([release](https://github.com/milesmou/godot-minigame/releases/tag/templates)) |
-| `4.6.3.stable` (official editor) | `35e80b3a8822` | One-click download in the dock ([release](https://github.com/milesmou/godot-minigame/releases/tag/templates)) |
-| `4.6.1.stable` | `14d19694e0c8` | [Separate download](https://github.com/milesmou/godot-minigame/releases/tag/templates) |
+| `4.7.2.stable` | `ed1daf0bf001` | revision 7 静态模板，自动下载 |
+| `4.6.3.stable` | `35e80b3a8822` | revision 7 静态模板，自动下载 |
+| `4.6.1.stable` | `14d19694e0c8` | revision 7 静态模板，自动下载 |
 
-CI exports every certified version to all three platforms. Plugin `v0.3.6` ·
-Emscripten `4.0.11` · build `full` · `release` · revision `7` · static
-`dlink_enabled=no` · Bridge ABI `1` · template schema `1` · output schema `1`.
-[`support-matrix.json`](support-matrix.json) is the source of truth for releases,
-CI, and the website.
+认证模板统一使用 Emscripten `4.0.11`、构建配置 `full`、目标 `release`、`dlink` 关闭，
+Bridge ABI 为 `1`，template schema 与 output schema 均为 `1`。关闭 `dlink` 后，认证 full
+模板的引擎文件为 `template.json`、`godot.js` 与 `godot.wasm.br`，不包含动态链接 side 模块。
 
-> [!TIP]
-> **Other Godot versions.** Build a template for that exact version with the
-> [custom template guide](docs/USAGE.md#12-building-a-custom-engine-template).
->
-> **Spine 4.2 or 4.3.** Keep the official `spine-godot` GDExtension for editor
-> and native use, then select the matching static Spine template for mini-game
-> export. See [Spine templates](docs/spine.md).
+[`support-matrix.json`](support-matrix.json) 是插件版本、平台能力、模板身份和 CI 组合的唯一
+事实源。其它 Godot 版本需要按[自定义模板指南](docs/USAGE_zh.md#12-编译自定义引擎模板)
+构建对应模板；Spine 4.2 或 4.3 使用[专用静态模板](docs/spine.md)。
 
-## Platforms
+## MiniGameSDK
 
-| Platform | Runtime API | `game.json` subpackage field | Status |
-|---|---|---|---|
-| WeChat Mini Game | `wx` | `subpackages` | ✅ Supported |
-| Douyin Mini Game | `tt` | `subPackages` | ✅ Supported |
-| TikTok Mini Game Native | `TTMinis.game` | `subpackages` | 🧪 Beta — TikTok 43.4.0+ |
-
-> [!WARNING]
-> Automated exports do not replace testing in each platform's DevTools and on
-> real devices. TikTok Native remains Beta and requires a `ttmg` compile and
-> device validation for every release.
-
-## SDK in 60 seconds
-
-`MiniGameSDK` is registered as an Autoload. Async calls return through signals,
-and every call remains safe while developing outside a mini-game host.
+`MiniGameSDK` 由插件注册为 Autoload。异步调用通过信号返回结果；在编辑器或非小游戏宿主中
+调用也是安全的。当前源码包含 230 个公开方法与 86 个信号，完整接口见
+[`MiniGameSDK.gd`](addons/godot-minigame/runtime/MiniGameSDK.gd)。
 
 ```gdscript
 MiniGameSDK.login_completed.connect(func(code: String, error: String) -> void:
@@ -149,85 +131,69 @@ var level := MiniGameSDK.storage_get("level", "1")
 MiniGameSDK.show_toast("Level %s" % level, "success")
 ```
 
-**[Browse all 230 methods and 86 signals →](https://anrans.github.io/godot_for_minigame/api/)**
-The reference exposes the complete bridge surface; it does not promise that
-every method works on every host. Shared names are capability-checked, while
-payments and other host-specific features use explicit platform mappings.
+SDK 暴露的是完整桥接表面，不表示每个宿主都支持全部能力。共享接口会检查宿主能力，支付等平台
+特有能力按平台映射。
 
-## Documentation
+## 实际界面
 
-| Goal | Start here |
+<p align="center">
+  <img src="website/public/screenshots/godot-editor-dock.webp" width="560" alt="Godot 编辑器中的 Mini Game Export 面板" />
+  <img src="website/public/screenshots/wechat-simulator.webp" width="176" alt="导出工程在微信开发者工具模拟器中运行" />
+</p>
+
+## 工作原理
+
+<p align="center">
+  <a href="assets/export-architecture-zh-v3.png">
+    <picture>
+      <source media="(max-width: 600px)" srcset="assets/export-architecture-zh-mobile-v3.png" />
+      <img src="assets/export-architecture-zh-v3.png" width="720" alt="Godot Mini Game 的模板门禁、暂存、验证、发布与运行时 Bridge 架构" />
+    </picture>
+  </a>
+</p>
+
+- **导出事务**：每次事务只选择微信、抖音或 TikTok Native 之一，解析一个完整引擎模板，在目标目录之外装配并验证受管产物，最后在锁内发布。
+- **运行时**：导出器按目标平台复制适配脚本。运行时只检查目标平台能力，Loader 启动引擎与 PCK，`GodotSDK` 和 `MiniGameSDK` 协商 Bridge ABI。
+- **发布回滚**：进程内失败会尝试恢复旧输出并记录证据，但这不是跨文件系统的 crash-atomic 原语。锁定、暂存和备份边界见[架构文档](docs/ARCHITECTURE.md)。
+
+## 已知限制
+
+- 小游戏引擎采用单线程构建，不支持 `Thread`、C#、WebRTC 或加载普通 GDExtension；Spine 通过专用静态模板编译到引擎中。
+- 小游戏宿主不提供系统字体。显示中文、日文或韩文时，需要设置并裁剪[中文字体](docs/USAGE_zh.md#中文字体)。
+- 核心导出器只生成一个主资源包；本地或 CDN 子包使用 [godot-resource-packs](https://github.com/milesmou/godot-resource-packs)。
+- TikTok Beta 通过 IDBFS 保存 `user://`，受宿主配额限制；存储枚举、电池读取和公开文件系统桥仍禁用。
+- TikTok Beta 不启用 Godot 音频混音器；`AudioStreamGenerator`、Stream 模式与总线效果无声，请使用 `MiniGameSDK` 的 InnerAudio 接口。
+
+## 文档
+
+| 目标 | 文档 |
 |---|---|
-| Export the first game | [Quick start](https://anrans.github.io/godot_for_minigame/quick-start/) |
-| Check host compatibility | [Integration guide](https://anrans.github.io/godot_for_minigame/guide/) |
-| Configure every export option | [Usage guide](docs/USAGE.md) |
-| Find an SDK method or signal | [API reference](https://anrans.github.io/godot_for_minigame/api/) |
-| Build or import an engine template | [Custom templates](docs/USAGE.md#12-building-a-custom-engine-template) |
-| Use Spine 4.2 or 4.3 | [Spine templates](docs/spine.md) |
-| Review transactions and version gates | [Architecture](docs/ARCHITECTURE.md) |
-| Publish a plugin version | [Release process](docs/RELEASING.md) |
-| Report a bug or request a feature | [GitHub Issues](https://github.com/milesmou/godot-minigame/issues) |
+| 安装、导出选项、SDK 与常见问题 | [中文使用指南](docs/USAGE_zh.md) |
+| 导出事务、模板身份与运行时边界 | [架构与版本管理](docs/ARCHITECTURE.md) |
+| 在 GitHub Actions 构建并发布模板 | [发布流程](docs/RELEASING.md) |
+| Spine 4.2 与 4.3 静态模板 | [Spine 模板](docs/spine.md) |
+| 版本、提交、哈希与平台契约 | [`support-matrix.json`](support-matrix.json) |
+| 问题与功能建议 | [GitHub Issues](https://github.com/milesmou/godot-minigame/issues) |
 
-## How it works
+## 开发与验证
 
-<p align="center">
-  <a href="assets/export-architecture-v3.png">
-    <picture>
-      <source media="(max-width: 600px)" srcset="assets/export-architecture-mobile-v3.png" />
-      <img src="assets/export-architecture-v3.png" width="720" alt="Architecture: one selected wx, tt, or TTMinis.game target passes through the exact template gate, sibling staging, manifest, hash, lock, and managed-path publish; the exported game then uses one PlatformRuntime provider, the GodotSDK to MiniGameSDK Bridge ABI, and an exact-identity release gate" />
-    </picture>
-  </a>
-</p>
+本地验证需要 Node.js 22+ 和与模板精确匹配的 Godot 编辑器；必要时通过 `GODOT_BIN` 指定
+Godot 可执行文件。
 
-<details>
-<summary>Export and runtime guarantees</summary>
+```bash
+./scripts/test.sh
+```
 
-- **Export** — each transaction selects WeChat, Douyin, or TikTok Native, resolves one complete engine bundle, assembles outside the destination, validates every managed artifact, and publishes under a lock.
-- **Runtime** — The exporter copies the selected platform adapter. It checks API availability at runtime. The loader starts the patched engine and PCK, while `GodotSDK` and `MiniGameSDK` negotiate the Bridge ABI.
+提交前应通过 JavaScript 测试、GDScript 测试与导出冒烟测试。主分支会运行
+[`Smoke Test Export`](https://github.com/milesmou/godot-minigame/actions/workflows/smoke-test-export.yml)，
+遍历所有已认证的自动化平台与 Godot 版本组合。
 
-Publishing rolls back in-process failures and records recovery evidence, but it
-is not a filesystem-wide crash-atomic primitive. See
-[Architecture and versioning](docs/ARCHITECTURE.md).
+平台差异应放在共享 Runtime、`PlatformRuntime` 与 Bridge 契约之后。模板发布和仓库版本规则见
+[发布流程](docs/RELEASING.md)。如果需要验证本地插件归档，可运行
+`scripts/package_plugin.sh`；该归档不会上传到 Release，也不会包含引擎模板。
 
-</details>
+## 许可证
 
-## Known limitations
-
-- The engine is single-threaded: no `Thread`, GDExtension, C#, or WebRTC.
-- Mini-game hosts have no system fonts. Set and subset a [CJK font](docs/USAGE.md#cjk-fonts) when the game displays Chinese, Japanese, or Korean text.
-- The core exporter produces one main pack. Use [godot-resource-packs](https://github.com/milesmou/godot-resource-packs) for local or CDN subpacks.
-- TikTok Beta persists `user://` through IDBFS as one key-value snapshot subject to host quotas. Storage enumeration, battery reads, and the public file-system bridge remain disabled.
-- TikTok Beta keeps Godot's audio mixer off. `AudioStreamGenerator`, Stream-mode playback, and bus effects are silent there; use `MiniGameSDK`'s InnerAudio API for sound.
-
-## Contributing and releases
-
-Issues and pull requests are welcome. Keep platform-specific behavior behind
-the shared runtime and bridge contracts, and run `./scripts/test.sh` (Node.js
-22+ and the matching Godot editor; set `GODOT_BIN` when needed) before opening
-a pull request. Maintainers follow the immutable [release process](docs/RELEASING.md).
-
-## Support
-
-If Godot Mini Game saves you the work of building an engine and adapting it for
-mini-game hosts, a GitHub star helps the project a lot. You can also support
-ongoing maintenance with WeChat Pay:
-
-<p align="center">
-  <img src="assets/sponsor-wechat.jpg" width="220" alt="WeChat appreciation QR code for Anran" />
-</p>
-<p align="center"><sub>Scan with WeChat to support ongoing maintenance</sub></p>
-
-## License
-
-[MIT](LICENSE). The separately distributed Godot engine keeps its upstream
-notices; see [`GODOT_COPYRIGHT.txt`](addons/godot-minigame/GODOT_COPYRIGHT.txt)
-and [`THIRD_PARTY_NOTICES.md`](addons/godot-minigame/THIRD_PARTY_NOTICES.md).
-
-<p align="center">
-  <a href="https://www.star-history.com/#AnranS/godot_for_minigame&Date">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=anrans/godot_for_minigame&type=Date&theme=dark" />
-      <img src="https://api.star-history.com/svg?repos=anrans/godot_for_minigame&type=Date" width="640" alt="Star history of the Godot Mini Game project" />
-    </picture>
-  </a>
-</p>
+插件使用 [MIT 许可证](LICENSE)。独立分发的 Godot 引擎保留上游版权声明，详见
+[`GODOT_COPYRIGHT.txt`](addons/godot-minigame/GODOT_COPYRIGHT.txt) 与
+[`THIRD_PARTY_NOTICES.md`](addons/godot-minigame/THIRD_PARTY_NOTICES.md)。

@@ -4,7 +4,7 @@
 
 # Godot Mini Game Usage Guide
 
-This guide walks through every step from install to store submission, and documents every field in the export dock, every SDK call, and the common pitfalls. The [README](../README.md) lists the fork's changes.
+This guide walks through every step from install to store submission, and documents every field in the export dock, every SDK call, and the common pitfalls. The [repository overview](../README.md) is available in Chinese.
 
 - [1. Prerequisites](#1-prerequisites)
 - [2. Install & Enable](#2-install--enable)
