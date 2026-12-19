@@ -8,8 +8,8 @@ function read(relativePath) {
   return readFileSync(new URL(relativePath, root), "utf8");
 }
 
-function readBinary(relativePath) {
-  return readFileSync(new URL(relativePath, root));
+function readJson(relativePath) {
+  return JSON.parse(read(relativePath));
 }
 
 function generatedArray(source, name) {
@@ -38,135 +38,135 @@ function assertRelativeLinksExist(markdown, sourceName) {
   }
 }
 
-function pngChunks(png, sourceName) {
-  const chunks = [];
-  let offset = 8;
-  while (offset < png.length) {
-    assert.ok(offset + 12 <= png.length, `${sourceName} has a truncated PNG chunk`);
-    const length = png.readUInt32BE(offset);
-    const type = png.toString("ascii", offset + 4, offset + 8);
-    const next = offset + 12 + length;
-    assert.ok(next <= png.length, `${sourceName} has an invalid ${type} chunk length`);
-    chunks.push(type);
-    offset = next;
-    if (type === "IEND") break;
-  }
-  assert.equal(offset, png.length, `${sourceName} must end after IEND`);
-  return chunks;
-}
-
-function assertSafePng(png, sourceName, expectedSize, expectedColorType, maxBytes = 600_000) {
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  assert.ok(png.subarray(0, 8).equals(signature), `${sourceName} must be a real PNG`);
-  assert.ok(png.byteLength < maxBytes, `${sourceName} should stay below ${maxBytes} bytes`);
-  assert.equal(png.toString("ascii", 12, 16), "IHDR");
-  assert.equal(png.readUInt32BE(16), expectedSize.width);
-  assert.equal(png.readUInt32BE(20), expectedSize.height);
-  assert.equal(png[24], 8, `${sourceName} must use 8-bit channels`);
-  assert.equal(png[25], expectedColorType, `${sourceName} has an unexpected PNG color type`);
-  assert.equal(png[28], 0, `${sourceName} must be non-interlaced`);
-
-  const chunks = pngChunks(png, sourceName);
-  assert.equal(chunks[0], "IHDR");
-  assert.ok(chunks.includes("IDAT"), `${sourceName} must contain image data`);
-  assert.equal(chunks.at(-1), "IEND");
-  for (const metadata of ["acTL", "eXIf", "tEXt", "zTXt", "iTXt"]) {
-    assert.ok(!chunks.includes(metadata), `${sourceName} must not contain ${metadata} metadata`);
-  }
+function workflowName(relativePath) {
+  const match = read(relativePath).match(/^name:\s*(.*?)\s*$/m);
+  assert.ok(match, `${relativePath} must declare a workflow name`);
+  return match[1];
 }
 
 const readme = read("README.md");
-const bannerDark = readBinary("assets/banner-dark-v2.png");
-const bannerLight = readBinary("assets/banner-light.png");
-const architectureChinese = readBinary("assets/export-architecture-zh-v3.png");
-const architectureChineseMobile = readBinary("assets/export-architecture-zh-mobile-v3.png");
+const matrix = readJson("support-matrix.json");
+const certified = readJson("addons/godot-minigame/editor/certified_templates.json");
+const exportPlatformSource = read("addons/godot-minigame/editor/export_platform.gd");
+const exporterSource = read("addons/godot-minigame/editor/exporter.gd");
 const sdkSource = read("addons/godot-minigame/runtime/MiniGameSDK.gd");
-const matrix = JSON.parse(read("support-matrix.json"));
-const reference = matrix.certified[0];
 const generatedApi = read("website/app/api/api-data.generated.ts");
 const methods = generatedArray(generatedApi, "apiMethods");
 const signals = generatedArray(generatedApi, "apiSignals");
 
-assert.ok(!existsSync(new URL("README_zh.md", root)), "the legacy Chinese README must stay removed");
+assert.ok(!existsSync(new URL("README_zh.md", root)), "the legacy README_zh.md must stay removed");
 assert.ok(readme.split("\n").length <= 240, "Chinese homepage should stay concise");
 assert.match(readme, /^# Godot Mini Game$/m);
-assert.match(readme, /将同一个 Godot 4 工程导出为微信、抖音和 TikTok Native 小游戏/);
+assert.match(readme, /当前源码版本为 `0\.3\.6`/);
 assert.doesNotMatch(readme, /README_zh\.md|\[English\]|>\s*English\s*</i);
-
-assert.match(readme, /assets\/banner-dark-v2\.png/);
-assert.match(readme, /assets\/banner-light\.png/);
-assert.doesNotMatch(readme, /assets\/banner(?:-light)?\.svg/);
-assert.match(readme, /releases\/tag\/templates/);
 assert.doesNotMatch(
   readme,
-  /godot_mini_game_v|Download v|下载 v|v0\.3\.6/,
-  "README must not present removed plugin releases or tags as a download channel",
+  /AnranS\/godot_for_minigame|anrans\.github\.io/i,
+  "README must not point readers at an upstream repository overview",
 );
-assert.match(readme, /唯一 Release/);
-assert.match(readme, /不再保留插件版本标签/);
-assert.match(readme, /不包含引擎模板二进制/);
+assert.doesNotMatch(
+  readme,
+  /Mini Game Export|Web 导出预设|godot-editor-dock\.webp|wechat-simulator\.webp|## 实际界面/,
+  "README must describe the current native export platforms, not the retired dock screenshots",
+);
+assert.doesNotMatch(readme, /website\/public\/screenshots/);
+
+assert.match(readme, /GitHub Releases 只发布引擎模板/);
+assert.match(readme, /不再保留插件版本 Release 或标签/);
+assert.match(readme, /当前唯一 Release 和 Git 标签都是/);
+assert.match(readme, /不包含引擎二进制/);
 assert.match(readme, /scripts\/package_plugin\.sh/);
-assert.match(readme, /smoke-test-export\.yml/);
-assert.doesNotMatch(readme, /```mermaid/);
-assert.match(readme, /docs\/ARCHITECTURE\.md/);
-assert.match(readme, /docs\/RELEASING\.md/);
+assert.match(readme, /releases\/tag\/templates/);
+assert.doesNotMatch(readme, /godot_mini_game_v|Download v|下载 v|v0\.3\.6/);
 
-assert.match(readme, new RegExp(`\`${matrix.pluginVersion.replaceAll(".", "\\.")}\``));
-assert.match(readme, new RegExp(reference.godotVersion.replaceAll(".", "\\.")));
-assert.match(readme, new RegExp(reference.godotCommit.slice(0, 12)));
-assert.match(readme, new RegExp(reference.emscriptenVersion.replaceAll(".", "\\.")));
-assert.match(readme, new RegExp(`\`${reference.profile}\``));
-assert.match(readme, new RegExp(`\`${reference.target}\``));
-assert.match(readme, /revision 7 静态模板/);
+for (const platformName of ["WeChat Mini Game", "Douyin Mini Game", "TikTok Mini Game"]) {
+  assert.ok(exportPlatformSource.includes(`"name": "${platformName}"`));
+  assert.ok(readme.includes(platformName), `README must name current export platform ${platformName}`);
+}
+
+for (const optionName of [
+  "application/appid",
+  "application/client_key",
+  "display/orientation",
+  "splash/show_game_logo",
+  "splash/game_logo",
+  "template/source",
+  "custom_template/release",
+  "cache/max_mb",
+]) {
+  assert.ok(exportPlatformSource.includes(`"${optionName}"`));
+  assert.ok(readme.includes(`\`${optionName}\``), `README must document current export option ${optionName}`);
+}
+
+const defaultCache = Number(exporterSource.match(/const DEFAULT_CACHE_MAX_MB := (\d+)/)?.[1]);
+const minCache = Number(exporterSource.match(/const MIN_CACHE_MAX_MB := (\d+)/)?.[1]);
+const maxCache = Number(exporterSource.match(/const MAX_CACHE_MAX_MB := (\d+)/)?.[1]);
+assert.ok(Number.isInteger(defaultCache) && Number.isInteger(minCache) && Number.isInteger(maxCache));
+assert.ok(readme.includes(`\`${minCache}-${maxCache} MiB\``));
+assert.ok(readme.includes(`默认 \`${defaultCache} MiB\``));
+
+assert.ok(readme.includes(`\`${matrix.pluginVersion}\``));
+assert.ok(readme.includes(`Bridge ABI \`${matrix.bridgeAbi}\``));
+assert.ok(readme.includes(`template schema \`${matrix.templateSchema}\``));
+assert.ok(readme.includes(`output schema \`${matrix.outputManifestSchema}\``));
 assert.match(readme, /`dlink` 关闭/);
-assert.match(readme, /`template\.json`、`godot\.js` 与 `godot\.wasm\.br`/);
-assert.match(readme, new RegExp(`Bridge ABI 为 \`${matrix.bridgeAbi}\``));
-assert.match(readme, new RegExp(`template schema 与 output schema 均为 \`${matrix.outputManifestSchema}\``));
+assert.match(readme, /`template\.json`、`godot\.js` 和\s+`godot\.wasm\.br`/);
 
+assert.equal(certified.templates.length, matrix.certified.length);
+for (const entry of certified.templates) {
+  assert.ok(readme.includes(`\`${entry.godotVersion}\``));
+  assert.ok(readme.includes(entry.godotCommit.slice(0, 12)));
+  assert.ok(readme.includes(`revision ${entry.templateRevision}`));
+  assert.ok(readme.includes(`Emscripten \`${entry.emscriptenVersion}\``));
+  assert.ok(readme.includes(`\`${entry.target}\``));
+}
+
+const tiktokContract = matrix.platformContracts.tiktok;
 assert.match(readme, /`wx`/);
 assert.match(readme, /`tt`/);
 assert.match(readme, /`TTMinis\.game`/);
-assert.match(readme, /TikTok Mini Game Native/);
-assert.match(readme, /43\.4\.0/);
-assert.match(readme, /`ttmg`/);
-assert.match(readme, /`ttmg init`/);
-assert.match(readme, /Missing clientKey/);
 assert.match(readme, /`subPackages`/);
 assert.match(readme, /`subpackages`/);
-assert.doesNotMatch(
-  readme,
-  /Full API Reference|完整 API 参考|Real-device ready|ready for submission|所有方法均受支持/,
-);
+assert.ok(readme.includes(tiktokContract.minimumClientVersion));
+assert.ok(readme.includes(tiktokContract.devtoolVersion));
+assert.match(readme, /`30 MiB`/);
+assert.match(readme, /`4 MiB`/);
+assert.match(readme, /`ttmg init`/);
+assert.match(readme, /Missing clientKey/);
 
-assert.match(readme, /<source media="\(max-width: 600px\)" srcset="assets\/export-architecture-zh-mobile-v3\.png"/);
-assert.match(readme, /<img src="assets\/export-architecture-zh-v3\.png" width="720"/);
-assert.doesNotMatch(readme, /assets\/export-architecture-v3\.png/);
-assert.match(readme, /每次事务只选择微信、抖音或 TikTok Native 之一/);
-assert.match(readme, /导出器按目标平台复制适配脚本/);
-assert.match(readme, /不是跨文件系统的 crash-atomic 原语/);
+for (const workflow of [
+  ".github/workflows/smoke-test-export.yml",
+  ".github/workflows/release-templates.yml",
+  ".github/workflows/build-template.yml",
+  ".github/workflows/build-spine.yml",
+]) {
+  assert.ok(readme.includes(workflowName(workflow)), `README must describe ${workflow}`);
+}
+assert.match(readme, /`templates-vX\.Y\.Z`/);
+assert.match(readme, /GitHub Actions/);
 
 const sourceMethodCount = sdkSource.match(/^func\s+[a-z][A-Za-z0-9_]*\(/gm)?.length ?? 0;
 const sourceSignalCount = sdkSource.match(/^signal\s+[A-Za-z0-9_]+\(/gm)?.length ?? 0;
 assert.equal(methods.length, sourceMethodCount, "generated API method count must match MiniGameSDK.gd");
 assert.equal(signals.length, sourceSignalCount, "generated API signal count must match MiniGameSDK.gd");
-assert.ok(readme.includes(`${methods.length} 个公开方法与 ${signals.length} 个信号`));
+assert.ok(readme.includes(`${methods.length} 个公开方法和`));
+assert.ok(readme.includes(`${signals.length} 个信号`));
+for (const identifier of ["login_completed", "login", "storage_set", "storage_get", "show_toast"]) {
+  assert.ok(sdkSource.includes(identifier));
+  assert.ok(readme.includes(identifier));
+}
 
-assertSafePng(bannerDark, "assets/banner-dark-v2.png", { width: 1440, height: 360 }, 6);
-assertSafePng(bannerLight, "assets/banner-light.png", { width: 1440, height: 360 }, 2);
-assertSafePng(
-  architectureChinese,
-  "assets/export-architecture-zh-v3.png",
-  { width: 1440, height: 960 },
-  2,
-  1_350_000,
-);
-assertSafePng(
-  architectureChineseMobile,
-  "assets/export-architecture-zh-mobile-v3.png",
-  { width: 720, height: 1280 },
-  2,
-  950_000,
-);
+for (const reference of [
+  "docs/USAGE_zh.md",
+  "docs/ARCHITECTURE.md",
+  "docs/RELEASING.md",
+  "docs/spine.md",
+  "support-matrix.json",
+  "scripts/test.sh",
+  "build_minigame_release.py",
+]) {
+  assert.ok(readme.includes(reference), `README must link or name ${reference}`);
+}
 
 assertRelativeLinksExist(readme, "README.md");
 

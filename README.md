@@ -1,67 +1,42 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark-v2.png" />
-    <img src="assets/banner-light.png" width="720" alt="Godot Mini Game：将 Godot 工程导出为微信、抖音与 TikTok 小游戏" />
-  </picture>
-</p>
-
 # Godot Mini Game
 
-> 将同一个 Godot 4 工程导出为微信、抖音和 TikTok Native 小游戏。
+Godot 4 小游戏导出插件与引擎模板构建仓库。当前源码版本为 `0.3.6`，用于把 Godot 工程导出为
+微信小游戏、抖音小游戏和 TikTok Mini Game Native 工程。
 
-<p align="center">
-  <a href="https://github.com/milesmou/godot-minigame/releases/tag/templates"><img alt="引擎模板 revision 7 静态构建" src="https://img.shields.io/badge/模板-revision%207%20静态-2f81f7?style=flat-square" /></a>
-  <a href="https://github.com/milesmou/godot-minigame/actions/workflows/smoke-test-export.yml"><img alt="导出测试状态" src="https://img.shields.io/github/actions/workflow/status/milesmou/godot-minigame/smoke-test-export.yml?branch=main&label=导出测试&style=flat-square" /></a>
-  <img alt="已认证 Godot 4.6.1、4.6.3 与 4.7.2" src="https://img.shields.io/badge/Godot-4.6.1%20%7C%204.6.3%20%7C%204.7.2-478CBF?logo=godot-engine&logoColor=white&style=flat-square" />
-  <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/github/license/milesmou/godot-minigame?style=flat-square" /></a>
-</p>
+仓库同时维护插件源码、模板构建脚本、GitHub Actions、认证清单与文档站：
+`addons/godot-minigame/` 包含编辑器插件、三个原生导出平台、运行时适配层和 `MiniGameSDK`；
+`scripts/` 负责模板构建、认证同步与本地打包；`.github/workflows/` 负责测试和模板发布；
+`support-matrix.json` 与 `certified_templates.json` 定义平台契约、Godot 提交、模板版本和哈希。
 
-<p align="center">
-  <a href="#快速开始">快速开始</a> ·
-  <a href="#支持的平台">支持的平台</a> ·
-  <a href="#引擎模板与发布">引擎模板</a> ·
-  <a href="#minigamesdk">MiniGameSDK</a> ·
-  <a href="#文档">文档</a> ·
-  <a href="#开发与验证">开发</a>
-</p>
+## 发布渠道
 
-> [!IMPORTANT]
-> GitHub Releases 只发布引擎模板，不发布插件源码包，也不再保留插件版本标签。插件源码从
-> `main` 分支获取；当前源码版本为 `0.3.6`，仅作为兼容性与构建元数据。
->
-> 插件只包含导出器、运行时适配层和认证模板清单
-> [`certified_templates.json`](addons/godot-minigame/editor/certified_templates.json)，
-> 不包含引擎模板二进制。引擎模板由导出面板按清单下载并校验 SHA-256。
+GitHub Releases 只发布引擎模板，不发布插件源码包，也不再保留插件版本 Release 或标签。
+当前唯一 Release 和 Git 标签都是
+[`templates`](https://github.com/milesmou/godot-minigame/releases/tag/templates)。
 
-## 项目内容
-
-- **编辑器内导出**：在 **Mini Game Export** 面板选择平台即可完成预检、PCK 构建、模板装配和发布，日常导出不需要安装 Node.js、Emscripten 或 Brotli。
-- **精确定位引擎版本**：每份认证模板绑定 Godot 版本、源码提交、构建配置和工具链；不匹配时会直接终止，不会留到运行时才报错。
-- **三个平台共用运行时**：`MiniGameSDK` 通过 `wx`、`tt` 与 `TTMinis.game` 暴露统一接口，并按宿主能力执行安全检查。
-- **可控的重复导出**：新产物先在暂存目录生成并验证，再替换正式输出；进程内失败会尝试恢复旧目录。
+- 插件源码从 `main` 分支安装；`plugin.cfg` 中的 `0.3.6` 只表示源码版本和兼容性元数据。
+- 插件源码只包含导出器、平台导出扩展、运行时适配层和认证模板清单，不包含引擎二进制。
+- 引擎模板由插件从 `templates` Release 下载，并按 `certified_templates.json` 中的 SHA-256 校验。
+- `scripts/package_plugin.sh` 可生成供本地测试的插件 ZIP，但该 ZIP 不会上传到 GitHub Release，也不会携带引擎模板。
 
 ## 支持的平台
 
-| 平台 | 运行时 API | `game.json` 分包字段 | 状态 |
+| 平台 | 运行时 API | `game.json` 分包字段 | 当前状态 |
 |---|---|---|---|
-| 微信小游戏 | `wx` | `subpackages` | 支持 |
-| 抖音小游戏 | `tt` | `subPackages` | 支持 |
-| TikTok Mini Game Native | `TTMinis.game` | `subpackages` | Beta，要求客户端 `43.4.0+` |
+| 微信小游戏 | `wx` | `subpackages` | 自动化导出覆盖 |
+| 抖音小游戏 | `tt` | `subPackages` | 自动化导出覆盖 |
+| TikTok Mini Game Native | `TTMinis.game` | `subpackages` | Beta，自动化导出覆盖 |
 
-TikTok Native 使用固定版本 `ttmg` `0.4.1-beta.wasm1`。首次使用先执行 `ttmg setup` 和
-`ttmg login`，再在导出目录中用同一个 Client Key 执行 `ttmg init`，最后运行
-`ttmg dev`。跳过 `ttmg init` 会报 `Missing clientKey`。
+TikTok Native 要求客户端 `43.4.0+`，并固定使用 `ttmg` `0.4.1-beta.wasm1`。平台契约规定总包
+上限 `30 MiB`、主包上限 `4 MiB`、独立分包上限 `4 MiB`；导出后仍需 `ttmg` 编译验证，正式发布
+前必须完成真机验证。
 
-> [!WARNING]
-> CI 中的自动化只覆盖目标解析、导出和产物契约，不等同于平台开发者工具编译或真机认证。
-> TikTok Native 仍为 Beta，每次发布都必须用 `ttmg` 编译并完成真机验证。
+`support-matrix.json` 中的 `automated` 只表示自动导出测试，不代表开发者工具或真机认证。
 
-## 快速开始
+## 安装插件
 
-### 1. 安装插件源码
-
-克隆仓库，并把插件目录复制到自己的 Godot 项目。目录名需保持为
-`addons/godot-minigame/`。
+插件不通过 Release 分发。将仓库中的 `addons/godot-minigame/` 复制到目标 Godot 项目的
+`addons/` 目录，并保持目录名不变：
 
 ```bash
 git clone https://github.com/milesmou/godot-minigame.git
@@ -69,55 +44,125 @@ mkdir -p your_project/addons
 cp -R godot-minigame/addons/godot-minigame your_project/addons/
 ```
 
-也可以直接下载 `main` 分支源码包后复制 `addons/godot-minigame/`。仓库不提供插件 Release
-或官方插件 ZIP；`scripts/package_plugin.sh` 仅用于生成本地测试归档。
+在 **项目 > 项目设置 > 插件** 中启用 **godot-minigame**。插件会注册 `MiniGameSDK`
+Autoload，并在 Godot 导出系统中注册 `WeChat Mini Game`、`Douyin Mini Game` 和
+`TikTok Mini Game` 三个原生导出平台。当前编辑器缺少默认模板时会自动下载匹配版本的认证模板；
+编辑器工具菜单中也提供 **下载当前版本 Minigame 默认模板**。
 
-### 2. 启用并准备 Web 预设
+## 创建导出预设
 
-1. 打开 **项目 > 项目设置 > 插件**，启用 **godot-minigame**。
-2. 确认 `MiniGameSDK` 已注册为 Autoload，编辑器中出现 **Mini Game Export** 面板。
-3. 打开 **项目 > 导出**，添加一个 **Web** 预设，名称任意；不需要单独安装 Godot 标准 Web 导出模板。
-4. 缺失认证模板时，插件会自动下载并校验。需要重试时，将 **Template → 来源** 保持为
-   `default`，然后使用下载按钮。
+1. 打开 **项目 > 导出**。
+2. 点击 **Add...**，选择 `WeChat Mini Game`、`Douyin Mini Game` 或 `TikTok Mini Game`。
+3. 为该预设命名，并配置平台字段。
+4. 点击 **导出项目**，选择独立输出目录。
 
-### 3. 导出并运行
+原生导出平台提供以下配置项：
 
-在 **Mini Game Export** 中选择平台，填写 App ID（TikTok 填写 Client Key），选择 Web
-预设和独立输出目录，例如 `res://build/wechat`，然后点击 **导出**。
+| 配置项 | 说明 |
+|---|---|
+| `application/appid` | 微信或抖音项目 App ID |
+| `application/client_key` | TikTok Client Key，必填 |
+| `display/orientation` | `portrait` 或 `landscape` |
+| `splash/show_game_logo` | 是否在小游戏加载页显示 Logo |
+| `splash/game_logo` | 自定义 PNG Logo |
+| `template/source` | `default` 或 `external` |
+| `custom_template/release` | `external` 模式下使用的模板 ZIP |
+| `cache/max_mb` | 持久化缓存上限，范围 `1-4096 MiB`，默认 `64 MiB` |
 
-- 微信与抖音产物可直接用对应开发者工具打开。
-- TikTok 产物按前文顺序执行 `ttmg init` 与 `ttmg dev`。
+`default` 模式会查找与当前 Godot 编辑器版本和提交精确匹配的模板；缺少模板时可由插件下载。
+`external` 模式使用指定 ZIP，导出前仍会检查模板身份和文件哈希。
 
-小游戏持久化缓存容量由导出预设的 **Cache → Max MB** 控制，默认 `64 MiB`。缓存淘汰只作用于
-缓存目录，不会删除普通存档。
+每次导出应使用独立目录，例如 `res://build/wechat`。成功发布时会整体替换该输出目录，因此不要
+直接指向需要保留其它内容的目录。
 
-## 引擎模板与发布
+### TikTok 运行步骤
 
-GitHub 上的唯一 Release 是
-[`templates`](https://github.com/milesmou/godot-minigame/releases/tag/templates)，其中只保存各
-Godot 版本的引擎模板与 `templates.json`。当前没有插件 Release，也没有插件版本标签。
+首次使用先执行：
 
-插件自动提供给已认证编辑器的模板如下：
+```bash
+ttmg setup
+ttmg login
+```
+
+在导出目录中使用与预设相同的 Client Key 执行：
+
+```bash
+ttmg init
+ttmg dev
+```
+
+跳过 `ttmg init` 会报 `Missing clientKey`。微信和抖音工程分别使用对应的开发者工具打开。
+
+## 引擎模板
+
+插件当前认证的引擎模板如下：
 
 | Godot 编辑器 | 源码提交 | 模板 |
 |---|---|---|
-| `4.7.2.stable` | `ed1daf0bf001` | revision 7 静态模板，自动下载 |
-| `4.6.3.stable` | `35e80b3a8822` | revision 7 静态模板，自动下载 |
-| `4.6.1.stable` | `14d19694e0c8` | revision 7 静态模板，自动下载 |
+| `4.7.2.stable` | `ed1daf0bf001` | revision 7 静态模板 |
+| `4.6.3.stable` | `35e80b3a8822` | revision 7 静态模板 |
+| `4.6.1.stable` | `14d19694e0c8` | revision 7 静态模板 |
 
-认证模板统一使用 Emscripten `4.0.11`、构建配置 `full`、目标 `release`、`dlink` 关闭，
-Bridge ABI 为 `1`，template schema 与 output schema 均为 `1`。关闭 `dlink` 后，认证 full
-模板的引擎文件为 `template.json`、`godot.js` 与 `godot.wasm.br`，不包含动态链接 side 模块。
+当前认证模板共同使用：
 
-[`support-matrix.json`](support-matrix.json) 是插件版本、平台能力、模板身份和 CI 组合的唯一
-事实源。其它 Godot 版本需要按[自定义模板指南](docs/USAGE_zh.md#12-编译自定义引擎模板)
-构建对应模板；Spine 4.2 或 4.3 使用[专用静态模板](docs/spine.md)。
+- Emscripten `4.0.11`；
+- 构建目标 `release`；
+- Bridge ABI `1`；
+- template schema `1`；
+- output schema `1`；
+- `dlink` 关闭。
+
+关闭 `dlink` 的认证 full 模板在引擎部分只包含 `template.json`、`godot.js` 和
+`godot.wasm.br`。`templates` Release 还包含统一的 `templates.json` 清单，记录各 Godot
+版本模板名称与 SHA-256。
+
+`scripts/minigame_templates.json` 定义可构建的 Godot 版本，当前覆盖 `4.5` 到 `4.8` 的多个
+`stable` 版本。只有列入 `support-matrix.json` 和插件认证清单的组合才会被当前插件自动选择。
+
+## 导出与运行时
+
+导出器将一次导出作为一个受校验的事务处理：
+
+1. 在预检阶段验证 Godot 版本、编辑器提交、预设平台、模板清单、模板文件哈希和
+   `dlink` 状态。
+2. 通过所选 Godot 导出预设生成 PCK，并在目标目录旁创建 staging 目录。
+3. 装配引擎文件、通用运行时、对应平台的适配脚本、平台配置、占位文件和输出清单。
+4. 写入平台配置并验证所有受管产物的 SHA-256。
+5. 获取目标目录旁的发布锁，将旧目录移入备份，再发布 staging。
+6. 发布失败时执行进程内回滚；成功后清理备份。
+
+该流程提供目标目录锁、发布日志和进程内回滚，但不是跨文件系统的 crash-atomic 原语。异常中断后
+留下的 lock、backup 或 staging 需要人工比对处理。
+
+导出后包含：
+
+- `wx`、`tt` 或 `TTMinis.game` 平台入口与平台配置；
+- 与所选目标平台对应的 `platform_runtime.js` 和共享 `adapter.js`；
+- 经补丁处理的 `godot.js`、`godot.wasm.br` 与 `engine/godot.bin`；
+- 输出清单及平台分包入口；
+- 默认加载页 Logo 或项目指定的 PNG Logo。
+
+插件支持导入 Spine 4.2 与 4.3 专用静态模板。模板清单声明 Spine 版本后，导出器会将对应许可证
+加入产物，并从 PCK 中排除运行时不加载的 `spine_godot_extension.gdextension`。普通模板继续使用
+标准导出流程。
+
+如果项目没有配置默认字体，导出过滤插件会自动加入仓库自带的 `MiniGameSans.ttf` 和 OFL
+许可证；项目已有自定义字体时保留项目设置。
 
 ## MiniGameSDK
 
-`MiniGameSDK` 由插件注册为 Autoload。异步调用通过信号返回结果；在编辑器或非小游戏宿主中
-调用也是安全的。当前源码包含 230 个公开方法与 86 个信号，完整接口见
-[`MiniGameSDK.gd`](addons/godot-minigame/runtime/MiniGameSDK.gd)。
+`MiniGameSDK` 通过 Bridge ABI `1` 与 JavaScript 运行时通信。当前源码提供 230 个公开方法和
+86 个信号，覆盖：
+
+- 登录、用户信息、隐私授权、设置与权限；
+- 本地存储、文件系统、子包、Worker 与云存储；
+- 广告、支付、分享、订阅消息、客服与小程序导航；
+- HTTP、WebSocket、文件上传下载；
+- 相机、图片、视频、录屏、InnerAudio 与媒体解码；
+- 传感器、网络状态、电量、剪贴板、屏幕与系统事件。
+
+接口在不同宿主上的可用性由平台能力决定。非小游戏环境中调用会返回安全默认值或错误信息，不会
+直接访问不存在的宿主对象。
 
 ```gdscript
 MiniGameSDK.login_completed.connect(func(code: String, error: String) -> void:
@@ -131,69 +176,64 @@ var level := MiniGameSDK.storage_get("level", "1")
 MiniGameSDK.show_toast("Level %s" % level, "success")
 ```
 
-SDK 暴露的是完整桥接表面，不表示每个宿主都支持全部能力。共享接口会检查宿主能力，支付等平台
-特有能力按平台映射。
+完整接口定义见
+[`addons/godot-minigame/runtime/MiniGameSDK.gd`](addons/godot-minigame/runtime/MiniGameSDK.gd)。
 
-## 实际界面
+## GitHub Actions
 
-<p align="center">
-  <img src="website/public/screenshots/godot-editor-dock.webp" width="560" alt="Godot 编辑器中的 Mini Game Export 面板" />
-  <img src="website/public/screenshots/wechat-simulator.webp" width="176" alt="导出工程在微信开发者工具模拟器中运行" />
-</p>
+仓库包含以下工作流：
 
-## 工作原理
-
-<p align="center">
-  <a href="assets/export-architecture-zh-v3.png">
-    <picture>
-      <source media="(max-width: 600px)" srcset="assets/export-architecture-zh-mobile-v3.png" />
-      <img src="assets/export-architecture-zh-v3.png" width="720" alt="Godot Mini Game 的模板门禁、暂存、验证、发布与运行时 Bridge 架构" />
-    </picture>
-  </a>
-</p>
-
-- **导出事务**：每次事务只选择微信、抖音或 TikTok Native 之一，解析一个完整引擎模板，在目标目录之外装配并验证受管产物，最后在锁内发布。
-- **运行时**：导出器按目标平台复制适配脚本。运行时只检查目标平台能力，Loader 启动引擎与 PCK，`GodotSDK` 和 `MiniGameSDK` 协商 Bridge ABI。
-- **发布回滚**：进程内失败会尝试恢复旧输出并记录证据，但这不是跨文件系统的 crash-atomic 原语。锁定、暂存和备份边界见[架构文档](docs/ARCHITECTURE.md)。
-
-## 已知限制
-
-- 小游戏引擎采用单线程构建，不支持 `Thread`、C#、WebRTC 或加载普通 GDExtension；Spine 通过专用静态模板编译到引擎中。
-- 小游戏宿主不提供系统字体。显示中文、日文或韩文时，需要设置并裁剪[中文字体](docs/USAGE_zh.md#中文字体)。
-- 核心导出器只生成一个主资源包；本地或 CDN 子包使用 [godot-resource-packs](https://github.com/milesmou/godot-resource-packs)。
-- TikTok Beta 通过 IDBFS 保存 `user://`，受宿主配额限制；存储枚举、电池读取和公开文件系统桥仍禁用。
-- TikTok Beta 不启用 Godot 音频混音器；`AudioStreamGenerator`、Stream 模式与总线效果无声，请使用 `MiniGameSDK` 的 InnerAudio 接口。
-
-## 文档
-
-| 目标 | 文档 |
+| 工作流 | 用途 |
 |---|---|
-| 安装、导出选项、SDK 与常见问题 | [中文使用指南](docs/USAGE_zh.md) |
-| 导出事务、模板身份与运行时边界 | [架构与版本管理](docs/ARCHITECTURE.md) |
-| 在 GitHub Actions 构建并发布模板 | [发布流程](docs/RELEASING.md) |
-| Spine 4.2 与 4.3 静态模板 | [Spine 模板](docs/spine.md) |
-| 版本、提交、哈希与平台契约 | [`support-matrix.json`](support-matrix.json) |
-| 问题与功能建议 | [GitHub Issues](https://github.com/milesmou/godot-minigame/issues) |
+| `Smoke Test Export` | 运行 JavaScript 测试、GDScript 测试，并按平台和 Godot 版本矩阵执行无界面导出 |
+| `Release Minigame Templates` | 在 GitHub Actions 中编译全部模板，合并并发布到 `templates` Release |
+| `Build Mini-Game WASM Template` | 手动构建指定 Godot 标签、Emscripten 版本和 revision 的单个模板 |
+| `Build Spine Godot Minigame` | 构建 Spine 4.2 与 4.3 静态模板 |
 
-## 开发与验证
+模板发布工作流由 `templates-vX.Y.Z` 标签或手动触发。它会读取现有 `templates.json`，复用未变化
+的资产，在 Ubuntu runner 上安装 Emscripten SDK、SCons 与校验工具，编译新模板，更新
+`templates.json`，并通过 GitHub CLI 上传到 `templates` Release。
 
-本地验证需要 Node.js 22+ 和与模板精确匹配的 Godot 编辑器；必要时通过 `GODOT_BIN` 指定
-Godot 可执行文件。
+## 本地开发
+
+运行完整本地测试需要：
+
+- Node.js 22+；
+- 与 `support-matrix.json` 中版本匹配的 Godot 编辑器；
+- 已安装对应版本的认证模板。
+
+执行：
 
 ```bash
 ./scripts/test.sh
 ```
 
-提交前应通过 JavaScript 测试、GDScript 测试与导出冒烟测试。主分支会运行
-[`Smoke Test Export`](https://github.com/milesmou/godot-minigame/actions/workflows/smoke-test-export.yml)，
-遍历所有已认证的自动化平台与 Godot 版本组合。
+也可以通过 `NODE_BIN` 和 `GODOT_BIN` 指定可执行文件路径。
 
-平台差异应放在共享 Runtime、`PlatformRuntime` 与 Bridge 契约之后。模板发布和仓库版本规则见
-[发布流程](docs/RELEASING.md)。如果需要验证本地插件归档，可运行
-`scripts/package_plugin.sh`；该归档不会上传到 Release，也不会包含引擎模板。
+本地构建模板时还需要 Python 3、SCons、Emscripten SDK，以及发布工作流中使用的 Brotli、jq 和
+wabt 等工具。模板构建入口是 `scripts/build_minigame_release.py`。
+
+## 已知边界
+
+- 小游戏 WebAssembly 模板以 `nothreads` 特性构建，不支持 Thread。
+- `scripts/minigame_templates.json` 禁用了 `webrtc`、`webxr`、`openxr`、`mobile_vr`、`camera`、`enet` 和 `upnp` 引擎模块；平台相机能力通过 `MiniGameSDK` 调用宿主接口。
+- 使用现有认证模板导出时不需要在本地安装 Emscripten 或 Node.js；这些工具只用于构建模板和运行部分开发测试。
+- 模板必须与 Godot 编辑器版本和提交精确匹配，不能跨版本复用。
+- 自动导出测试不等于平台开发者工具编译或真机验收；微信、抖音和 TikTok 发布前都应在目标平台完成验证。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [中文使用指南](docs/USAGE_zh.md) | 安装、导出选项、SDK、平台流程与常见问题 |
+| [架构与版本管理](docs/ARCHITECTURE.md) | 导出事务、模板身份、运行时与 Bridge 边界 |
+| [发布流程](docs/RELEASING.md) | 模板编译、认证、资产不可变规则与 Release 发布 |
+| [Spine 模板](docs/spine.md) | Spine 4.2 与 4.3 静态模板的构建和使用 |
+| [`support-matrix.json`](support-matrix.json) | 平台、Godot 版本、模板与 CI 的机器可读契约 |
+| [GitHub Issues](https://github.com/milesmou/godot-minigame/issues) | 问题报告与功能建议 |
 
 ## 许可证
 
-插件使用 [MIT 许可证](LICENSE)。独立分发的 Godot 引擎保留上游版权声明，详见
+插件代码使用 [MIT 许可证](LICENSE)。独立分发的 Godot 引擎保留上游版权声明，详见
 [`GODOT_COPYRIGHT.txt`](addons/godot-minigame/GODOT_COPYRIGHT.txt) 与
 [`THIRD_PARTY_NOTICES.md`](addons/godot-minigame/THIRD_PARTY_NOTICES.md)。
