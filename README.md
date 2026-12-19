@@ -94,29 +94,11 @@ ttmg dev
 
 ## 引擎模板
 
-插件当前认证的引擎模板如下：
+请打开 [GitHub Pages 编译配置工具](https://milesmou.github.io/godot-minigame/)，选择 Godot
+版本、目标平台和模块，生成 `scons` 命令、`custom.py`、`.gdbuild` 或 Agent 编译规格后，再按
+生成的配置编译引擎模板。
 
-| Godot 编辑器 | 源码提交 | 模板 |
-|---|---|---|
-| `4.7.2.stable` | `ed1daf0bf001` | revision 7 静态模板 |
-| `4.6.3.stable` | `35e80b3a8822` | revision 7 静态模板 |
-| `4.6.1.stable` | `14d19694e0c8` | revision 7 静态模板 |
-
-当前认证模板共同使用：
-
-- Emscripten `4.0.11`；
-- 构建目标 `release`；
-- Bridge ABI `1`；
-- template schema `1`；
-- output schema `1`；
-- `dlink` 关闭。
-
-关闭 `dlink` 的认证 full 模板在引擎部分只包含 `template.json`、`godot.js` 和
-`godot.wasm.br`。`templates` Release 还包含统一的 `templates.json` 清单，记录各 Godot
-版本模板名称与 SHA-256。
-
-`scripts/minigame_templates.json` 定义可构建的 Godot 版本，当前覆盖 `4.5` 到 `4.8` 的多个
-`stable` 版本。只有列入 `support-matrix.json` 和插件认证清单的组合才会被当前插件自动选择。
+插件不内置引擎模板；认证模板从 `templates` Release 下载，并按认证清单中的 SHA-256 校验。
 
 ## 导出与运行时
 

@@ -36,7 +36,6 @@ function workflowName(relativePath) {
 
 const readme = read("README.md");
 const matrix = readJson("support-matrix.json");
-const certified = readJson("addons/godot-minigame/editor/certified_templates.json");
 const exportPlatformSource = read("addons/godot-minigame/editor/export_platform.gd");
 const exporterSource = read("addons/godot-minigame/editor/exporter.gd");
 const sdkSource = read("addons/godot-minigame/runtime/MiniGameSDK.gd");
@@ -93,20 +92,14 @@ assert.ok(readme.includes(`\`${minCache}-${maxCache} MiB\``));
 assert.ok(readme.includes(`默认 \`${defaultCache} MiB\``));
 
 assert.ok(readme.includes(`\`${matrix.pluginVersion}\``));
-assert.ok(readme.includes(`Bridge ABI \`${matrix.bridgeAbi}\``));
-assert.ok(readme.includes(`template schema \`${matrix.templateSchema}\``));
-assert.ok(readme.includes(`output schema \`${matrix.outputManifestSchema}\``));
-assert.match(readme, /`dlink` 关闭/);
-assert.match(readme, /`template\.json`、`godot\.js` 和\s+`godot\.wasm\.br`/);
-
-assert.equal(certified.templates.length, matrix.certified.length);
-for (const entry of certified.templates) {
-  assert.ok(readme.includes(`\`${entry.godotVersion}\``));
-  assert.ok(readme.includes(entry.godotCommit.slice(0, 12)));
-  assert.ok(readme.includes(`revision ${entry.templateRevision}`));
-  assert.ok(readme.includes(`Emscripten \`${entry.emscriptenVersion}\``));
-  assert.ok(readme.includes(`\`${entry.target}\``));
-}
+assert.match(
+  readme,
+  /\[GitHub Pages 编译配置工具\]\(https:\/\/milesmou\.github\.io\/godot-minigame\/\)/,
+  "README must direct template builders to the hosted compile-config site",
+);
+assert.match(readme, /生成 `scons` 命令、`custom\.py`、`\.gdbuild` 或 Agent 编译规格/);
+assert.doesNotMatch(readme, /插件当前认证的引擎模板如下|当前认证模板共同使用/);
+assert.doesNotMatch(readme, /`dlink` 关闭|revision 7 静态模板/);
 
 const tiktokContract = matrix.platformContracts.tiktok;
 assert.match(readme, /`wx`/);
