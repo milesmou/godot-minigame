@@ -350,16 +350,16 @@ async function testHashYieldsAndQueuedSyncCapturesMidHashChanges() {
   assert.equal(f.host.get(hostPath("/userfs/large.save")).at(-1), 9);
 }
 
-async function testTikTokWriteBoundary() {
+async function testTikTokPersistentRoundTrip() {
   const f = await fixture({ platform: "tiktok" });
   put(f.host, hostPath("/userfs/slot.save"), [1]);
   await f.sdk.restorePersistentPaths();
-  const reads = f.calls.manager;
-  await assert.rejects(f.sdk.syncfs(), /not supported on TikTok Native/);
-  await assert.rejects(f.sdk.syncPersistentFiles(["/userfs"], () => {}), /not supported on TikTok Native/);
-  assert.equal(f.calls.manager, reads, "write entry points fail before touching the native filesystem");
-  assert.equal(f.calls.writes.length, 0);
-  assert.equal(f.calls.unlinks.length, 0);
+  put(f.virtual, "/userfs/slot.save", [1, 2]);
+  await f.sdk.syncfs();
+  assert.deepEqual([...f.host.get(hostPath("/userfs/slot.save"))], [1, 2]);
+  f.virtual.delete("/userfs/slot.save");
+  await f.sdk.syncfs();
+  assert.equal(f.host.has(hostPath("/userfs/slot.save")), false);
 }
 
 await testDigestMatchesSha256();
@@ -370,7 +370,7 @@ await testConcurrentSyncSeesChangesAfterInflightSnapshot();
 await testRenameWriteFailurePreservesOldSave();
 await testTypeConflictsFailBeforeHostMutations();
 await testHashYieldsAndQueuedSyncCapturesMidHashChanges();
-await testTikTokWriteBoundary();
+await testTikTokPersistentRoundTrip();
 
 await test("a nested save renamed during a flush survives restart", async () => {
   const f = await fixture();
@@ -522,13 +522,13 @@ await test("an unreadable save is skipped, startup continues, and writeback keep
   assert.deepEqual([...f.host.get(hostPath("/userfs/good.cfg"))], [2]);
 });
 
-await test("TikTok starts with an empty virtual user directory when no host saves exist", async () => {
+await test("TikTok creates the persistent host directory when no host saves exist", async () => {
   const f = await fixture({ platform: "tiktok" });
-  f.manager.access = (options) => options.fail({ errMsg: "access:fail file or directory does not exist" });
+  f.host.delete(hostPath("/userfs"));
   f.virtual.delete("/userfs");
   assert.equal((await f.sdk.restorePersistentPaths()).entries, 0);
   assert.equal(f.virtual.get("/userfs"), null);
-  assert.deepEqual(f.calls.mkdirs, []);
+  assert.deepEqual(f.calls.mkdirs, [hostPath("/userfs")]);
 });
 
 await test("instrumented FS dirty tracking skips idle ticks, hashes only mutated files, and uses zero-copy lookupPath", async () => {
@@ -634,7 +634,10 @@ await test("instrumented FS dirty tracking skips idle ticks, hashes only mutated
     mkdirTree(target) { put(virtual, target, null); },
     rmdir(target) { virtual.delete(target); },
   };
+  const originalOpen = FS.open;
   vm.runInNewContext(copyPatch, { Module, GodotFS: { ENOENT: 44, _mount_points: ["/userfs"] }, FS });
+  assert.equal(FS.__mgDirty, undefined, "dirty tracker must stay lazy until legacy sync APIs are used");
+  assert.equal(FS.open, originalOpen, "FS.open must stay unwrapped on the default IDBFS path");
   sdk.set_engine({
     ensureFSDirectory(target) { FS.mkdirTree(target); },
     copyToFS(target, bytes) { FS.writeFile(target, bytes); },
@@ -646,6 +649,7 @@ await test("instrumented FS dirty tracking skips idle ticks, hashes only mutated
   const preloaded = await sdk.preloadPersistentPaths(["/userfs"]);
   const restored = await sdk.applyPreloadedPersistentPaths(preloaded);
   assert.equal(restored.entries, 2);
+  assert.equal(FS.__mgDirty.tracked, true, "dirty tracker activates when getPersistentDirtyGeneration is queried");
 
   // Idle syncfs must short-circuit without walking or reading FS, even after
   // console/stdout writes to /dev/stdout.
@@ -677,6 +681,46 @@ await test("instrumented FS dirty tracking skips idle ticks, hashes only mutated
   assert.deepEqual(stats.hostUnlinks, [hostPath("/userfs/b.bin")]);
   assert.equal(host.has(hostPath("/userfs/b.bin")), false);
   assert.equal(host.get(hostPath("/userfs/c.bin")).byteLength, 64);
+});
+
+await test("IDBFS exporter patch registers an eviction hook that unlinks evicted cache files from MEMFS", async () => {
+  const start = exporter.indexOf("var _module_idbfs_patch := (");
+  const end = exporter.indexOf("\t)\n", start);
+  assert.ok(start > 0 && end > start, "exporter must define _module_idbfs_patch");
+  const block = exporter.slice(start, end);
+  const parts = [...block.matchAll(/"((?:\\.|[^"\\])*)"/g)].map((m) => JSON.parse(`"${m[1]}"`));
+  const idbfsPatch = parts.join("");
+
+  const unlinked = [];
+  const tracked = [];
+  let registeredHook = null;
+  const idbfsHandle = {
+    setEvictHook(hook) { registeredHook = hook; },
+    track(target, pin) { tracked.push([target, pin]); return Promise.resolve(true); },
+  };
+  const Module = {};
+  const FS = {
+    open(target) { return { path: target }; },
+    unlink(target) { unlinked.push(target); },
+  };
+  const sandbox = {
+    Module,
+    GodotFS: { _idbfs: true, sync: () => Promise.resolve(null) },
+    FS,
+    GameGlobal: { __godotMinigameIDBFS: idbfsHandle },
+    globalThis: {},
+  };
+  vm.runInNewContext(idbfsPatch, sandbox);
+  assert.equal(typeof registeredHook, "function", "IDBFS patch must install MEMFS eviction hook");
+  registeredHook("/userfs/.godot-minigame-cache/evicted.pck");
+  assert.deepEqual(unlinked, ["/userfs/.godot-minigame-cache/evicted.pck"]);
+
+  FS.open("/userfs/.godot-minigame-cache/live.pck", "r");
+  assert.deepEqual(tracked, [["/userfs/.godot-minigame-cache/live.pck", true]]);
+  assert.ok(
+    exporter.includes('var indexedDB=window.indexedDB;'),
+    "exporter preamble must bind bare indexedDB to adapter window for Emscripten 6+ IDBFS",
+  );
 });
 
 console.log("persistence_sync.test.mjs: ok");

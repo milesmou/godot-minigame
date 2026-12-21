@@ -529,6 +529,14 @@ class Loader {
           console.error("[sync:hide]", error);
           result = false;
         }
+        try {
+          const idbfs = _global.__godotMinigameIDBFS;
+          if (idbfs && typeof idbfs.flush === "function") {
+            await idbfs.flush();
+          }
+        } catch (error) {
+          console.error("[sync:hide:flush]", error);
+        }
       } while (this._hideSyncPending && this.state !== "disposed");
       return result;
     };

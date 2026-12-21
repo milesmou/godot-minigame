@@ -9,5 +9,5 @@ export const PlatformRuntime = createPlatformRuntime({
   api: host?.game,
   wasmName: "TTWebAssembly",
   paymentMethod: "pay",
-  storageBackend: "storage",
+  storageBackend: "files",
 });

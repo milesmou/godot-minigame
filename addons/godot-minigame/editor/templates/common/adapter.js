@@ -705,12 +705,7 @@ const _memoryIndexedDB = {
 
 let _indexedDB = _memoryIndexedDB;
 let _idbfs = null;
-if (PlatformRuntime.storageBackend === "storage") {
-  if (PlatformRuntime.hasAll(["getStorageSync", "setStorageSync", "removeStorageSync"])) {
-    _idbfs = createMiniGameIDBFS({ storage: _api });
-    _indexedDB = _idbfs;
-  }
-} else if (PlatformRuntime.has("getFileSystemManager")) {
+if (PlatformRuntime.has("getFileSystemManager")) {
   try {
     _idbfs = createMiniGameIDBFS({
       api: _api,

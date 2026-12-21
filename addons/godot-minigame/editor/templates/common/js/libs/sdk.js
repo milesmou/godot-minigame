@@ -129,12 +129,6 @@ function _unsupported(apiName) {
 const TIKTOK_STORAGE_INFO_ERROR =
   "TTMinis.game.getStorageInfoSync is disabled on TikTok Native because it can crash the host process";
 
-const TIKTOK_PUBLIC_FILE_SYSTEM_ERROR =
-  "TTMinis.game FileSystemManager is not supported through the public bridge on TikTok Native because native calls can crash the host process";
-
-const TIKTOK_PERSISTENT_WRITE_ERROR =
-  "TTMinis.game persistent file-system writes are not supported on TikTok Native because they can crash the host process";
-
 function _isBlockedTikTokStorageInfo(apiName) {
   return PlatformRuntime.platform === "tiktok" && apiName === "getStorageInfoSync";
 }
@@ -142,15 +136,6 @@ function _isBlockedTikTokStorageInfo(apiName) {
 function _isBlockedTikTokBattery(apiName) {
   return PlatformRuntime.platform === "tiktok"
     && (apiName === "getBatteryInfo" || apiName === "getBatteryInfoSync");
-}
-
-function _isBlockedTikTokPublicFileSystem(apiName) {
-  return PlatformRuntime.platform === "tiktok"
-    && (apiName === "fileSystemCall" || apiName === "getFileSystemManager");
-}
-
-function _isBlockedTikTokPersistentWrite() {
-  return PlatformRuntime.platform === "tiktok";
 }
 
 function _tiktokBatteryUnsupported(apiName) {
@@ -499,10 +484,6 @@ class GodotSDK {
     }
     if (_isBlockedTikTokStorageInfo(apiName)) {
       callback(apiName, false, "", TIKTOK_STORAGE_INFO_ERROR);
-      return;
-    }
-    if (_isBlockedTikTokPublicFileSystem(apiName)) {
-      callback(apiName, false, "", TIKTOK_PUBLIC_FILE_SYSTEM_ERROR);
       return;
     }
     const fn = _api[apiName];
@@ -1771,10 +1752,6 @@ class GodotSDK {
   }
 
   fileSystemCall(method, optionsJson, callback) {
-    if (_isBlockedTikTokPublicFileSystem("fileSystemCall")) {
-      callback(method || "", false, "", TIKTOK_PUBLIC_FILE_SYSTEM_ERROR);
-      return;
-    }
     if (typeof _api.getFileSystemManager !== "function") {
       callback(method || "", false, "", _unsupported("getFileSystemManager"));
       return;
@@ -4418,10 +4395,7 @@ class GodotSDK {
     }
   }
 
-  _persistentHost(operation, access = "read") {
-    if (access === "write" && _isBlockedTikTokPersistentWrite()) {
-      throw new Error(TIKTOK_PERSISTENT_WRITE_ERROR);
-    }
+  _persistentHost(operation) {
     if (!_api.env || !_api.env.USER_DATA_PATH) {
       throw new Error(`${operation} requires env.USER_DATA_PATH`);
     }
@@ -4529,16 +4503,7 @@ class GodotSDK {
 
     const scanDir = async (root) => {
       const platformRoot = `${userDataPath}${root}`;
-      if (_isBlockedTikTokPersistentWrite()) {
-        try {
-          await _fsCall(fs, "access", { path: platformRoot });
-        } catch (error) {
-          if (_isMissingHostPath(error)) return;
-          throw error;
-        }
-      } else {
-        await this._accessOrMkdir(fs, platformRoot);
-      }
+      await this._accessOrMkdir(fs, platformRoot);
       directories.push(root);
       const result = await _fsCall(fs, "readdir", { dirPath: platformRoot });
       const names = Array.isArray(result.files)
@@ -4562,9 +4527,7 @@ class GodotSDK {
             // Skipped files stay out of the sync baseline, so writeback never
             // deletes them; a later save to the same path replaces them.
             if (!bytes) return;
-            const digest = _isBlockedTikTokPersistentWrite()
-              ? ""
-              : await this._persistentDigest(bytes, 1024 * 1024, 16);
+            const digest = await this._persistentDigest(bytes, 1024 * 1024, 16);
             files.push({ path: child, bytes, digest });
           } else {
             throw new Error(`FileSystemManager.stat returned an unknown entry type for ${child}`);
@@ -4650,13 +4613,11 @@ class GodotSDK {
     const paths = this._persistentPaths && this._persistentPaths.length > 0
       ? this._persistentPaths.slice()
       : ["/userfs"];
-    const operation = _isBlockedTikTokPersistentWrite()
-      ? Promise.reject(new Error(TIKTOK_PERSISTENT_WRITE_ERROR))
-      : !this.engine || typeof this.engine.copyFSToAdapter !== "function"
-        ? Promise.reject(new Error("Persistent sync unavailable: Engine.copyFSToAdapter() is missing"))
-        : (this._persistentSyncTail || Promise.resolve())
-          .catch(() => {})
-          .then(() => this.engine.copyFSToAdapter(this, paths));
+    const operation = !this.engine || typeof this.engine.copyFSToAdapter !== "function"
+      ? Promise.reject(new Error("Persistent sync unavailable: Engine.copyFSToAdapter() is missing"))
+      : (this._persistentSyncTail || Promise.resolve())
+        .catch(() => {})
+        .then(() => this.engine.copyFSToAdapter(this, paths));
     // Queue complete snapshots, including calls made while a previous write is
     // pending. A failed operation must not poison later retries.
     this._persistentSyncTail = operation;

@@ -315,39 +315,30 @@ async function testStorageInfoStillWorksOnWeChatAndDouyin() {
   }
 }
 
-async function testTikTokPublicFileSystemAndWritebackNeverCallTheHost() {
-  const providerCases = [
-    ["TTMinis.game", {}],
-    ["GameGlobal.TTMinis.game", { gameGlobalProvider: true }],
-    ["TTMinis.game with wx/tt aliases", { aliases: true }],
-    ["GameGlobal.TTMinis.game with wx/tt aliases", { gameGlobalProvider: true, aliases: true }],
+async function testFileSystemWritePathsWorkOnAllPlatforms() {
+  const cases = [
+    ["wechat", "wechat", {}],
+    ["douyin", "douyin", {}],
+    ["tiktok (TTMinis.game)", "tiktok", {}],
+    ["tiktok (GameGlobal.TTMinis.game)", "tiktok", { gameGlobalProvider: true }],
+    ["tiktok (TTMinis.game with wx/tt aliases)", "tiktok", { aliases: true }],
+    ["tiktok (GameGlobal.TTMinis.game with wx/tt aliases)", "tiktok", { gameGlobalProvider: true, aliases: true }],
   ];
-  const publicError = "TTMinis.game FileSystemManager is not supported through the public bridge on TikTok Native because native calls can crash the host process";
-  const writeError = "TTMinis.game persistent file-system writes are not supported on TikTok Native because they can crash the host process";
-
-  for (const [providerName, providerOptions] of providerCases) {
-    let envReads = 0;
-    let managerPropertyReads = 0;
+  for (const [label, platform, providerOptions] of cases) {
     let managerCalls = 0;
+    let writeCalls = 0;
+    let accessCalls = 0;
+    let engineWritebackCalls = 0;
     let wxAliasCalls = 0;
     let ttAliasCalls = 0;
-    let engineWritebackCalls = 0;
-    const readCalls = [];
     const manager = {
       access(options) {
-        readCalls.push("access");
+        accessCalls += 1;
         options.success({});
       },
-      mkdir(options) {
-        readCalls.push("mkdir");
-        options.success({});
-      },
-      readdir(options) {
-        readCalls.push("readdir");
-        options.success({ files: ["slot.save"] });
-      },
+      mkdir(options) { options.success({}); },
+      readdir(options) { options.success({ files: ["slot.save"] }); },
       stat(options) {
-        readCalls.push("stat");
         options.success({
           stats: {
             isDirectory() { return false; },
@@ -356,33 +347,13 @@ async function testTikTokPublicFileSystemAndWritebackNeverCallTheHost() {
         });
       },
       readFile(options) {
-        readCalls.push("readFile");
         options.success({ data: new Uint8Array([7, 8]).buffer });
       },
-      writeFile() {
-        throw new Error("unsafe TikTok host write must not run");
+      writeFile(options) {
+        writeCalls += 1;
+        options.success({ errMsg: "writeFile:ok" });
       },
     };
-    const api = {};
-    Object.defineProperties(api, {
-      env: {
-        configurable: true,
-        get() {
-          envReads += 1;
-          return { USER_DATA_PATH: "ttfile://user" };
-        },
-      },
-      getFileSystemManager: {
-        configurable: true,
-        get() {
-          managerPropertyReads += 1;
-          return () => {
-            managerCalls += 1;
-            return manager;
-          };
-        },
-      },
-    });
     const aliasApi = (increment) => ({
       getFileSystemManager() {
         increment();
@@ -394,104 +365,13 @@ async function testTikTokPublicFileSystemAndWritebackNeverCallTheHost() {
       wxAlias: providerOptions.aliases ? aliasApi(() => { wxAliasCalls += 1; }) : undefined,
       ttAlias: providerOptions.aliases ? aliasApi(() => { ttAliasCalls += 1; }) : undefined,
     };
-    const { GodotSDK } = await loadSdkWithApi(api, "tiktok", options);
-    const sdk = new GodotSDK();
-    const initialEnvReads = envReads;
-    const initialManagerPropertyReads = managerPropertyReads;
-
-    let publicResult = null;
-    sdk.fileSystemCall("writeFile", JSON.stringify({
-      filePath: "ttfile://user/unsafe.tmp",
-      data: "unsafe",
-      encoding: "utf8",
-    }), (...args) => { publicResult = args; });
-    assert.deepEqual(publicResult, ["writeFile", false, "", publicError], providerName);
-
-    let genericResult = null;
-    sdk.callApi("getFileSystemManager", JSON.stringify({ _args: [] }), (...args) => {
-      genericResult = args;
-    });
-    assert.deepEqual(genericResult, ["getFileSystemManager", false, "", publicError], providerName);
-    assert.equal(envReads, initialEnvReads, `${providerName} public gates must not read env`);
-    assert.equal(
-      managerPropertyReads,
-      initialManagerPropertyReads,
-      `${providerName} public gates must not read getFileSystemManager`,
-    );
-    assert.equal(managerCalls, 0, `${providerName} public gates must make zero manager calls`);
-
-    const ensured = [];
-    const copied = [];
-    sdk.set_engine({
-      ensureFSDirectory(path) { ensured.push(path); },
-      copyToFS(path, bytes) { copied.push([path, [...new Uint8Array(bytes)]]); },
-      copyFSToAdapter() {
-        engineWritebackCalls += 1;
-        return Promise.resolve();
-      },
-    });
-    const restored = await sdk.restorePersistentPaths(["/userfs"]);
-    assert.deepEqual(restored, { method: "copyToFS", paths: ["/userfs"], entries: 1 }, providerName);
-    assert.deepEqual(ensured, ["/userfs"], providerName);
-    assert.deepEqual(copied, [["/userfs/slot.save", [7, 8]]], providerName);
-    assert.deepEqual(readCalls, ["access", "readdir", "stat", "readFile"], providerName);
-    assert.equal(managerCalls, 1, `${providerName} internal read-only restore must remain enabled`);
-
-    const envReadsAfterRestore = envReads;
-    const managerPropertyReadsAfterRestore = managerPropertyReads;
-    const managerCallsAfterRestore = managerCalls;
-    assert.throws(
-      () => sdk._persistentHost("writeFile", "write"),
-      (error) => error.message === writeError,
-      providerName,
-    );
-    await assert.rejects(
-      sdk.writeFile("/userfs/unsafe.tmp", new Uint8Array([1, 2])),
-      (error) => error.message === writeError,
-      providerName,
-    );
-    await assert.rejects(
-      sdk.syncfs(),
-      (error) => error.message === writeError,
-      providerName,
-    );
-    assert.equal(envReads, envReadsAfterRestore, `${providerName} write gates must not read env`);
-    assert.equal(
-      managerPropertyReads,
-      managerPropertyReadsAfterRestore,
-      `${providerName} write gates must not read getFileSystemManager`,
-    );
-    assert.equal(managerCalls, managerCallsAfterRestore, `${providerName} write gates must make zero manager calls`);
-    assert.equal(engineWritebackCalls, 0, `${providerName} sync must not invoke engine writeback`);
-    assert.equal(wxAliasCalls, 0, `${providerName} must not call the wx alias`);
-    assert.equal(ttAliasCalls, 0, `${providerName} must not call the tt alias`);
-  }
-}
-
-async function testFileSystemWritePathsStillWorkOnWeChatAndDouyin() {
-  for (const platform of ["wechat", "douyin"]) {
-    let managerCalls = 0;
-    let writeCalls = 0;
-    let accessCalls = 0;
-    let engineWritebackCalls = 0;
-    const manager = {
-      access(options) {
-        accessCalls += 1;
-        options.success({});
-      },
-      mkdir(options) { options.success({}); },
-      writeFile(options) {
-        writeCalls += 1;
-        options.success({ errMsg: "writeFile:ok" });
-      },
-    };
     const { GodotSDK } = await loadSdkWithApi({
       env: { USER_DATA_PATH: "/host-data" },
       getFileSystemManager() {
         managerCalls += 1;
         return manager;
       },
-    }, platform);
+    }, platform, options);
     const sdk = new GodotSDK();
 
     let publicResult = null;
@@ -505,28 +385,39 @@ async function testFileSystemWritePathsStillWorkOnWeChatAndDouyin() {
       true,
       JSON.stringify({ errMsg: "writeFile:ok" }),
       "",
-    ], platform);
+    ], label);
 
     let genericResult = null;
     sdk.callApi("getFileSystemManager", JSON.stringify({ _args: [] }), (...args) => {
       genericResult = args;
     });
-    assert.deepEqual(genericResult, ["getFileSystemManager", true, "{}", ""], platform);
+    assert.deepEqual(genericResult, ["getFileSystemManager", true, "{}", ""], label);
 
-    await sdk.writeFile("/userfs/direct.save", new Uint8Array([1]));
+    const ensured = [];
+    const copied = [];
     sdk.set_engine({
+      ensureFSDirectory(path) { ensured.push(path); },
+      copyToFS(path, bytes) { copied.push([path, [...new Uint8Array(bytes)]]); },
       async copyFSToAdapter(adapter, paths) {
         engineWritebackCalls += 1;
-        assert.deepEqual(paths, ["/userfs"], platform);
+        assert.deepEqual(paths, ["/userfs"], label);
         await adapter.writeFile("/userfs/sync.save", new Uint8Array([2]));
       },
     });
-    assert.equal(await sdk.syncfs(), true, platform);
+    const restored = await sdk.restorePersistentPaths(["/userfs"]);
+    assert.deepEqual(restored, { method: "copyToFS", paths: ["/userfs"], entries: 1 }, label);
+    assert.deepEqual(ensured, ["/userfs"], label);
+    assert.deepEqual(copied, [["/userfs/slot.save", [7, 8]]], label);
+
+    await sdk.writeFile("/userfs/direct.save", new Uint8Array([1]));
+    assert.equal(await sdk.syncfs(), true, label);
     // fileSystemCall + callApi("getFileSystemManager") + cached persistent singleton
-    assert.equal(managerCalls, 3, `${platform} manager calls must remain enabled`);
-    assert.equal(writeCalls, 3, `${platform} writes must remain enabled`);
-    assert.equal(accessCalls, 2, `${platform} persistent directory checks must remain enabled`);
-    assert.equal(engineWritebackCalls, 1, `${platform} sync must remain enabled`);
+    assert.equal(managerCalls, 3, `${label} manager calls must remain enabled`);
+    assert.equal(writeCalls, 3, `${label} writes must remain enabled`);
+    assert.equal(accessCalls, 1, `${label} persistent root directory check runs on restore`);
+    assert.equal(engineWritebackCalls, 1, `${label} sync must remain enabled`);
+    assert.equal(wxAliasCalls, 0, `${label} must not call the wx alias`);
+    assert.equal(ttAliasCalls, 0, `${label} must not call the tt alias`);
   }
 }
 
@@ -4488,8 +4379,7 @@ await testHttpRequestsCompleteIndependently();
 await testCallApiReportsUnsupportedMethods();
 await testTikTokStorageInfoNeverCallsTheHost();
 await testStorageInfoStillWorksOnWeChatAndDouyin();
-await testTikTokPublicFileSystemAndWritebackNeverCallTheHost();
-await testFileSystemWritePathsStillWorkOnWeChatAndDouyin();
+await testFileSystemWritePathsWorkOnAllPlatforms();
 await testPaymentUsesTheSelectedPlatformContract();
 await testTikTokShortcutAndMissionWrappers();
 await testTikTokShortcutAndMissionWrappersFailSafe();

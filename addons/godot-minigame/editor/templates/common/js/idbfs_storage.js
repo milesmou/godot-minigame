@@ -8,12 +8,25 @@
  */
 
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const BASE64_LOOKUP = (() => {
+  const table = new Uint8Array(128).fill(255);
+  for (let i = 0; i < BASE64.length; i += 1) {
+    table[BASE64.charCodeAt(i)] = i;
+  }
+  return table;
+})();
 const MANIFEST_VERSION = 1;
 const IDBFS_DATABASE_VERSION = 21;
 const HOST_ROOT = "/godot-minigame-idbfs";
 const CACHE_SEGMENT = ".godot-minigame-cache";
 const DEFAULT_CACHE_MAX_BYTES = 64 * 1024 * 1024;
 const ACCESS_FLUSH_DELAY_MS = 750;
+const CURSOR_YIELD_BATCH = 64;
+const ASYNC_YIELD_BUDGET_MS = 8;
+
+const scheduleMicrotask = (callback) => {
+  Promise.resolve().then(callback);
+};
 
 function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
@@ -75,39 +88,40 @@ function bytesFrom(value) {
   return new Uint8Array(value || 0);
 }
 
-function encodeBase64(bytes) {
-  let output = "";
-  for (let i = 0; i < bytes.length; i += 3) {
-    const a = bytes[i];
-    const hasB = i + 1 < bytes.length;
-    const hasC = i + 2 < bytes.length;
-    const b = hasB ? bytes[i + 1] : 0;
-    const c = hasC ? bytes[i + 2] : 0;
-    output += BASE64[a >> 2];
-    output += BASE64[((a & 3) << 4) | (b >> 4)];
-    output += hasB ? BASE64[((b & 15) << 2) | (c >> 6)] : "=";
-    output += hasC ? BASE64[c & 63] : "=";
-  }
-  return output;
-}
-
 function decodeBase64(text) {
-  const clean = String(text || "").replace(/\s+/g, "");
+  const raw = String(text || "");
+  const clean = /\s/.test(raw) ? raw.replace(/\s+/g, "") : raw;
   if (clean.length % 4 !== 0) throw new Error("Truncated IDBFS base64 payload");
+  if (clean.length === 0) return new Uint8Array(0);
   const padding = clean.endsWith("==") ? 2 : clean.endsWith("=") ? 1 : 0;
   const output = new Uint8Array((clean.length / 4) * 3 - padding);
   let offset = 0;
   for (let i = 0; i < clean.length; i += 4) {
-    const a = BASE64.indexOf(clean[i]);
-    const b = BASE64.indexOf(clean[i + 1]);
-    const c = clean[i + 2] === "=" ? 0 : BASE64.indexOf(clean[i + 2]);
-    const d = clean[i + 3] === "=" ? 0 : BASE64.indexOf(clean[i + 3]);
-    if (a < 0 || b < 0 || c < 0 || d < 0) throw new Error("Invalid IDBFS base64 payload");
+    const c0 = clean.charCodeAt(i);
+    const c1 = clean.charCodeAt(i + 1);
+    const c2 = clean.charCodeAt(i + 2);
+    const c3 = clean.charCodeAt(i + 3);
+    const a = c0 < 128 ? BASE64_LOOKUP[c0] : 255;
+    const b = c1 < 128 ? BASE64_LOOKUP[c1] : 255;
+    const c = c2 === 61 ? 0 : (c2 < 128 ? BASE64_LOOKUP[c2] : 255);
+    const d = c3 === 61 ? 0 : (c3 < 128 ? BASE64_LOOKUP[c3] : 255);
+    if (a === 255 || b === 255 || c === 255 || d === 255) throw new Error("Invalid IDBFS base64 payload");
     output[offset++] = (a << 2) | (b >> 4);
     if (offset < output.length) output[offset++] = ((b & 15) << 4) | (c >> 2);
     if (offset < output.length) output[offset++] = ((c & 3) << 6) | d;
   }
   return output;
+}
+
+function binaryBytesFromHost(value) {
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  if (Object.prototype.toString.call(value) === "[object ArrayBuffer]") {
+    try { return new Uint8Array(value); } catch (_) {}
+  }
+  return null;
 }
 
 function toError(value) {
@@ -182,9 +196,17 @@ function createCursor(entries, indexName) {
   });
   let cursorRequest = null;
   let offset = 0;
+  let batchStarted = Date.now();
+  let stepsInBatch = 0;
 
   function scheduleNext() {
-    setTimeout(() => {
+    const shouldYield = stepsInBatch >= CURSOR_YIELD_BATCH
+      || (stepsInBatch > 0 && Date.now() - batchStarted >= ASYNC_YIELD_BUDGET_MS);
+    const dispatch = () => {
+      if (shouldYield) {
+        batchStarted = Date.now();
+        stepsInBatch = 0;
+      }
       if (offset >= entries.length) {
         if (cursorRequest && !cursorRequest._finished) {
           cursorRequest._finished = true;
@@ -192,6 +214,7 @@ function createCursor(entries, indexName) {
         }
         return;
       }
+      stepsInBatch += 1;
       const [path, entry] = entries[offset++];
       const cursor = {
         key: indexName === "timestamp" ? new Date(entry.timestamp) : path,
@@ -204,7 +227,9 @@ function createCursor(entries, indexName) {
         },
       };
       if (cursorRequest && !cursorRequest._finished) cursorRequest._succeed(cursor);
-    }, 0);
+    };
+    if (shouldYield) setTimeout(dispatch, 0);
+    else scheduleMicrotask(dispatch);
   }
 
   return function openKeyCursor() {
@@ -218,7 +243,7 @@ function createCursor(entries, indexName) {
 export function createMiniGameIDBFS(options = {}) {
   const api = options.api || null;
   const fs = options.fs || null;
-  const storage = options.storage;
+  let evictHook = typeof options.onEvict === "function" ? options.onEvict : null;
   const configuration = Object.assign(
     {},
     typeof globalThis !== "undefined"
@@ -253,7 +278,6 @@ export function createMiniGameIDBFS(options = {}) {
   const resolvedStates = new Map();
 
   function hostBasePath() {
-    if (storage) return "";
     const env = api && api.env;
     const base = env && env.USER_DATA_PATH ? String(env.USER_DATA_PATH) : options.userDataPath;
     if (!base) throw new Error("IDBFS storage requires USER_DATA_PATH");
@@ -357,31 +381,38 @@ export function createMiniGameIDBFS(options = {}) {
     }
   }
 
-  async function readHostFile(path) {
+  async function readHostFile(path, expectedSize = null) {
+    const expected = expectedSize !== null && expectedSize !== undefined && Number.isFinite(Number(expectedSize))
+      ? Math.max(0, Number(expectedSize))
+      : null;
+    if (expected === 0) return new Uint8Array(0);
+    try {
+      const binaryResult = await fsCall("readFile", { filePath: path });
+      const raw = binaryResult && binaryResult.data;
+      const bytes = binaryBytesFromHost(raw);
+      if (bytes && (expected === null || bytes.byteLength === expected)) return bytes;
+      if (expected === null && raw === "") return new Uint8Array(0);
+    } catch (error) {
+      if (isMissingError(error)) throw error;
+    }
     const result = await fsCall("readFile", { filePath: path, encoding: "base64" });
-    const payload = result.data;
+    const payload = result && result.data;
     if (payload === undefined || payload === null) return new Uint8Array(0);
     if (typeof payload !== "string") throw new Error(`Unexpected IDBFS read result for ${path}`);
     return decodeBase64(payload);
   }
 
   async function readManifest(state) {
-    if (!storage) await ensureDirectory(state.dataRoot);
+    await ensureDirectory(state.dataRoot);
     try {
-      const text = storage
-        ? storage.getStorageSync(state.manifestPath)
-        : new TextDecoder().decode(await readHostFile(state.manifestPath));
+      const text = new TextDecoder().decode(await readHostFile(state.manifestPath));
       if (!text) return;
       const parsed = JSON.parse(text);
       if (!parsed || parsed.version !== MANIFEST_VERSION || !parsed.entries || typeof parsed.entries !== "object") {
         throw new Error(`Unsupported IDBFS manifest in ${state.manifestPath}`);
       }
       for (const [path, entry] of Object.entries(parsed.entries)) {
-        if (storage && !isDirectory(entry.mode) && typeof entry.data !== "string") {
-          throw new Error("Missing IDBFS storage payload");
-        }
         state.entries.set(path, {
-          data: entry.data,
           timestamp: Number(entry.timestamp),
           mode: Number(entry.mode),
           size: Math.max(0, Number(entry.size) || 0),
@@ -390,12 +421,18 @@ export function createMiniGameIDBFS(options = {}) {
         });
       }
     } catch (error) {
-      if (storage || !isMissingError(error)) throw error;
+      if (!isMissingError(error)) throw error;
     }
   }
 
+  function markManifestDirty(state) {
+    state.manifestGeneration += 1;
+    state.manifestDirty = true;
+  }
+
   async function persistManifest(state) {
-    const snapshotGeneration = state.accessGeneration;
+    const snapshotAccessGeneration = state.accessGeneration;
+    const snapshotManifestGeneration = state.manifestGeneration;
     const entries = {};
     for (const [path, entry] of state.entries.entries()) {
       entries[path] = {
@@ -403,17 +440,15 @@ export function createMiniGameIDBFS(options = {}) {
         mode: entry.mode,
         size: entry.size,
         lastUsed: entry.lastUsed,
-        data: entry.data,
       };
     }
     const snapshot = JSON.stringify({ version: MANIFEST_VERSION, entries });
-    if (storage) {
-      storage.setStorageSync(state.manifestPath, snapshot);
-    } else {
-      await writeHostFile(state.manifestPath, new TextEncoder().encode(snapshot));
-    }
-    if (state.accessGeneration === snapshotGeneration) {
+    await writeHostFile(state.manifestPath, new TextEncoder().encode(snapshot));
+    if (state.accessGeneration === snapshotAccessGeneration) {
       state.accessDirty = false;
+    }
+    if (state.manifestGeneration === snapshotManifestGeneration) {
+      state.manifestDirty = false;
     }
   }
 
@@ -441,7 +476,6 @@ export function createMiniGameIDBFS(options = {}) {
   }
 
   async function removeHostEntry(state, path, entry) {
-    if (storage) return;
     const hostPath = hostPathFor(state, path);
     try {
       if (isDirectory(entry.mode)) {
@@ -477,6 +511,7 @@ export function createMiniGameIDBFS(options = {}) {
     replacementDelta = 0,
     incomingPath = "",
     projectedBytes = null,
+    deferPersist = false,
   ) {
     if (!(maxBytes > 0) || cacheWarning <= 0) {
       return { removedFiles: 0, freedBytes: 0, evictedCount: 0 };
@@ -501,26 +536,23 @@ export function createMiniGameIDBFS(options = {}) {
       await removeHostEntry(state, item.path, item.entry);
       const size = Math.max(0, Number(item.entry.size) || 0);
       state.entries.delete(item.path);
+      if (evictHook) {
+        try { evictHook(item.path); } catch (_) {}
+      }
       remaining -= size;
       result.removedFiles += 1;
       result.evictedCount += 1;
       result.freedBytes += size;
     }
-    if (result.removedFiles > 0) await persistManifest(state);
+    if (result.removedFiles > 0) {
+      markManifestDirty(state);
+      if (!deferPersist) await persistManifest(state);
+    }
     return result;
   }
 
   function withLock(state, operation) {
-    const next = state.lock.catch(() => {}).then(async () => {
-      if (!storage) return operation();
-      const previous = new Map(state.entries);
-      try {
-        return await operation();
-      } catch (error) {
-        state.entries = previous;
-        throw error;
-      }
-    });
+    const next = state.lock.catch(() => {}).then(() => operation());
     state.lock = next;
     return next;
   }
@@ -536,6 +568,8 @@ export function createMiniGameIDBFS(options = {}) {
       accessDirty: false,
       accessFlushTimer: null,
       accessGeneration: 0,
+      manifestDirty: false,
+      manifestGeneration: 0,
       deleted: false,
     };
     await readManifest(state);
@@ -576,21 +610,60 @@ export function createMiniGameIDBFS(options = {}) {
     let pending = 0;
     let finished = false;
     let completionRequested = false;
-    let completionTimer = null;
+    let completionScheduled = false;
+    let committing = false;
+    let hasMutation = false;
     let queue = Promise.resolve();
 
-    function fireComplete() {
-      if (finished || !completionRequested || pending > 0) return;
+    async function flushTransactionManifest() {
+      if (!hasMutation && !state.manifestDirty) return;
+      await withLock(state, async () => {
+        if (!state.deleted && state.manifestDirty) {
+          await persistManifest(state);
+        }
+      });
+      hasMutation = false;
+    }
+
+    function failTransaction(error, targetReq = null) {
+      const normalized = toError(error);
+      transaction.error = normalized;
+      if (targetReq) targetReq._fail(normalized);
+      if (errorHandler) errorHandler({ target: targetReq || transaction, preventDefault() {} });
+      if (abortHandler) abortHandler({ target: transaction });
       finished = true;
-      if (completeHandler) completeHandler({ target: transaction });
+    }
+
+    function fireComplete() {
+      if (finished || committing || pending > 0) return;
+      if (!hasMutation && !state.manifestDirty) {
+        if (!completionRequested) return;
+        finished = true;
+        if (completeHandler) completeHandler({ target: transaction });
+        return;
+      }
+      committing = true;
+      flushTransactionManifest().then(() => {
+        committing = false;
+        if (finished) return;
+        if (pending > 0) return;
+        if (!completionRequested) return;
+        finished = true;
+        if (completeHandler) completeHandler({ target: transaction });
+      }, (error) => {
+        committing = false;
+        if (finished) return;
+        failTransaction(error);
+      });
     }
 
     function scheduleCompletion() {
-      if (finished || completionTimer !== null) return;
-      completionTimer = setTimeout(() => {
-        completionTimer = null;
+      if (finished || completionScheduled || committing) return;
+      completionScheduled = true;
+      scheduleMicrotask(() => {
+        completionScheduled = false;
         fireComplete();
-      }, 0);
+      });
     }
 
     const transaction = {
@@ -624,6 +697,9 @@ export function createMiniGameIDBFS(options = {}) {
       get: () => abortHandler,
       set: (callback) => { abortHandler = callback; },
     });
+    transaction._markMutated = () => {
+      hasMutation = true;
+    };
     transaction._enqueue = (operation) => {
       const req = request();
       req.transaction = transaction;
@@ -635,23 +711,23 @@ export function createMiniGameIDBFS(options = {}) {
         }
         try {
           const value = await operation();
-          await new Promise((resolveStep) => setTimeout(() => {
+          await new Promise((resolveStep) => scheduleMicrotask(() => {
             req._succeed(value);
             pending -= 1;
-            if (pending === 0 && completionRequested) scheduleCompletion();
+            if (pending === 0 && (completionRequested || hasMutation || state.manifestDirty)) {
+              scheduleCompletion();
+            }
             resolveStep();
-          }, 0));
+          }));
         } catch (error) {
-          const normalized = toError(error);
-          transaction.error = normalized;
-          await new Promise((resolveStep) => setTimeout(() => {
-            req._fail(normalized);
+          if (hasMutation || state.manifestDirty) {
+            try { await flushTransactionManifest(); } catch (_) {}
+          }
+          await new Promise((resolveStep) => scheduleMicrotask(() => {
             pending -= 1;
-            if (errorHandler) errorHandler({ target: req, preventDefault() {} });
-            if (abortHandler) abortHandler({ target: transaction });
-            finished = true;
+            failTransaction(error, req);
             resolveStep();
-          }, 0));
+          }));
         }
       });
       return req;
@@ -684,7 +760,7 @@ export function createMiniGameIDBFS(options = {}) {
             mode: meta.mode,
           };
           if (!isDirectory(meta.mode)) {
-            entry.contents = storage ? decodeBase64(meta.data) : await readHostFile(hostPathFor(state, path));
+            entry.contents = await readHostFile(hostPathFor(state, path), meta.size);
           }
           return entry;
         });
@@ -707,6 +783,7 @@ export function createMiniGameIDBFS(options = {}) {
               replacementDelta,
               key,
               currentTotal + replacementDelta,
+              true,
             );
             const remainingTotal = cacheTotalBytes(state) - existingSize;
             if (cacheMaxBytes > 0 && remainingTotal + size > cacheMaxBytes) {
@@ -717,19 +794,17 @@ export function createMiniGameIDBFS(options = {}) {
               throw error;
             }
           }
-          if (!storage) {
-            if (directory) await ensureDirectory(hostPath);
-            else await writeHostFile(hostPath, entry.contents);
-          }
+          if (directory) await ensureDirectory(hostPath);
+          else await writeHostFile(hostPath, entry.contents);
           state.entries.set(key, {
-            data: storage && !directory ? encodeBase64(entry.contents) : undefined,
             timestamp: entry.timestamp,
             mode: entry.mode,
             size,
             lastUsed: isCachePath(key) ? Date.now() : entry.timestamp,
             pinned: !!existing?.pinned || pinnedPaths.has(key) || isSessionPinned(key),
           });
-          await persistManifest(state);
+          markManifestDirty(state);
+          transaction._markMutated();
           return key;
         }));
       },
@@ -738,17 +813,24 @@ export function createMiniGameIDBFS(options = {}) {
           const key = String(path);
           const meta = state.entries.get(key);
           if (meta) await removeHostEntry(state, key, meta);
-          if (state.entries.delete(key)) await persistManifest(state);
+          if (state.entries.delete(key)) {
+            markManifestDirty(state);
+            transaction._markMutated();
+          }
           return undefined;
         }));
       },
       clear() {
         return transaction._enqueue(async () => withLock(state, async () => {
+          const hadEntries = state.entries.size > 0;
           for (const [path, meta] of Array.from(state.entries.entries())) {
             await removeHostEntry(state, path, meta);
           }
           state.entries.clear();
-          await persistManifest(state);
+          if (hadEntries) {
+            markManifestDirty(state);
+            transaction._markMutated();
+          }
           return undefined;
         }));
       },
@@ -789,19 +871,19 @@ export function createMiniGameIDBFS(options = {}) {
     },
     open(name) {
       const req = request();
-      setTimeout(async () => {
+      scheduleMicrotask(async () => {
         try {
           const state = await getState(String(name));
           req._succeed(createDatabase(state));
         } catch (error) {
           req._fail(toError(error));
         }
-      }, 0);
+      });
       return req;
     },
     deleteDatabase(name) {
       const req = request();
-      setTimeout(async () => {
+      scheduleMicrotask(async () => {
         try {
           const key = String(name);
           const state = await getState(key);
@@ -811,14 +893,11 @@ export function createMiniGameIDBFS(options = {}) {
               state.accessFlushTimer = null;
             }
             state.accessDirty = false;
-            if (storage) {
-              storage.removeStorageSync(state.manifestPath);
-            } else {
-              try {
-                await fsCall("rmdir", { dirPath: state.directory, recursive: true });
-              } catch (error) {
-                if (!isMissingError(error)) throw error;
-              }
+            state.manifestDirty = false;
+            try {
+              await fsCall("rmdir", { dirPath: state.directory, recursive: true });
+            } catch (error) {
+              if (!isMissingError(error)) throw error;
             }
             state.entries.clear();
             state.deleted = true;
@@ -829,8 +908,11 @@ export function createMiniGameIDBFS(options = {}) {
         } catch (error) {
           req._fail(toError(error));
         }
-      }, 0);
+      });
       return req;
+    },
+    setEvictHook(hook) {
+      evictHook = typeof hook === "function" ? hook : null;
     },
     async touch(path, timestamp = Date.now()) {
       for (const promise of databasePromises.values()) {
@@ -979,11 +1061,22 @@ export function createMiniGameIDBFS(options = {}) {
       };
     },
     async flush() {
+      let flushed = false;
       for (const promise of databasePromises.values()) {
         let state;
         try { state = await promise; } catch (_) { continue; }
-        await withLock(state, () => persistManifest(state));
+        if (state.accessFlushTimer !== null) {
+          clearTimeout(state.accessFlushTimer);
+          state.accessFlushTimer = null;
+        }
+        const didWrite = await withLock(state, async () => {
+          if (state.deleted || (!state.manifestDirty && !state.accessDirty)) return false;
+          await persistManifest(state);
+          return true;
+        });
+        if (didWrite) flushed = true;
       }
+      return flushed;
     },
   };
   return factory;

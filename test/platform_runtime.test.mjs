@@ -55,6 +55,7 @@ async function testWxOnlyDetection() {
 
   assert.equal(PlatformRuntime.platform, "wechat");
   assert.equal(PlatformRuntime.apiPrefix, "wx");
+  assert.equal(PlatformRuntime.storageBackend, "files");
   assert.equal(PlatformRuntime.requireApi("test"), wxApi);
   assert.equal(PlatformRuntime.capabilities.canvas, true);
   assert.equal(PlatformRuntime.capabilities.request, true);
@@ -73,6 +74,7 @@ async function testTtOnlyDetection() {
 
   assert.equal(PlatformRuntime.platform, "douyin");
   assert.equal(PlatformRuntime.apiPrefix, "tt");
+  assert.equal(PlatformRuntime.storageBackend, "files");
   assert.equal(PlatformRuntime.requireApi("test"), ttApi);
   assert.equal(PlatformRuntime.getBridgeInfo().abiVersion, 1);
   assert.equal(PlatformRuntime.getBridgeInfo().platform, "douyin");
@@ -93,6 +95,7 @@ async function testTiktokOnlyDetection() {
 
   assert.equal(PlatformRuntime.platform, "tiktok");
   assert.equal(PlatformRuntime.apiPrefix, "TTMinis.game");
+  assert.equal(PlatformRuntime.storageBackend, "files");
   assert.equal(PlatformRuntime.requireApi("test"), tiktokApi);
   assert.equal(PlatformRuntime.requirePlatform("tiktok", "TikTok entrypoint"), tiktokApi);
   assert.deepEqual(PlatformRuntime.getNativeWebAssemblyApis(), [ttWebAssembly]);
@@ -113,6 +116,7 @@ async function testGameGlobalTiktokDetection() {
   assert.equal(globalThis.TTMinis, undefined);
   assert.equal(PlatformRuntime.platform, "tiktok");
   assert.equal(PlatformRuntime.apiPrefix, "TTMinis.game");
+  assert.equal(PlatformRuntime.storageBackend, "files");
   assert.equal(PlatformRuntime.api, gameGlobalTiktokApi);
   assert.notEqual(PlatformRuntime.api, wxApi);
   assert.notEqual(PlatformRuntime.api, ttApi);
@@ -124,6 +128,7 @@ async function testNeitherProviderHasADescriptiveFailure() {
   assert.equal(PlatformRuntime.available, false);
   assert.equal(PlatformRuntime.platform, "wechat");
   assert.equal(PlatformRuntime.apiPrefix, "wx");
+  assert.equal(PlatformRuntime.storageBackend, "files");
   assert.equal(PlatformRuntime.capabilities.canvas, false);
   assert.throws(
     () => PlatformRuntime.requireApi("adapter"),

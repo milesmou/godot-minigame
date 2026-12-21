@@ -457,43 +457,140 @@ async function testDeleteDatabaseCancelsPendingAccessFlush() {
   assert.equal(hostFs.directories.has("/host/godot-minigame-idbfs/%2Fuserfs"), false);
 }
 
-async function testTikTokStorage() {
-  const values = new Map();
-  let full = false;
-  const storage = {
-    getStorageSync(key) { return values.get(key) ?? ""; },
-    setStorageSync(key, value) {
-      if (full) throw new Error("quota exceeded");
-      values.set(key, value);
-    },
-    removeStorageSync(key) { values.delete(key); },
+async function testTransactionBatchesManifestWrites() {
+  const hostFs = makeHostFs();
+  let manifestWrites = 0;
+  const origWrite = hostFs.writeFile;
+  hostFs.writeFile = (options) => {
+    if (String(options.filePath).includes("manifest.json")) manifestWrites += 1;
+    return origWrite(options);
   };
-  const factory = createMiniGameIDBFS({ storage });
-  await factory.prepare("/userfs");
-  const database = await openRequest(factory);
-  const file = "/userfs/saves/slot";
-  await runTransaction(database, store => store.put({ timestamp: new Date(), mode: DIRECTORY_MODE }, "/userfs/saves"));
-  await runTransaction(database, store => store.put(entry("存档"), file));
-  full = true;
-  await assert.rejects(runTransaction(database, store => store.put(entry("lost"), file)), /quota/);
-  full = false;
-  await runTransaction(database, store => store.put(entry(""), file + ".empty"));
-  const restored = createMiniGameIDBFS({ storage });
-  const reopened = await openRequest(restored);
-  const read = path => new Promise((resolve, reject) => {
-    const request = reopened.transaction("FILE_DATA").objectStore("FILE_DATA").get(path);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+  const factory = createMiniGameIDBFS(makeOptions("/host", hostFs));
+  const db = await openRequest(factory);
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction(["FILE_DATA"], "readwrite");
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error("batch failed"));
+    const store = transaction.objectStore("FILE_DATA");
+    for (let i = 0; i < 5; i += 1) {
+      store.put(entry(`payload-${i}`), `/userfs/batch-${i}.cfg`);
+    }
   });
-  assert.equal(new TextDecoder().decode((await read(file)).contents), "存档");
-  assert.equal((await read(file + ".empty")).contents.length, 0);
-  await runTransaction(reopened, store => store.delete(file));
-  assert.equal(await read(file), undefined);
-  await deleteDatabaseRequest(restored);
-  assert.equal(values.size, 0);
+  assert.equal(manifestWrites, 1, "a multi-put transaction must write manifest.json only once");
+  const restored = await openRequest(createMiniGameIDBFS(makeOptions("/host", hostFs)));
+  const read = (path) => new Promise((resolve, reject) => {
+    const req = restored.transaction(["FILE_DATA"], "readonly").objectStore("FILE_DATA").get(path);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  assert.equal(new TextDecoder().decode((await read("/userfs/batch-4.cfg")).contents), "payload-4");
 }
 
-await testTikTokStorage();
+async function testBinaryFirstReadAndBase64Fallback() {
+  const hostFs = makeHostFs();
+  const readCalls = [];
+  const origRead = hostFs.readFile;
+  let corruptBinaryForFallback = false;
+  hostFs.readFile = (options) => {
+    readCalls.push({ path: options.filePath, encoding: options.encoding || "binary" });
+    if (corruptBinaryForFallback && !options.encoding && String(options.filePath).endsWith("/fallback.bin")) {
+      setTimeout(() => options.success({ data: "corrupted-text-decode" }), 0);
+      return;
+    }
+    return origRead(options);
+  };
+  const factory = createMiniGameIDBFS(makeOptions("/host", hostFs));
+  const db = await openRequest(factory);
+  const rawBytes = new Uint8Array([0, 1, 2, 127, 128, 254, 255]);
+  await runTransaction(db, (store) => {
+    store.put({ timestamp: new Date(10), mode: FILE_MODE, contents: rawBytes }, "/userfs/binary.bin");
+    store.put({ timestamp: new Date(11), mode: FILE_MODE, contents: new Uint8Array(0) }, "/userfs/empty.bin");
+    store.put({ timestamp: new Date(12), mode: FILE_MODE, contents: rawBytes }, "/userfs/fallback.bin");
+  });
+
+  readCalls.length = 0;
+  const getEntry = (path) => new Promise((resolve, reject) => {
+    const req = db.transaction(["FILE_DATA"], "readonly").objectStore("FILE_DATA").get(path);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+
+  const binary = await getEntry("/userfs/binary.bin");
+  assert.deepEqual([...binary.contents], [...rawBytes]);
+  assert.equal(readCalls.length, 1);
+  assert.equal(readCalls[0].encoding, "binary");
+
+  readCalls.length = 0;
+  const empty = await getEntry("/userfs/empty.bin");
+  assert.equal(empty.contents.byteLength, 0);
+  assert.equal(readCalls.length, 0, "0-byte files must skip host readFile");
+
+  readCalls.length = 0;
+  corruptBinaryForFallback = true;
+  const fallback = await getEntry("/userfs/fallback.bin");
+  assert.deepEqual([...fallback.contents], [...rawBytes]);
+  assert.deepEqual(readCalls.map((call) => call.encoding), ["binary", "base64"]);
+}
+
+async function testEvictionHookNotifiesVirtualFilesystem() {
+  const hostFs = makeHostFs();
+  const evicted = [];
+  const factory = createMiniGameIDBFS(makeOptions("/host", hostFs, {
+    cacheMaxBytes: 500,
+    cacheWarningPercent: 0.8,
+    cacheTargetPercent: 0.5,
+  }));
+  factory.setEvictHook((evictedPath) => {
+    evicted.push(evictedPath);
+    if (evicted.length === 1) throw new Error("ignore hook failure");
+  });
+  const db = await openRequest(factory);
+  const first = `${CACHE_ROOT}/old1.pck`;
+  const second = `${CACHE_ROOT}/old2.pck`;
+  const incoming = `${CACHE_ROOT}/new.pck`;
+  await runTransaction(db, (store) => store.put({
+    timestamp: new Date(1), mode: FILE_MODE, contents: new Uint8Array(200),
+  }, first));
+  await factory.touch(first, 10);
+  await runTransaction(db, (store) => store.put({
+    timestamp: new Date(2), mode: FILE_MODE, contents: new Uint8Array(200),
+  }, second));
+  await factory.touch(second, 20);
+  await runTransaction(db, (store) => store.put({
+    timestamp: new Date(3), mode: FILE_MODE, contents: new Uint8Array(200),
+  }, incoming));
+  assert.deepEqual(evicted, [first, second]);
+}
+
+async function testFlushSkipsCleanStateAndFlushesPendingAccess() {
+  const hostFs = makeHostFs();
+  let manifestWrites = 0;
+  const origWrite = hostFs.writeFile;
+  hostFs.writeFile = (options) => {
+    if (String(options.filePath).includes("manifest.json")) manifestWrites += 1;
+    return origWrite(options);
+  };
+  const factory = createMiniGameIDBFS(makeOptions("/host", hostFs));
+  const db = await openRequest(factory);
+  const path = `${CACHE_ROOT}/touched.pck`;
+  await runTransaction(db, (store) => store.put({
+    timestamp: new Date(1), mode: FILE_MODE, contents: new Uint8Array(100),
+  }, path));
+  manifestWrites = 0;
+
+  assert.equal(await factory.flush(), false, "flush on clean state must be a no-op");
+  assert.equal(manifestWrites, 0);
+
+  assert.equal(await factory.touch(path, 9999), true);
+  assert.equal(await factory.flush(), true, "flush must persist pending accessDirty immediately");
+  assert.equal(manifestWrites, 1);
+
+  const manifest = JSON.parse(new TextDecoder().decode(
+    hostFs.files.get("/host/godot-minigame-idbfs/%2Fuserfs/manifest.json"),
+  ));
+  assert.equal(manifest.entries[path].lastUsed, 9999);
+}
+
 await testRoundTripAndRestore();
 await testLruEvictsOnlyUnpinnedCacheFiles();
 await testPinnedCacheFileSurvives();
@@ -503,4 +600,8 @@ await testConfigureTightensExistingBudget();
 await testInvalidCachePercentagesKeepDefaults();
 await testAtomicWriteKeepsPreviousFileOnRenameFailure();
 await testDeleteDatabaseCancelsPendingAccessFlush();
+await testTransactionBatchesManifestWrites();
+await testBinaryFirstReadAndBase64Fallback();
+await testEvictionHookNotifiesVirtualFilesystem();
+await testFlushSkipsCleanStateAndFlushesPendingAccess();
 console.log("idbfs storage tests: ok");

@@ -200,7 +200,7 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3, options = {
     __godotDebug: options.debug,
     Engine: FakeEngine,
   };
-  const idbfsCalls = { configure: 0, config: null };
+  const idbfsCalls = { configure: 0, config: null, flush: 0 };
   if (options.withIdbfs !== false) {
     globalThis.GameGlobal.__godotMinigameIDBFS = {
       async prepare(name) {
@@ -211,6 +211,10 @@ async function loadLoaderFixture(platform = "wechat", renderDpr = 3, options = {
         idbfsCalls.configure += 1;
         idbfsCalls.config = config;
         return { removedFiles: 0, freedBytes: 0, evictedCount: 0 };
+      },
+      async flush() {
+        idbfsCalls.flush += 1;
+        return true;
       },
     };
   }
@@ -519,6 +523,7 @@ async function testIdbfsUsesEnginePersistenceAndForceSync(platform) {
   fixture.triggerHide();
   await loader._syncPromise;
   assert.equal(fixture.engineCalls.forceSync, 1, "app hide must call the engine IDBFS sync hook");
+  assert.equal(fixture.idbfsCalls.flush, 1, "app hide must flush pending IDBFS access metadata");
   assert.equal(fixture.engineCalls.sync, 0);
   loader.dispose();
 }
