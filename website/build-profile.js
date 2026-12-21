@@ -150,13 +150,6 @@ export function buildCustomPy(plan, locked, gdbuildFile = "custom.gdbuild") {
 
 const MINIGAME_TEMPLATE_REVISION = 3;
 const MINIGAME_BRIDGE_ABI = 1;
-const MINIGAME_WASM_OPT_FLAGS = [
-  "--all-features",
-  "--disable-simd",
-  "--disable-relaxed-simd",
-  "--disable-threads",
-  "--disable-exception-handling",
-];
 
 function normalizeFourPartVersion(version) {
   if (typeof version !== "string") return "";
@@ -213,17 +206,28 @@ function buildDeliverableLines(plan, settings, minigameMeta) {
     case "minigame": {
       const selectedModules = selectedThirdPartyModules(plan, settings);
       const spine = selectedModules.find(module => module.key === "spine");
+      const dlink = settings.dlink_enabled === "yes";
+      const preserveWasmExceptions = dlink && plan.version.startsWith("4.8.");
       const emsdk = recommendedEmsdk(plan.version);
-      const variant = spine ? "spine-" + spine.version : "full";
+      const variant = spine ? "spine-" + spine.version : (dlink ? "dlink" : "full");
       const officialArchiveName = `godot_minigame_template_${gitTag}_${variant}_${targetShort}.zip`;
-      const customArchiveName = spine ? officialArchiveName : `${slug}-minigame-${gitTag}-${targetShort}.zip`;
+      const customArchiveName = spine
+        ? officialArchiveName
+        : `${slug}-minigame-${gitTag}${dlink ? "-dlink" : ""}-${targetShort}.zip`;
       const commitSha = minigameMeta?.commit ?? "<40位小写源码commit SHA>";
-      const wasmFiles = ["godot.wasm"];
+      const wasmFiles = dlink ? ["godot.wasm", "godot.side.wasm"] : ["godot.wasm"];
       const wasmBrFiles = wasmFiles.map(name => `${name}.br`);
       const extractedFiles = ["godot.js", ...wasmFiles];
       const finalFiles = ["godot.js", ...wasmBrFiles, "template.json"];
+      const wasmOptFlags = [
+        "--all-features",
+        "--disable-simd",
+        "--disable-relaxed-simd",
+        "--disable-threads",
+        preserveWasmExceptions ? "--enable-exception-handling" : "--disable-exception-handling",
+      ];
       const wasmOptCommands = wasmFiles.map(name =>
-        `      wasm-opt stage/${name} ${MINIGAME_WASM_OPT_FLAGS.join(" ")}`);
+        `      wasm-opt stage/${name} ${wasmOptFlags.join(" ")}`);
       const brotliFiles = wasmFiles.map(name => `stage/${name} → stage/${name}.br`).join("、");
       const digestInputs = ["godot.js", ...wasmBrFiles].join(" + ");
       const templateManifest = {
@@ -236,7 +240,7 @@ function buildDeliverableLines(plan, settings, minigameMeta) {
         },
         build: {
           platform: "web", target, minigame: true, threads_enabled: false,
-          dlink_enabled: false, emscripten_version: emsdk,
+          dlink_enabled: dlink, emscripten_version: emsdk,
         },
         third_party_modules: Object.fromEntries(
           selectedModules.map(({ key, version }) => [key, { version }]),
@@ -251,6 +255,12 @@ function buildDeliverableLines(plan, settings, minigameMeta) {
         "1. SCons 原始编译产物：",
         `   - 路径：bin/godot.web.${target}.wasm32*.zip（bin/ 目录下应生成 1 个匹配的 ZIP 文件）`,
         `   - 从该 ZIP 中提取 ${extractedFiles.join("、")} 到临时打包目录（stage/）。`,
+        ...(dlink
+          ? [
+            "   - 已启用动态链接（dlink_enabled=yes），同时提取主模块 godot.wasm 与侧模块 godot.side.wasm。",
+            "   - 若 stage/godot.js 体积超过 3 MiB，请在编译时附加 use_closure_compiler=yes（配合关闭 debug_symbols）。",
+          ]
+          : []),
         ...(spine
           ? [
             `   - 启用 Spine ${spine.version}。确认 stage/godot.wasm 中包含 SpineSprite。`,
@@ -264,11 +274,19 @@ function buildDeliverableLines(plan, settings, minigameMeta) {
         "      node --check stage/godot.js",
         "   c) JavaScriptBridge 完整性校验：",
         "      - stage/godot.js 必须包含以下标识：GodotJSWrapper、copyToFS、godot_js_wrapper_interface_get、godot_js_wrapper_create_cb。",
-        "      - 解析 stage/godot.wasm 的 WebAssembly.Module.imports，确认 godot_js_wrapper_interface_get 与 godot_js_wrapper_create_cb 对应的导入函数均存在，且与 godot.js 中的导入映射一致。",
-        "   d) Brotli 压缩：",
-        `      - 使用 Brotli quality=11 压缩：${brotliFiles}。`,
-        "      - 示例（Node.js）：zlib.brotliCompressSync(wasmBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } })。",
-        `      - 注意：不要将未压缩的 ${wasmFiles.join("、")} 打入最终 ZIP。`,
+        `      - 解析 ${wasmFiles.map(name => `stage/${name}`).join(" / ")} 的 WebAssembly.Module.imports，确认 godot_js_wrapper_interface_get 与 godot_js_wrapper_create_cb 对应的导入函数均存在，且与 godot.js 中的导入映射一致。`,
+        ...(dlink
+          ? [
+            "   d) 动态链接元数据注入与 Brotli 压缩：",
+            "      - 执行 `node scripts/package_minigame.cjs stage/`，提取 godot.wasm 与 godot.side.wasm 的 dylink.0 头写入 stage/godot.js（`__godotDlink`），并按 Brotli quality=11 压缩为 godot.wasm.br 与 godot.side.wasm.br。",
+            `      - 注意：不要将未压缩的 ${wasmFiles.join("、")} 打入最终 ZIP。`,
+          ]
+          : [
+            "   d) Brotli 压缩：",
+            `      - 使用 Brotli quality=11 压缩：${brotliFiles}。`,
+            "      - 示例（Node.js）：zlib.brotliCompressSync(wasmBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } })。",
+            `      - 注意：不要将未压缩的 ${wasmFiles.join("、")} 打入最终 ZIP。`,
+          ]),
         "",
         "3. 最终交付物（压缩包）规范：",
         "   - 交付格式：标准 ZIP 压缩包（DEFLATED 压缩）。",
@@ -277,11 +295,14 @@ function buildDeliverableLines(plan, settings, minigameMeta) {
         `   - 压缩包目录结构：扁平根目录（不要额外嵌套一层父文件夹），必须且仅包含以下 ${finalFiles.length} 个文件：`,
         ...finalFiles.map((name, index) => {
           const descriptions = {
-            "godot.js": "经校验的 Emscripten JS 胶水代码",
+            "godot.js": dlink
+              ? "经校验且已注入 __godotDlink 元数据的 Emscripten JS 胶水代码"
+              : "经校验的 Emscripten JS 胶水代码",
             "godot.wasm.br": "godot.wasm 经 Brotli (quality=11) 压缩后的二进制",
+            "godot.side.wasm.br": "godot.side.wasm 经 Brotli (quality=11) 压缩后的动态链接侧模块",
             "template.json": "必需的引擎、编译选项、第三方模块与校验清单",
           };
-          return `     ${index + 1}) ${name.padEnd(18)} — ${descriptions[name]}`;
+          return `     ${index + 1}) ${name.padEnd(20)} — ${descriptions[name]}`;
         }),
         "",
         "4. 在 stage/ 生成 template.json（UTF-8，无 BOM）：",
@@ -290,6 +311,11 @@ function buildDeliverableLines(plan, settings, minigameMeta) {
         "   - artifacts 中分别计算各文件的 SHA-256，使用最终压缩后的 .br 文件。",
         `   - bundle_sha256 按顺序拼接 ${digestInputs} 的原始字节后计算。所有 SHA-256 均为 64 位小写十六进制。`,
         "   - 仅在 third_party_modules 中声明实际编入引擎的模块，未启用时保留空对象 {}。",
+        ...(dlink
+          ? [
+            "   - 在 godot-minigame 导出预设中选择 external 并指定该四文件 dlink ZIP。导出时插件会自动生成回调表并打包工程中的 Web GDExtension。",
+          ]
+          : []),
         ...(spine
           ? [
             `   - 在 godot-minigame 导出预设中选择 external 并指定该 ZIP。插件根据 template.json 中的 third_party_modules.spine.version 识别 Spine ${spine.version}，请使用匹配的编辑器扩展和资源。`,
@@ -467,11 +493,17 @@ export function buildAgentSpecText(plan, locked, minigameVersions = {}, gdbuildF
 
   // 3. 源码补丁（仅在需要时输出）
   if (plan.format === "minigame") {
-    const patchLines = [
-      "1. 编辑 platform/web/detect.py：",
-      "   将 SUPPORT_LONGJMP='wasm' 替换为 SUPPORT_LONGJMP='emscripten'（禁用 WASM 原生异常以兼容小游戏运行环境）。",
-      "   校验：若文件中已是 SUPPORT_LONGJMP='emscripten' 则跳过；若两者均未找到则中止并检查源码版本。",
-    ];
+    const dlink = settings.dlink_enabled === "yes";
+    const preserveWasmExceptions = dlink && plan.version.startsWith("4.8.");
+    const patchLines = preserveWasmExceptions
+      ? [
+        "1. Godot 4.8+ 动态链接模式保留 platform/web/detect.py 默认的 Wasm 异常设置（无需改写 SUPPORT_LONGJMP='wasm'）。",
+      ]
+      : [
+        "1. 编辑 platform/web/detect.py：",
+        "   将 SUPPORT_LONGJMP='wasm' 替换为 SUPPORT_LONGJMP='emscripten'（禁用 WASM 原生异常以兼容小游戏运行环境）。",
+        "   校验：若文件中已是 SUPPORT_LONGJMP='emscripten' 则跳过；若两者均未找到则中止并检查源码版本。",
+      ];
     if (selectedModules.some(module => module.key === "spine")) {
       patchLines.push(
         "2. 编辑 core/extension/gdextension_manager.cpp：",

@@ -198,13 +198,23 @@ func _init() -> void:
 
 	var tiktok_engine := _root.path_join("patched-tiktok.js")
 	var eval_neighbor := "function miniGameEvalNeighbor(){return 42}"
-	_write(tiktok_engine, engine_js.replace("var IDHandler", eval_neighbor + "var IDHandler"))
+	_write(
+		tiktok_engine,
+		engine_js
+		.replace("var IDHandler", eval_neighbor + "var IDHandler")
+		.replace(
+			"function _godot_js_eval(",
+			'Module["_godot_js_eval"]=_godot_js_eval;function _godot_js_eval(',
+		),
+	)
 	var patch_error := exporter._patch_godot_js(tiktok_engine, "tiktok")
 	_assert_true(patch_error == OK, "certified godot.js should patch for TikTok")
 	var patched := _read(tiktok_engine)
 	_assert_true(
-		not patched.contains("eval("),
-		"TikTok engine output must not contain an eval( token",
+		not patched.contains("eval(")
+		and patched.contains('Module["_godot_js_eval"]=_godot_js_disabled')
+		and not patched.contains('Module["_godot_js_eval"]=_godot_js_eval'),
+		"TikTok engine output must strip eval( and redirect Module._godot_js_eval",
 	)
 	for marker in [
 		'Module["copyFSToAdapter"]=',

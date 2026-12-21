@@ -1,0 +1,9 @@
+[configuration]
+
+entry_symbol = "dlink_probe_library_init"
+compatibility_minimum = "4.5"
+
+[libraries]
+
+web.template_release.wasm32.nothreads = "res://bin/web/libdlink_probe.web.template_release.wasm32.nothreads.wasm"
+web.template_debug.wasm32.nothreads = "res://bin/web/libdlink_probe.web.template_release.wasm32.nothreads.wasm"

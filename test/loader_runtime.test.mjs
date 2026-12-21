@@ -741,7 +741,29 @@ async function testMissingFirstFrameRegistration() {
   }
 }
 
+async function testDlinkGdextensionLibsForwardToEngineConfig() {
+  const fixture = await loadLoaderFixture();
+  globalThis.GameGlobal.__godotDlink = {
+    schema: 1,
+    modules: [],
+    gdextensionLibs: ["libdlink_probe.web.template_release.wasm32.nothreads.wasm", ""],
+  };
+  const loader = new fixture.Loader();
+  try {
+    const engine = await loader.load();
+    assert.deepEqual(
+      engine.config.gdextensionLibs,
+      ["libdlink_probe.web.template_release.wasm32.nothreads.wasm"],
+      "loader must forward configured dlink GDExtension libraries into engine config",
+    );
+  } finally {
+    delete globalThis.GameGlobal.__godotDlink;
+    loader.dispose();
+  }
+}
+
 await testMissingFirstFrameRegistration();
+await testDlinkGdextensionLibsForwardToEngineConfig();
 await testIndependentTaskProgress();
 await testSmoothHandoff(false);
 await testSmoothHandoff(true);

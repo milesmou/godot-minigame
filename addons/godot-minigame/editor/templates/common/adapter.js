@@ -1674,7 +1674,17 @@ try {
         }
       }
     }
-    if (!shim.Module && _stdWasm) shim.Module = _stdWasm.Module;
+    if (!shim.Module) {
+      if (_stdWasm && _stdWasm.Module) {
+        shim.Module = _stdWasm.Module;
+      } else {
+        // Emscripten dlink checks `binary instanceof WebAssembly.Module` before
+        // falling back to byte-array header parsing and path-based instantiate.
+        shim.Module = function MiniGameWebAssemblyModule() {
+          throw new TypeError("WebAssembly.Module is not supported in this mini-game runtime");
+        };
+      }
+    }
     if (!shim.Instance && _stdWasm) shim.Instance = _stdWasm.Instance;
     if (!shim.Memory && _stdWasm) shim.Memory = _stdWasm.Memory;
     if (!shim.Table && _stdWasm) shim.Table = _stdWasm.Table;

@@ -358,6 +358,8 @@ func _refresh_template_status() -> void:
 			version_note += " / ABI %d" % bridge_abi
 		if template_revision > 0:
 			version_note += " / r%d" % template_revision
+		if bool(status.get("dynamic_linking", false)):
+			version_note += " / dlink"
 		var modules: Dictionary = status.get("third_party_modules", {})
 		for key in modules:
 			var label := "Spine" if key == "spine" else str(key)

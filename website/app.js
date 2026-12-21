@@ -225,7 +225,6 @@ function openOptionsDialog() {
   }
   for (const arg of preset.fixedArgs) {
     const [key] = arg.split("=");
-    if (profile.format === "minigame" && key === "dlink_enabled") continue;
     fixedItems.push({ title: key, code: arg, desc: describeOption(key, profile.format) });
   }
 
@@ -302,6 +301,10 @@ function renderBuildSettings() {
     select.value = settings[option.key];
     select.onchange = () => {
       settings[option.key] = select.value;
+      if (profile.format === "minigame" && option.key === "dlink_enabled") {
+        profile.options = normalizePlatformSettings(profile.format, settings, profile.target, profile.version);
+        renderThirdPartyModules();
+      }
       markChanged();
     };
     label.append(select);

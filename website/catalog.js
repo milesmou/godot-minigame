@@ -167,12 +167,13 @@ export const platformPresets = {
     shortLabel: "Minigame",
     sconsPlatform: "web",
     archs: ["wasm32"],
-    fixedArgs: ["wasm_simd=no", "threads=no", "javascript_eval=yes", "dlink_enabled=no"],
+    fixedArgs: ["wasm_simd=no", "threads=no", "javascript_eval=yes"],
     thirdPartyModules: ["spine"],
     options: [
       { key: "optimize", label: "优化级别", engineDefault: t => t === "template_release" ? "size" : "speed_trace", default: () => "size_extra", choices: optimizeChoices },
       { key: "lto", label: "LTO", engineDefault: () => "none", default: () => "full", choices: ltoChoices },
       { key: "debug_symbols", label: "调试符号", engineDefault: () => "yes", default: t => t === "template_release" ? "no" : "yes", choices: yesNoChoices },
+      { key: "dlink_enabled", label: "动态链接", engineDefault: () => "no", default: () => "no", choices: yesNoChoices },
     ],
   },
   windows: {
@@ -278,6 +279,9 @@ export function describeOption(key, format) {
     return format === "linux"
       ? "Linux 编译器工具链：\nGCC（no）：使用 GCC\nClang（yes）：使用 Clang / LLVM"
       : "是否使用 Clang / LLVM 编译器后端：\nyes：启用 Clang / LLVM（配合 MinGW 即 LLVM-MinGW）\nno：使用默认编译器";
+  }
+  if (key === "dlink_enabled" && format === "minigame") {
+    return "小游戏 GDExtension 动态链接支持：\nno（默认）：关闭动态链接，生成三文件静态模板，体积更小、兼容性更好\nyes：开启动态链接，生成四文件模板（含 godot.side.wasm.br），用于运行期加载 GDExtension";
   }
   return optionDescriptions[key] ?? "可自定义 SCons 编译选项。";
 }
@@ -402,18 +406,23 @@ export const formats = Object.keys(platformPresets);
 
 export function thirdPartyOptions(format, version = "", settings = {}) {
   const preset = platformPresets[format] ?? platformPresets.web;
+  const dlinkEnabled = format === "minigame" && settings?.dlink_enabled === "yes";
   return (preset.thirdPartyModules ?? []).map(key => {
     const module = resolveModule(key, settings);
+    const versionAvailable = !version || module.versions.includes(version);
+    const blockedByDlink = dlinkEnabled && key === "spine";
     return {
       ...module,
-      available: !version || module.versions.includes(version),
-      note: version ? thirdPartyVersionNote(module, version) : "",
+      available: versionAvailable && !blockedByDlink,
+      note: blockedByDlink
+        ? "动态链接模式下请直接使用官方 Spine GDExtension，无需静态编入引擎"
+        : (version ? thirdPartyVersionNote(module, version) : ""),
     };
   });
 }
 
-export function availableThirdPartyModules(format, version = "") {
-  return thirdPartyOptions(format, version).filter(module => module.available);
+export function availableThirdPartyModules(format, version = "", settings = {}) {
+  return thirdPartyOptions(format, version, settings).filter(module => module.available);
 }
 
 export function thirdPartyVersionNote(module, version = "") {
@@ -451,7 +460,7 @@ export function normalizePlatformSettings(format, raw = {}, target = "template_r
     }
   }
   if (preset.thirdPartyModules?.length) {
-    const allowed = new Set(availableThirdPartyModules(format, version).map(module => module.key));
+    const allowed = new Set(availableThirdPartyModules(format, version, result).map(module => module.key));
     if (preset.thirdPartyModules.includes("spine")) result.spine_version = resolveModule("spine", raw).version;
     const requested = Array.isArray(raw.third_party_modules) ? raw.third_party_modules : [];
     result.third_party_modules = [...new Set(

@@ -520,10 +520,32 @@ async function testDlinkInstantiateRoutesByHeaderAndPath() {
   }
 }
 
+async function testDlinkShimProvidesSafeModuleStubWithoutStandardWebAssembly() {
+  const standardWebAssembly = globalThis.WebAssembly;
+  installMiniGameGlobals("wechat");
+  globalThis.WebAssembly = undefined;
+  globalThis.WXWebAssembly = {
+    instantiate() {
+      return Promise.resolve({ instance: {} });
+    },
+  };
+  try {
+    await loadAdapter();
+    const shim = globalThis.WebAssembly;
+    assert.equal(typeof shim.Module, "function", "shim.Module must be a safe constructor for instanceof checks");
+    assert.equal(new Uint8Array([0, 97, 115, 109]) instanceof shim.Module, false);
+    assert.throws(() => new shim.Module(), TypeError);
+  } finally {
+    globalThis.WebAssembly = standardWebAssembly;
+    delete globalThis.WXWebAssembly;
+  }
+}
+
 await testMainCanvasUsesGodotWebGLDefaults();
 await testBridgedCanvasUsesGodotWebGLDefaults();
 await testCreatedCanvasForwardsContextAttributes();
 await testDlinkInstantiateRoutesByHeaderAndPath();
+await testDlinkShimProvidesSafeModuleStubWithoutStandardWebAssembly();
 
 for (const platform of ["wechat", "douyin", "tiktok"]) {
   await testCanvasSeparatesLogicalMetricsFromPhysicalBacking(platform);

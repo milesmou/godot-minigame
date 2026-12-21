@@ -433,6 +433,10 @@ class Loader {
       // native PackSourcePCK reader without ZIP decompression overhead.
       const mainPackFile = "engine/godot.bin";
       const mainPack = "engine/godot.pck";
+      const dlink = _global.__godotDlink;
+      const gdextensionLibs = dlink && Array.isArray(dlink.gdextensionLibs)
+        ? dlink.gdextensionLibs.filter((name) => typeof name === "string" && name.length > 0)
+        : [];
       const engineConfig = {
         canvas: _canvas,
         executable,
@@ -441,6 +445,9 @@ class Loader {
         args: [],
         persistentPaths: idbfsEnabled ? ["/userfs"] : [],
       };
+      if (gdextensionLibs.length > 0) {
+        engineConfig.gdextensionLibs = gdextensionLibs;
+      }
       if (!engine.config || typeof engine.config.update !== "function"
           || typeof engine.init !== "function"
           || typeof engine.preloadFile !== "function"

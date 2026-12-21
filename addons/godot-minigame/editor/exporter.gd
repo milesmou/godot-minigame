@@ -17,7 +17,22 @@ const SPINE_LICENSES := {
 const SPINE_PACK_ARG := "--godot-mini-game-spine="
 const SPINE_EXPORT_META := "godot_minigame_spine_template"
 const DLINK_CALLBACKS_FILE := "engine/godot.dlink.callbacks.wasm"
+const DLINK_METADATA_BEGIN := "/* godot-minigame-dlink-begin */"
 const DLINK_METADATA_MARKER := "/* godot-minigame-dlink-meta "
+const DLINK_METADATA_END := "/* godot-minigame-dlink-end */"
+const WEB_GDEXTENSION_LIBRARY_KEYS: PackedStringArray = [
+	"web.template_release.wasm32.nothreads",
+	"web.release.wasm32.nothreads",
+	"web.wasm32.nothreads",
+	"web.template_release.wasm32",
+	"web.release.wasm32",
+	"web.wasm32",
+	"web.template_debug.wasm32.nothreads",
+	"web.debug.wasm32.nothreads",
+	"web.template_debug.wasm32",
+	"web.web",
+	"web",
+]
 const TemplateBundle = preload("res://addons/godot-minigame/editor/template_bundle.gd")
 const OutputGuard = preload("res://addons/godot-minigame/editor/output_guard.gd")
 const ProjectBuildStorage = preload("res://addons/godot-minigame/editor/project_build_storage.gd")
@@ -89,6 +104,9 @@ var cache_max_mb: int = DEFAULT_CACHE_MAX_MB
 var pack_timeout_seconds: float = 600.0
 var pack_log_directory := "user://godot-mini-game-export-logs"
 var last_pack_log_path := ""
+## Optional project root override used when scanning .gdextension libraries
+## for dynamic-link exports. Defaults to the active res:// project root.
+var gdextension_project_root := ""
 var _export_in_progress := false
 var _temporary_template_dir := ""
 var _cleanup_lock := ""
@@ -100,6 +118,8 @@ var _pack_stop_result: Error = OK
 var _preserve_failed_stage := false
 var _publish_recovery_required := false
 var _staged_artifacts: Dictionary = {}
+var _dlink_extension_files: PackedStringArray = PackedStringArray()
+var _dlink_extension_libs: PackedStringArray = PackedStringArray()
 static var _eval_import_regex: RegEx
 
 
@@ -655,6 +675,8 @@ func _export_mini_game_with_pack_impl(
 	_pack_stop_result = OK
 	_preserve_failed_stage = false
 	_staged_artifacts.clear()
+	_dlink_extension_files = PackedStringArray()
+	_dlink_extension_libs = PackedStringArray()
 	last_pack_log_path = ""
 	_log("平台: %s | AppID: %s | 方向: %s" % [platform, appid, orientation])
 	_log("输出目录: %s" % output_dir)
@@ -841,6 +863,8 @@ func _export_mini_game_impl(
 	_pack_stop_result = OK
 	_preserve_failed_stage = false
 	_staged_artifacts.clear()
+	_dlink_extension_files = PackedStringArray()
+	_dlink_extension_libs = PackedStringArray()
 	last_pack_log_path = ""
 	_log("平台: %s | AppID: %s | 方向: %s" % [platform, appid, orientation])
 	_log("输出目录: %s" % output_dir)
@@ -1158,6 +1182,10 @@ func _write_output_manifest(
 		platform, show_game_logo, bool(bundle.dynamic_linking)
 	):
 		required_files.append(path)
+	if bundle.dynamic_linking:
+		for ext_rel in _dlink_extension_files:
+			if not required_files.has(ext_rel):
+				required_files.append(ext_rel)
 	if FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE)):
 		required_files.append(OutputGuard.PROJECT_IGNORE_FILE)
 	var output_artifacts := {}
@@ -1221,6 +1249,7 @@ func _write_output_manifest(
 			"profile": TemplateBundle.PROFILE,
 			"target": str(bundle.manifest.build.target).trim_prefix("template_"),
 			"dynamic_linking": bundle.dynamic_linking,
+			"gdextension_libs": Array(_dlink_extension_libs) if bundle.dynamic_linking else [],
 			"spine_version": bundle.spine_version,
 			"source_artifacts": source_artifacts,
 		},
@@ -1305,6 +1334,15 @@ func _validate_output_manifest(
 	if not include_logo is bool:
 		return ERR_INVALID_DATA
 	var required := _required_output_files(platform, include_logo, dynamic_linking)
+	if dynamic_linking:
+		for item in listed:
+			var rel := str(item)
+			if (
+				rel.begins_with("engine/")
+				and (rel.ends_with(".wasm") or rel.ends_with(".wasm.br"))
+				and not required.has(rel)
+			):
+				required.append(rel)
 	if (
 		listed.has(OutputGuard.PROJECT_IGNORE_FILE)
 		or FileAccess.file_exists(output_dir.path_join(OutputGuard.PROJECT_IGNORE_FILE))
@@ -2164,10 +2202,17 @@ func _obtain_engine_files(
 			"size": int(side_wasm_copy.size),
 			"sha256": str(side_wasm_copy.sha256),
 		}
-	_log("  已使用 %s 模板束 (%s)" % [bundle.source, bundle.godot_version])
+	_log("  已使用 %s 模板束 (%s, %s)" % [
+		bundle.source,
+		bundle.godot_version,
+		"dlink" if bundle.dynamic_linking else "static",
+	])
 	err = _patch_godot_js(js_dst, platform)
-	if err != OK or not bundle.dynamic_linking:
+	if err != OK:
 		return err
+	if not bundle.dynamic_linking:
+		_warn_if_static_export_has_web_gdextensions(bundle)
+		return OK
 	return _prepare_dlink_runtime(output_dir, js_dst)
 
 
@@ -2666,6 +2711,10 @@ func _patch_godot_js(path: String, platform: String = "wechat") -> Error:
 			# functions; keep it attached to the replacement function.
 			content = content.replace(
 				"_godot_js_eval.sig=", "_godot_js_disabled.sig=")
+			content = content.replace(
+				'Module["_godot_js_eval"]=_godot_js_eval',
+				'Module["_godot_js_eval"]=_godot_js_disabled',
+			)
 			# The full dynamic-link runtime also includes Emscripten's generic
 			# eval helpers, which Godot does not use. Remove their eval() tokens.
 			content = _strip_emscripten_eval_helpers(content)
@@ -2726,7 +2775,34 @@ static func _strip_emscripten_eval_helpers(content: String) -> String:
 	return content
 
 
+func _resolved_gdextension_project_root() -> String:
+	var root := gdextension_project_root.strip_edges()
+	if root.is_empty():
+		root = ProjectSettings.globalize_path("res://")
+	elif root.begins_with("res://") or root.begins_with("user://"):
+		root = ProjectSettings.globalize_path(root)
+	return root.simplify_path()
+
+
+func _warn_if_static_export_has_web_gdextensions(bundle) -> void:
+	var extensions := _collect_project_web_gdextensions(
+		_resolved_gdextension_project_root(),
+		bool(bundle.has_spine),
+	)
+	if extensions.is_empty():
+		return
+	var names := PackedStringArray()
+	for entry in extensions:
+		names.append(str(entry.get("request", "")))
+	_log(
+		"  [color=yellow]⚠ 检测到工程包含 Web GDExtension (%s)，当前模板未开启动态链接 (dlink_enabled=no)；如需运行期加载扩展，请改用开启 dlink_enabled=yes 的四文件模板。[/color]"
+		% ", ".join(names)
+	)
+
+
 func _prepare_dlink_runtime(output_dir: String, js_path: String) -> Error:
+	_dlink_extension_files = PackedStringArray()
+	_dlink_extension_libs = PackedStringArray()
 	var content := _read_text(js_path)
 	if content.is_empty():
 		return ERR_FILE_CORRUPT
@@ -2752,6 +2828,14 @@ func _prepare_dlink_runtime(output_dir: String, js_path: String) -> Error:
 		"size": callback_bytes.size(),
 		"sha256": _sha256_bytes(callback_bytes),
 	}
+	var ext_err := _stage_dlink_gdextensions(output_dir, metadata)
+	if ext_err != OK:
+		return ext_err
+	if not _dlink_extension_libs.is_empty():
+		content = _update_dlink_metadata_block(content, metadata)
+		if content.is_empty():
+			_log("[color=red]无法更新 dlink godot.js 的 GDExtension 元数据块[/color]")
+			return ERR_FILE_CORRUPT
 	var patched := _patch_dlink_glue(content, counts)
 	if patched.is_empty():
 		return ERR_FILE_CORRUPT
@@ -2772,6 +2856,258 @@ func _prepare_dlink_runtime(output_dir: String, js_path: String) -> Error:
 	}
 	_log("  已注入 dlink 运行时兼容补丁和回调表")
 	return OK
+
+
+func _stage_dlink_gdextensions(output_dir: String, metadata: Dictionary) -> Error:
+	var extensions := _collect_project_web_gdextensions(
+		_resolved_gdextension_project_root(),
+		false,
+	)
+	if extensions.is_empty():
+		return OK
+	var modules: Array = metadata.get("modules", []).duplicate(true)
+	var seen_headers := {}
+	var seen_paths := {}
+	for existing_value in modules:
+		if not existing_value is Dictionary:
+			continue
+		var existing: Dictionary = existing_value
+		seen_paths[str(existing.get("path", ""))] = true
+		var existing_header := PackedByteArray()
+		for byte_value in existing.get("header", []):
+			existing_header.append(int(byte_value))
+		if not existing_header.is_empty():
+			seen_headers[existing_header.hex_encode()] = true
+
+	var gdext_libs: Array = []
+	for entry in extensions:
+		var request_name := str(entry.get("request", ""))
+		var wasm_path := str(entry.get("wasm_path", ""))
+		var source_path := str(entry.get("source_path", wasm_path))
+		var target_name := source_path.get_file()
+		var target_rel := "engine/" + target_name
+		if request_name.is_empty() or wasm_path.is_empty() or seen_paths.has(target_rel):
+			continue
+		var header := _extract_wasm_dylink_header(wasm_path)
+		if header.is_empty():
+			_log("[color=red]GDExtension 动态库缺少有效的 dylink.0 头: %s[/color]" % wasm_path)
+			return ERR_FILE_CORRUPT
+		var header_bytes := PackedByteArray()
+		for byte_value in header:
+			header_bytes.append(int(byte_value))
+		var header_key := header_bytes.hex_encode()
+		if seen_headers.has(header_key):
+			_log("[color=red]GDExtension 动态库的 dylink.0 头与现有模块冲突: %s[/color]" % request_name)
+			return ERR_INVALID_DATA
+		var copy := _copy_file_with_sha256(source_path, output_dir.path_join(target_rel))
+		if int(copy.get("error", ERR_CANT_CREATE)) != OK:
+			_log("[color=red]复制 GDExtension 动态库失败: %s[/color]" % source_path)
+			return int(copy.get("error", ERR_CANT_CREATE))
+		_staged_artifacts[target_rel] = {
+			"size": int(copy.size),
+			"sha256": str(copy.sha256),
+		}
+		_dlink_extension_files.append(target_rel)
+		_dlink_extension_libs.append(request_name)
+		gdext_libs.append(request_name)
+		modules.append({
+			"request": request_name,
+			"path": target_rel,
+			"header": header,
+		})
+		seen_paths[target_rel] = true
+		seen_headers[header_key] = true
+		_log("  已打包 GDExtension 动态库: %s → %s" % [request_name, target_rel])
+
+	metadata["modules"] = modules
+	metadata["gdextensionLibs"] = gdext_libs
+	return OK
+
+
+static func _update_dlink_metadata_block(content: String, metadata: Dictionary) -> String:
+	var begin_idx := content.find(DLINK_METADATA_BEGIN)
+	if begin_idx < 0:
+		return ""
+	var end_idx := content.find(DLINK_METADATA_END, begin_idx)
+	if end_idx < 0:
+		return ""
+	var metadata_json := JSON.stringify(metadata)
+	var block := "\n".join([
+		DLINK_METADATA_BEGIN,
+		";(function(m){var targets=[];function add(value){if(value&&targets.indexOf(value)<0)targets.push(value);}try{if(typeof GameGlobal!==\"undefined\")add(GameGlobal);}catch(e){}try{if(typeof globalThis!==\"undefined\")add(globalThis);}catch(e){}try{if(typeof window!==\"undefined\")add(window);}catch(e){}for(var i=0;i<targets.length;i++){try{targets[i].__godotDlink=m;}catch(e){}}})(%s);" % metadata_json,
+		"%s%s */" % [DLINK_METADATA_MARKER, metadata_json],
+		DLINK_METADATA_END,
+	])
+	return (
+		content.substr(0, begin_idx)
+		+ block
+		+ content.substr(end_idx + DLINK_METADATA_END.length())
+	)
+
+
+static func _collect_project_web_gdextensions(
+	project_root: String,
+	skip_spine_extension: bool = false,
+) -> Array[Dictionary]:
+	var results: Array[Dictionary] = []
+	if project_root.is_empty() or not DirAccess.dir_exists_absolute(project_root):
+		return results
+	var ext_files := _discover_gdextension_files(project_root)
+	var seen_requests := {}
+	for ext_path in ext_files:
+		if skip_spine_extension and ext_path.to_lower().ends_with("/spine_godot_extension.gdextension"):
+			continue
+		var resolved := _resolve_web_gdextension_entry(project_root, ext_path)
+		if resolved.is_empty():
+			continue
+		var request_name := str(resolved.get("request", ""))
+		if seen_requests.has(request_name):
+			continue
+		seen_requests[request_name] = true
+		results.append(resolved)
+	return results
+
+
+static func _discover_gdextension_files(project_root: String) -> PackedStringArray:
+	var found := PackedStringArray()
+	var list_cfg := project_root.path_join(".godot/extension_list.cfg")
+	if FileAccess.file_exists(list_cfg):
+		for raw_line in _read_text(list_cfg).split("\n", false):
+			var line := raw_line.strip_edges()
+			if line.is_empty() or line.begins_with("#") or line.begins_with(";"):
+				continue
+			var abs_path := _resolve_project_relative_path(project_root, "", line)
+			if not abs_path.is_empty() and FileAccess.file_exists(abs_path) and not found.has(abs_path):
+				found.append(abs_path)
+	if not found.is_empty():
+		return found
+	_scan_gdextension_files(project_root, project_root, found)
+	found.sort()
+	return found
+
+
+static func _scan_gdextension_files(
+	project_root: String,
+	current_dir: String,
+	out: PackedStringArray,
+) -> void:
+	if current_dir != project_root and FileAccess.file_exists(current_dir.path_join(".gdignore")):
+		return
+	var dir := DirAccess.open(current_dir)
+	if not dir:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while not entry.is_empty():
+		if not entry.begins_with("."):
+			var full := current_dir.path_join(entry)
+			if dir.current_is_dir():
+				var rel := full.trim_prefix(project_root + "/")
+				if rel != "addons/godot-minigame":
+					_scan_gdextension_files(project_root, full, out)
+			elif entry.ends_with(".gdextension"):
+				if not out.has(full):
+					out.append(full)
+		entry = dir.get_next()
+	dir.list_dir_end()
+
+
+static func _resolve_web_gdextension_entry(
+	project_root: String,
+	ext_abs_path: String,
+) -> Dictionary:
+	var cfg := ConfigFile.new()
+	if cfg.load(ext_abs_path) != OK or not cfg.has_section("libraries"):
+		return {}
+	var chosen_value := ""
+	for key in WEB_GDEXTENSION_LIBRARY_KEYS:
+		if cfg.has_section_key("libraries", key):
+			var candidate := str(cfg.get_value("libraries", key, "")).strip_edges()
+			if not candidate.is_empty():
+				chosen_value = candidate
+				break
+	if chosen_value.is_empty():
+		for key in cfg.get_section_keys("libraries"):
+			var lowered := str(key).to_lower()
+			var parts := lowered.split(".")
+			if not parts.has("web"):
+				continue
+			if parts.has("threads") and not parts.has("nothreads"):
+				continue
+			var candidate := str(cfg.get_value("libraries", key, "")).strip_edges()
+			if not candidate.is_empty():
+				chosen_value = candidate
+				break
+	if chosen_value.is_empty():
+		return {}
+	var wasm_path := _resolve_project_relative_path(
+		project_root, ext_abs_path.get_base_dir(), chosen_value)
+	if wasm_path.is_empty() or not FileAccess.file_exists(wasm_path):
+		return {}
+	if not wasm_path.to_lower().ends_with(".wasm"):
+		return {}
+	var compressed_path := wasm_path + ".br"
+	var source_path := compressed_path if FileAccess.file_exists(compressed_path) else wasm_path
+	return {
+		"extension_path": ext_abs_path,
+		"wasm_path": wasm_path,
+		"source_path": source_path,
+		"request": wasm_path.get_file(),
+	}
+
+
+static func _resolve_project_relative_path(
+	project_root: String,
+	base_dir: String,
+	raw_path: String,
+) -> String:
+	var value := raw_path.strip_edges().replace("\\", "/")
+	if value.is_empty():
+		return ""
+	if value.begins_with("res://"):
+		return project_root.path_join(value.trim_prefix("res://")).simplify_path()
+	if value.is_absolute_path():
+		return value.simplify_path()
+	if not base_dir.is_empty():
+		return base_dir.path_join(value).simplify_path()
+	return project_root.path_join(value).simplify_path()
+
+
+static func _extract_wasm_dylink_header(wasm_path: String) -> Array:
+	var data := FileAccess.get_file_as_bytes(wasm_path)
+	if data.size() < 18:
+		return []
+	if data.slice(0, 8) != PackedByteArray([0, 97, 115, 109, 1, 0, 0, 0]):
+		return []
+	if data[8] != 0:
+		return []
+	var length := 0
+	var shift := 0
+	var offset := 9
+	var finished := false
+	while offset < data.size() and shift <= 35:
+		var byte_val := int(data[offset])
+		offset += 1
+		length += (byte_val & 0x7f) << shift
+		if (byte_val & 0x80) == 0:
+			finished = true
+			break
+		shift += 7
+	if not finished:
+		return []
+	var expected_name := PackedByteArray([8])
+	expected_name.append_array("dylink.0".to_utf8_buffer())
+	if offset + expected_name.size() > data.size():
+		return []
+	if data.slice(offset, offset + expected_name.size()) != expected_name:
+		return []
+	var end := offset + length
+	if end > data.size():
+		return []
+	var header: Array = []
+	for index in range(end):
+		header.append(int(data[index]))
+	return header
 
 
 static func _extract_dlink_metadata(content: String) -> Dictionary:
